@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -138,6 +139,35 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 			fail("limits cannot be negative")
 			return
 		}
+		if v.PublicScheme != "" && v.PublicScheme != "http" && v.PublicScheme != "https" {
+			fail("the public scheme must be http or https")
+			return
+		}
+		if v.PublicPort < 0 || v.PublicPort > 65535 {
+			fail("the public port must be between 1 and 65535 (0 to use the panel port)")
+			return
+		}
+		v.PortalBase = strings.TrimSuffix(strings.TrimSpace(v.PortalBase), "/")
+		if v.PortalBase != "" {
+			if u, err := url.Parse(v.PortalBase); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				fail("the portal base must look like https://my.example.com")
+				return
+			}
+		}
+		if v.NginxMap && v.NginxMapPath == "" {
+			fail("give the nginx map file path")
+			return
+		}
+		if v.NginxMapPath != "" && !strings.HasPrefix(v.NginxMapPath, "/") {
+			fail("the nginx map path must be absolute")
+			return
+		}
+		if v.NodeProxy != "" {
+			if u, err := url.Parse(v.NodeProxy); err != nil || (u.Scheme != "socks5" && u.Scheme != "socks5h") || u.Host == "" {
+				fail("the node proxy must be a socks5 URL")
+				return
+			}
+		}
 		if v.Port != old.Port || v.ListenIP != old.ListenIP {
 			if ln, err := net.Listen("tcp", net.JoinHostPort(v.ListenIP, strconv.Itoa(v.Port))); err != nil {
 				fail(fmt.Sprintf("port %d is not free: %v", v.Port, err))
@@ -147,10 +177,8 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 		w.p.DB.PutJSON(config.KeyGeneral, v)
+		w.p.Rebuild()
 		w.audit(r, "change", "Settings changed", "General"+changed(old, v), "saved")
-		if v.Whitelist != old.Whitelist || v.PublicLimitGB != old.PublicLimitGB || v.PublicSpeedMbps != old.PublicSpeedMbps {
-			w.p.Rebuild()
-		}
 		if v.Port != old.Port || v.Path != old.Path || v.ListenIP != old.ListenIP {
 			w.restart()
 			scheme := "http"

@@ -1,12 +1,16 @@
 import { $, bytes, closeModals, confirmBox, del, duration, esc, fail, flag, get, icon, openModal, patch, post, put, spark, start, status, toast } from '../common';
 
 interface Port { proto: string; from: number; to?: number }
-interface Live { status: string; last_seen: number; latency_ms: number; error?: string; version?: string; started?: number; addrs?: string[]; open: number; l4_maps: number; spark: number[]; synced: boolean; updating?: boolean; update_error?: string; docker?: boolean }
+interface OutSt { mode: string; port: number; running: boolean; binary?: string; error?: string; since?: number }
+interface Live { status: string; last_seen: number; latency_ms: number; error?: string; version?: string; started?: number; addrs?: string[]; open: number; l4_maps: number; spark: number[]; synced: boolean; updating?: boolean; update_error?: string; docker?: boolean; outbound?: OutSt }
 interface Node {
   id: number; name: string; local: boolean; enabled: boolean; addr: string; addr6: string; api_port: number; l7: boolean; l4: boolean; pool: string[];
+  l7_port: number; egress: string;
+  out_mode: string; out_uri: string; out_port: number; out_fallback: boolean; socks: string;
   cert_expires: number; join_expires: number; joined: boolean; cc: string; live: Live; traffic_24h: number;
   pool_use: Record<string, { group: string; ports: Port[] }[]>; detected: string[]; install?: string; install_docker?: string;
 }
+const ONAME: Record<string, string> = { warp: 'WARP', vless: 'VLESS', socks: 'SOCKS' };
 
 const PNAME: Record<string, string> = { tcp: 'TCP', udp: 'UDP', both: 'TCP+UDP' };
 const portText = (p: Port) => PNAME[p.proto] + ' ' + p.from + (p.to && p.to !== p.from ? '-' + p.to : '');
@@ -22,6 +26,20 @@ start(async () => {
     const late = l.last_seen ? Math.round(Date.now() / 1000 - l.last_seen) : 0;
     if (l.status === 'warn') return '<span class="st" style="color:var(--warn)"><span class="dot dot--warn dot--live"></span>No contact ' + late + ' s</span>';
     return '<span class="st" style="color:var(--error)"><span class="dot dot--error dot--live"></span>' + (l.last_seen ? 'Down ' + duration(late) : 'Not reachable') + '</span>';
+  }
+  function outLine(n: Node): string {
+    if (!n.out_mode) return '';
+    const ob = n.live.outbound;
+    const name = ONAME[n.out_mode] || n.out_mode;
+    let tail: string;
+    if (ob && ob.mode) {
+      tail = ob.running
+        ? '<span style="color:var(--s3)">running on 127.0.0.1:' + ob.port + (n.out_fallback ? ' · direct first' : '') + '</span>'
+        : '<span style="color:var(--error)" title="' + esc(ob.error || '') + '">' + (ob.error ? 'failed: ' + esc(ob.error.length > 60 ? ob.error.slice(0, 60) + '…' : ob.error) : 'stopped') + '</span>';
+    } else {
+      tail = '<span style="color:var(--text-3)">' + esc(n.socks || 'not reported by the node') + '</span>';
+    }
+    return '<div class="n-pool">' + name + ': ' + tail + '</div>';
   }
   function card(n: Node, i: number): string {
     const l = n.live, ok = n.enabled && n.joined && l.status === 'ok';
@@ -45,6 +63,7 @@ start(async () => {
       + '<div><small>Version</small><span' + (vwarn ? ' style="color:var(--warn)" title="The panel runs ' + esc(status!.version) + '"' : '') + '>' + esc(ver) + '</span></div></div>'
       + '<svg data-sp="' + i + '"></svg>'
       + '<div class="n-pool">Pool IPs: ' + (n.pool.length ? '<span>' + n.pool.map(esc).join(', ') + '</span>' : 'none') + (l.l4_maps ? ' · ' + l.l4_maps + ' client mappings' : '') + '</div>'
+      + outLine(n)
       + '<div class="n-foot"><span class="grow">' + foot + '</span>'
       + '<button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button>'
       + (canUpdate ? '<button class="icon-btn" data-update="' + i + '" aria-label="Update" title="Update to ' + esc(status!.version) + '">' + icon('i-download', 'icon-16') + '</button>' : '')
@@ -104,22 +123,68 @@ start(async () => {
     $('n-cmd-h').textContent = hint || 'Run on the node as root. The token is valid for 30 minutes.';
     $('n-dcmd-t').textContent = docker || ''; $('n-dcmd-row').hidden = !docker;
   }
+  function modeVis() {
+    const m = $<HTMLSelectElement>('n-outmode').value;
+    $('n-out-warp').hidden = m !== 'warp';
+    $('n-out-vless').hidden = m !== 'vless';
+    $('n-out-socks').hidden = m !== 'socks';
+    $('n-out-fbrow').hidden = !m;
+    drawOutStatus();
+  }
+  function drawOutStatus() {
+    const m = $<HTMLSelectElement>('n-outmode').value;
+    const st = $('n-out-status');
+    if (!self || !m) { st.innerHTML = m ? '' : 'All outgoing connections leave from this server for the real site.'; return; }
+    const ob = self.live.outbound;
+    const name = ONAME[m] || m;
+    let html: string;
+    if (!ob || !ob.mode) {
+      html = 'The node has not reported the ' + name + ' outbound yet: it is offline, restarting, or runs an older version.';
+    } else if (ob.running) {
+      html = '<span style="color:var(--text)">' + name + ' is running on 127.0.0.1:' + ob.port + '</span>' + (ob.binary ? ' · <span class="mono">' + esc(ob.binary) + '</span>' : '');
+    } else {
+      html = '<span style="color:var(--error)">' + name + ' is not running' + (ob.error ? ': ' + esc(ob.error) : '') + '</span>';
+    }
+    st.innerHTML = html + ' <button class="btn btn--ghost" data-outtest="' + self.id + '" style="margin-left:6px;padding:3px 9px">Test exit</button>';
+  }
   function fill(n: Node | null) {
     self = n;
     $('n-title').textContent = n ? 'Edit ' + n.name : 'Add node';
     inp('n-on').checked = n ? n.enabled : true;
     inp('n-name').value = n ? n.name : ''; inp('n-addr').value = n ? n.addr : '';
     inp('n-port').value = String(n && n.api_port ? n.api_port : 2097);
+    inp('n-l7p').value = String(n && n.l7_port ? n.l7_port : 443);
+    $<HTMLSelectElement>('n-outmode').value = n ? (n.out_mode || '') : '';
+    inp('n-out-warp-port').value = String(n && n.out_mode === 'warp' && n.out_port ? n.out_port : 40001);
+    $<HTMLTextAreaElement>('n-out-uri').value = n ? (n.out_uri || '') : '';
+    inp('n-out-vport').value = String(n && n.out_mode === 'vless' && n.out_port ? n.out_port : 1080);
+    inp('n-out-suri').value = n && n.out_mode === 'socks' ? (n.out_uri || '') : '';
+    inp('n-out-fallback').checked = n ? n.out_fallback : false;
     inp('n-l7').checked = n ? n.l7 : true; inp('n-l4').checked = n ? n.l4 : false;
     pool = n ? n.pool.slice() : [];
     inp('n-name').disabled = !!(n && n.local); inp('n-addr').disabled = !!(n && n.local);
     $('n-port-row').hidden = !!(n && (n.local || n.joined));
     inp('n-on').closest('.frow')!.toggleAttribute('hidden', !!(n && n.local));
     $('n-token').hidden = !(n && !n.local);
+    $('n-out-install').hidden = !n;
     $('n-save').textContent = n ? 'Save' : 'Save and show install command';
     showCmd('');
-    drawPool(); drawDetected(); poolVis();
+    drawPool(); drawDetected(); poolVis(); modeVis();
   }
+  $('n-outmode').addEventListener('change', modeVis);
+  $('n-out-install').addEventListener('click', async () => {
+    if (!self) return;
+    const b = $<HTMLButtonElement>('n-out-install');
+    b.disabled = true;
+    const old = b.innerHTML;
+    b.textContent = 'Installing…';
+    try {
+      const r = await post<{ ok: boolean; registered?: boolean }>('nodes/' + self.id + '/outbound/install');
+      toast(r.registered ? 'usque installed, a new WARP device was registered' : 'usque installed, the node keeps its WARP identity');
+    } catch (er) { fail(er); }
+    b.disabled = false;
+    b.innerHTML = old;
+  });
   inp('n-l4').addEventListener('change', poolVis);
   $('n-copy').addEventListener('click', () => {
     navigator.clipboard.writeText($('n-cmd-t').textContent || '').then(() => toast('Install command copied'), () => toast('Select the command and copy it', 'err'));
@@ -129,7 +194,15 @@ start(async () => {
   });
   $('n-save').addEventListener('click', async () => {
     const pending = inp('n-pool-q').value.trim(); if (pending) { commitPool(pending); inp('n-pool-q').value = ''; }
-    const body = { name: inp('n-name').value, addr: inp('n-addr').value, enabled: inp('n-on').checked, l7: inp('n-l7').checked, l4: inp('n-l4').checked, pool, api_port: +inp('n-port').value || 2097 };
+    const omode = $<HTMLSelectElement>('n-outmode').value;
+    const body = {
+      name: inp('n-name').value, addr: inp('n-addr').value, enabled: inp('n-on').checked, l7: inp('n-l7').checked, l4: inp('n-l4').checked, pool,
+      api_port: +inp('n-port').value || 2097, l7_port: +inp('n-l7p').value || 443,
+      out_mode: omode,
+      out_uri: omode === 'vless' ? $<HTMLTextAreaElement>('n-out-uri').value.trim() : omode === 'socks' ? inp('n-out-suri').value.trim() : '',
+      out_port: omode === 'warp' ? (+inp('n-out-warp-port').value || 40001) : omode === 'vless' ? (+inp('n-out-vport').value || 1080) : 0,
+      out_fallback: omode ? inp('n-out-fallback').checked : false,
+    };
     try {
       if (self) {
         await put('nodes/' + self.id, body);
@@ -155,6 +228,16 @@ start(async () => {
   });
   document.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    const ot = t.closest<HTMLButtonElement>('[data-outtest]');
+    if (ot) {
+      ot.disabled = true; ot.textContent = 'Testing…';
+      try {
+        const tr = await post<{ ip: string; loc?: string; colo?: string; warp?: string }>('nodes/' + ot.dataset.outtest + '/outbound/check');
+        toast('Exit ' + tr.ip + (tr.loc ? ' · ' + tr.loc : '') + (tr.colo ? ' · ' + tr.colo : '') + (tr.warp === 'on' ? ' · WARP' : ''));
+      } catch (er) { fail(er); }
+      ot.disabled = false; ot.textContent = 'Test exit';
+      return;
+    }
     const ed = t.closest('[data-edit]'); if (ed) { fill(nodes[+ed.getAttribute('data-edit')!]); openModal('m-node'); return; }
     if (t.closest('[data-new]')) { $('n-save').onclick = null; fill(null); openModal('m-node'); return; }
     const rp = t.closest('[data-rmp]'); if (rp) { pool.splice(pool.indexOf(rp.getAttribute('data-rmp')!), 1); drawPool(); return; }

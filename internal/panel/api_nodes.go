@@ -4,13 +4,19 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/Sir-MmD/dns-ui/internal/node"
+	"github.com/Sir-MmD/dns-ui/internal/outbound"
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
 
@@ -23,6 +29,7 @@ type nodeOut struct {
 	*store.Node
 	CC            string               `json:"cc"`
 	Live          Live                 `json:"live"`
+	Socks         string               `json:"socks"` // the socks5 URL this node's L7 dials use now
 	Traffic       int64                `json:"traffic_24h"`
 	PoolUse       map[string][]poolUse `json:"pool_use"`
 	Detected      []string             `json:"detected"`
@@ -31,7 +38,7 @@ type nodeOut struct {
 }
 
 func (w *webServer) nodeView(n *store.Node, groups []*store.Group, traffic map[int64]int64) nodeOut {
-	o := nodeOut{Node: n, Live: w.p.nodes.live(n), Traffic: traffic[n.ID], PoolUse: map[string][]poolUse{}}
+	o := nodeOut{Node: n, Live: w.p.nodes.live(n), Socks: nodeSocks(n), Traffic: traffic[n.ID], PoolUse: map[string][]poolUse{}}
 	if a, err := netip.ParseAddr(n.Addr); err == nil {
 		o.CC = w.p.Country(a)
 	}
@@ -173,6 +180,54 @@ func (w *webServer) saveNode(rw http.ResponseWriter, r *http.Request) {
 		writeErr(rw, 400, "choose Layer 7, Layer 4 or both")
 		return
 	}
+	if in.L7Port > 0 && in.L7Port < 65536 {
+		n.L7Port = in.L7Port
+	} else if n.L7Port == 0 {
+		n.L7Port = 443
+	}
+	eg := strings.TrimSpace(in.Egress)
+	if eg != "" && in.OutMode == "" {
+		u, err := url.Parse(eg)
+		if err != nil || (u.Scheme != "socks5" && u.Scheme != "socks5h") || u.Host == "" {
+			writeErr(rw, 400, "egress must look like socks5://127.0.0.1:1080")
+			return
+		}
+	}
+	n.Egress = eg
+	// outbound: a proxy the node runs itself (WARP or VLESS) or a manual socks URL
+	mode, uri, port := strings.TrimSpace(in.OutMode), strings.TrimSpace(in.OutURI), in.OutPort
+	switch mode {
+	case "", "socks":
+		port = 0
+		if mode == "socks" && uri != "" {
+			u, err := url.Parse(uri)
+			if err != nil || (u.Scheme != "socks5" && u.Scheme != "socks5h") || u.Host == "" {
+				writeErr(rw, 400, "the SOCKS address must look like socks5://127.0.0.1:1080")
+				return
+			}
+		}
+	case "warp", "vless":
+		if port == 0 {
+			port = 40001
+			if mode == "vless" {
+				port = 1080
+			}
+		}
+		if port < 1 || port > 65535 {
+			writeErr(rw, 400, "the local SOCKS port must be 1 to 65535")
+			return
+		}
+		if mode == "vless" {
+			if _, err := xrayClient(uri, port); err != nil {
+				writeErr(rw, 400, "the VLESS link is not valid: "+err.Error())
+				return
+			}
+		}
+	default:
+		writeErr(rw, 400, "outbound mode must be warp, vless or socks")
+		return
+	}
+	n.OutMode, n.OutURI, n.OutPort, n.OutFallback = mode, uri, port, in.OutFallback
 	// pool IPs: IPv4 only; keep the ones groups use
 	groups, _ := w.p.DB.Groups()
 	var pool []string
@@ -330,6 +385,105 @@ func (w *webServer) updateNodeNow(rw http.ResponseWriter, r *http.Request) {
 	w.audit(r, "node", "Node update started", n.Name+", "+live.Version+" to "+versionString(), "ok")
 	go w.p.nodes.updateNode(rn, n.Info.Arch, live.Version)
 	writeJSON(rw, map[string]bool{"ok": true})
+}
+
+// checkOutboundNode tests a node's managed outbound (WARP or VLESS): it connects to
+// Cloudflare through the node's local SOCKS port and returns the exit it sees.
+func (w *webServer) checkOutboundNode(rw http.ResponseWriter, r *http.Request) {
+	n, err := w.p.DB.Node(pathID(r))
+	if err != nil {
+		writeErr(rw, 404, "no such node")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	if n.Local {
+		tr, err := w.p.out.Check(ctx)
+		if err != nil {
+			writeErr(rw, 502, err.Error())
+			return
+		}
+		writeJSON(rw, tr)
+		return
+	}
+	rn := w.p.nodes.get(n.ID)
+	if rn == nil {
+		writeErr(rw, 409, n.Name+" is not connected")
+		return
+	}
+	rn.mu.Lock()
+	c := rn.client
+	rn.mu.Unlock()
+	if c == nil {
+		writeErr(rw, 409, n.Name+" is not connected")
+		return
+	}
+	tr, err := c.CheckOutbound(ctx)
+	if err != nil {
+		writeErr(rw, 502, err.Error())
+		return
+	}
+	writeJSON(rw, tr)
+}
+
+// installOutboundNode installs usque on the node from the panel's copy and registers a WARP
+// device when the node has none, so WARP can be set up from the panel without shell access.
+func (w *webServer) installOutboundNode(rw http.ResponseWriter, r *http.Request) {
+	n, err := w.p.DB.Node(pathID(r))
+	if err != nil {
+		writeErr(rw, 404, "no such node")
+		return
+	}
+	src := filepath.Join(w.p.Dir, "usque-linux-amd64")
+	if _, err := os.Stat(src); err != nil {
+		writeErr(rw, 409, "usque is not on the panel: copy usque-linux-amd64 into the panel's data directory, then try again")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Minute)
+	defer cancel()
+	var registered bool
+	if n.Local {
+		registered, err = outbound.InstallFile(ctx, w.p.Log, src)
+	} else {
+		rn := w.p.nodes.get(n.ID)
+		if rn == nil {
+			writeErr(rw, 409, n.Name+" is not connected")
+			return
+		}
+		rn.mu.Lock()
+		c := rn.client
+		rn.mu.Unlock()
+		if c == nil {
+			writeErr(rw, 409, n.Name+" is not connected")
+			return
+		}
+		sum, serr := fileSum(src)
+		if serr != nil {
+			writeErr(rw, 500, serr.Error())
+			return
+		}
+		registered, err = c.InstallOutbound(ctx, sum)
+	}
+	if err != nil {
+		writeErr(rw, 502, err.Error())
+		return
+	}
+	w.audit(r, "node", "WARP installed", n.Name, "ok")
+	writeJSON(rw, map[string]any{"ok": true, "registered": registered})
+}
+
+// fileSum is the SHA-256 of a file the panel sends to nodes.
+func fileSum(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func (w *webServer) nodeToken(rw http.ResponseWriter, r *http.Request) {

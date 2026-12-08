@@ -3,33 +3,40 @@ package panel
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
+	"golang.org/x/net/proxy"
+
+	"github.com/Sir-MmD/dns-ui/internal/config"
 	"github.com/Sir-MmD/dns-ui/internal/engine"
 	"github.com/Sir-MmD/dns-ui/internal/logs"
 	"github.com/Sir-MmD/dns-ui/internal/node"
+	"github.com/Sir-MmD/dns-ui/internal/outbound"
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
 
 // Live is what the panel knows about a node right now (not stored).
 type Live struct {
-	Status   string   `json:"status"` // ok, warn, down, pending (not joined), off
-	LastSeen int64    `json:"last_seen"`
-	Latency  float64  `json:"latency_ms"`
-	Error    string   `json:"error,omitempty"`
-	Version  string   `json:"version,omitempty"`
-	Started  int64    `json:"started,omitempty"`
-	Addrs    []string `json:"addrs,omitempty"`
-	Open     int64    `json:"open"`
-	L4Maps   int      `json:"l4_maps"`
-	Spark    []int64  `json:"spark"` // bytes per 30 s, oldest first
-	Synced   bool     `json:"synced"`
-	Updating bool     `json:"updating,omitempty"`     // moving to the panel's version right now
-	UpdErr   string   `json:"update_error,omitempty"` // the last update attempt failed with this
-	Docker   bool     `json:"docker,omitempty"`       // runs in the Docker image: updated by pulling it
+	Status   string           `json:"status"` // ok, warn, down, pending (not joined), off
+	LastSeen int64            `json:"last_seen"`
+	Latency  float64          `json:"latency_ms"`
+	Error    string           `json:"error,omitempty"`
+	Version  string           `json:"version,omitempty"`
+	Started  int64            `json:"started,omitempty"`
+	Addrs    []string         `json:"addrs,omitempty"`
+	Open     int64            `json:"open"`
+	L4Maps   int              `json:"l4_maps"`
+	Spark    []int64          `json:"spark"` // bytes per 30 s, oldest first
+	Synced   bool             `json:"synced"`
+	Updating bool             `json:"updating,omitempty"`     // moving to the panel's version right now
+	UpdErr   string           `json:"update_error,omitempty"` // the last update attempt failed with this
+	Docker   bool             `json:"docker,omitempty"`       // runs in the Docker image: updated by pulling it
+	Outbound *outbound.Status `json:"outbound,omitempty"`     // the proxy the node runs for its outgoing dials
 }
 
 type remoteNode struct {
@@ -38,6 +45,7 @@ type remoteNode struct {
 	name     string
 	host     string
 	port     int
+	dialKey  string // the proxy the client dials through: a change needs a fresh client
 	client   *node.Client
 	cfg      engine.Config
 	pushed   int64
@@ -111,6 +119,15 @@ func newNodeManager(p *Panel) *nodeManager {
 func (m *nodeManager) sync(nodes []*store.Node) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	gp := config.LoadGeneral(m.p.DB).NodeProxy
+	if gp == "" {
+		// no proxy set by hand: a VLESS/WARP outbound on this entry server is the way to its
+		// nodes, so the panel reaches them through it when their direct address is cut
+		if ln, err := m.p.DB.LocalNode(); err == nil {
+			gp = nodeSocks(ln)
+		}
+	}
+	dial := nodeControlDial(gp)
 	seen := map[int64]bool{}
 	for _, n := range nodes {
 		if n.Local || !n.Joined || !n.Enabled {
@@ -124,10 +141,10 @@ func (m *nodeManager) sync(nodes []*store.Node) {
 		}
 		r.mu.Lock()
 		r.name = n.Name
-		if r.client == nil || r.host != n.Addr || r.port != n.APIPort {
-			r.host, r.port = n.Addr, n.APIPort
+		if r.client == nil || r.host != n.Addr || r.port != n.APIPort || r.dialKey != gp {
+			r.host, r.port, r.dialKey = n.Addr, n.APIPort, gp
 			id := n.ID
-			r.client = node.NewClient(n.ID, n.Addr, n.APIPort, m.p.CA, func(serial string) bool { return m.p.nodeCertOK(id, serial) })
+			r.client = node.NewClient(n.ID, n.Addr, n.APIPort, m.p.CA, func(serial string) bool { return m.p.nodeCertOK(id, serial) }, dial)
 			r.pushed = 0
 		}
 		r.mu.Unlock()
@@ -136,6 +153,35 @@ func (m *nodeManager) sync(nodes []*store.Node) {
 		if !seen[id] {
 			delete(m.remote, id)
 		}
+	}
+}
+
+// nodeControlDial returns the dialer for node API connections. With a socks5 proxy set (an
+// entry server that reaches the nodes through a VLESS tunnel), the tunnel comes first: a
+// blocked direct path often completes the TCP handshake and only dies later in TLS, so a
+// direct-first order would never fall back. A dead tunnel falls back to direct.
+func nodeControlDial(raw string) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "socks5" && u.Scheme != "socks5h") {
+		return nil
+	}
+	var auth *proxy.Auth
+	if u.User != nil {
+		pass, _ := u.User.Password()
+		auth = &proxy.Auth{User: u.User.Username(), Password: pass}
+	}
+	d, err := proxy.SOCKS5("tcp", u.Host, auth, &net.Dialer{Timeout: 5 * time.Second})
+	if err != nil {
+		return nil
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if c, err := d.Dial(network, addr); err == nil {
+			return c, nil
+		}
+		return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, network, addr)
 	}
 }
 
@@ -328,8 +374,12 @@ func (m *nodeManager) live(n *store.Node) Live {
 		for _, a := range engine.LocalAddrs() {
 			addrs = append(addrs, a.String())
 		}
-		return Live{Status: "ok", LastSeen: time.Now().Unix(), Version: versionString(), Started: m.p.Started.Unix(), Addrs: addrs,
+		l := Live{Status: "ok", LastSeen: time.Now().Unix(), Version: versionString(), Started: m.p.Started.Unix(), Addrs: addrs,
 			Open: m.local.open, L4Maps: m.local.maps, Spark: m.local.spark.get(), Synced: true, Docker: dockerImage()}
+		if st := m.p.out.Status(); st.Mode != "" {
+			l.Outbound = &st
+		}
+		return l
 	}
 	if !n.Enabled {
 		return Live{Status: "off", Spark: []int64{}}
@@ -345,7 +395,7 @@ func (m *nodeManager) live(n *store.Node) Live {
 	defer r.mu.Unlock()
 	l := Live{Version: r.hello.Version, Started: r.hello.Started, Addrs: r.hello.Addrs, Error: r.err, Open: r.open, L4Maps: r.maps,
 		Spark: r.spark.get(), Synced: r.pushed == r.cfg.Version, Latency: float64(r.latency.Microseconds()) / 1000,
-		Updating: r.updating, UpdErr: r.updErr, Docker: r.hello.Docker || (r.hello.Version == "" && n.Info.Docker)}
+		Updating: r.updating, UpdErr: r.updErr, Docker: r.hello.Docker || (r.hello.Version == "" && n.Info.Docker), Outbound: r.hello.Outbound}
 	if l.Version == "" {
 		l.Version, l.Addrs = n.Info.Version, n.Info.Addrs
 	}

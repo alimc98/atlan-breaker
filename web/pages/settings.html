@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DNS-UI · Settings</title>
+<title>Atlan Breaker · Settings</title>
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/console.css">
 <link rel="stylesheet" href="assets/app.css">
@@ -65,6 +65,15 @@
               <div class="set-row"><div><b>Listen IP</b><small>Empty listens on every address.</small></div><div class="ctl"><input class="input mono" id="g-ip" placeholder="0.0.0.0"></div></div>
               <div class="set-row"><div><b>Port</b></div><div class="ctl"><input class="input mono" id="g-port"></div></div>
               <div class="set-row"><div><b>URI path</b><small>Must start and end with /.</small></div><div class="ctl"><input class="input mono" id="g-path"></div></div>
+              <div class="set-foot"><button class="btn btn--primary" data-save="general">Save</button></div>
+            </div>
+            <div class="set-card">
+              <div class="set-title">Reverse proxy and relay</div>
+              <div class="set-row"><div><b>Public scheme and port</b><small>When a proxy (Caddy, nginx) terminates TLS in front of the panel: the address links use. Leave the port 0 to use the panel port.</small></div><div class="ctl"><select class="select" id="g-scheme" style="max-width:110px"><option value="">Auto</option><option value="https">https</option><option value="http">http</option></select><input class="input mono" id="g-pubport" placeholder="0" style="max-width:110px"></div></div>
+              <div class="set-row"><div><b>Client portal base</b><small>Like https://my.example.com. DDNS and portal links on the Clients page use it.</small></div><div class="ctl ctl-col"><input class="input mono" id="g-portal" placeholder="https://my.example.com"></div></div>
+              <div class="set-row"><div><b>nginx SNI map</b><small>The entry server writes the proxied domains to a map fragment and reloads nginx, so clients reach its Layer 7 listener behind the existing :443 router.</small></div><div class="ctl"><label class="switch"><input type="checkbox" id="g-ngx"><i></i></label></div></div>
+              <div class="set-row"><div><b>Map file and target</b><small>The fragment included inside the nginx map, and the entry listener it points names at.</small></div><div class="ctl ctl-col"><input class="input mono" id="g-ngxpath" placeholder="/etc/nginx/stream.d/dns-ui-map.inc"><input class="input mono" id="g-ngxtarget" placeholder="127.0.0.1:9443"></div></div>
+              <div class="set-row"><div><b>Node connections via SOCKS</b><small>Optional socks5 URL (an xray client) the panel falls back to when it cannot reach a node's API directly.</small></div><div class="ctl ctl-col"><input class="input mono" id="g-nodeproxy" placeholder="socks5://127.0.0.1:1080"></div></div>
               <div class="set-foot"><button class="btn btn--primary" data-save="general">Save</button></div>
             </div>
             <div class="set-card">

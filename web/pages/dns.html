@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DNS-UI · DNS</title>
+<title>Atlan Breaker · DNS</title>
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/console.css">
 <link rel="stylesheet" href="assets/app.css">
@@ -98,6 +98,15 @@
           A port can belong to one group per pool IP. The panel checks this and picks a free pool IP for you.</div></div>
       </div></div>
       <div class="frow"><label for="f-fwd">Forward to</label><div><select class="select" id="f-fwd"></select></div></div>
+      <div class="frow reveal" id="r-exits" hidden><label for="f-exits">Exit servers</label><div>
+        <select class="select mono" id="f-exits" multiple size="4" style="min-height:96px"></select>
+        <div class="hint">Leave empty for a normal group: the target above forwards itself. Pick one or more L7 servers here to make the target above an entry relay: clients reach it, and it hands each connection to one of these exits, which reach the real site.</div>
+        <select class="select" id="f-exitmode" style="max-width:260px;margin-top:8px">
+          <option value="rr">Round robin: spread over all exits</option>
+          <option value="single">Only the first exit</option>
+          <option value="failover">First exit, next one when it fails</option>
+        </select>
+      </div></div>
       <div class="frow reveal" id="r-ports"><label>Ports</label><div>
         <div id="f-ports" class="prows"></div>
         <button type="button" class="btn btn--ghost" id="f-port-add" style="margin-top:4px;padding-left:2px"><svg class="icon icon-14"><use href="#i-plus"></use></svg>Add port</button>

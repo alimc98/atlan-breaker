@@ -164,7 +164,7 @@ func TestClientChecksSerial(t *testing.T) {
 		ca, s := testNode(t, tc.notAfter)
 		host, port := serve(t, s)
 		want := s.cert.Load().Leaf.SerialNumber.Text(16)
-		c := NewClient(2, host, port, ca, func(serial string) bool { return tc.accept && serial == want })
+		c := NewClient(2, host, port, ca, func(serial string) bool { return tc.accept && serial == want }, nil)
 		_, err := c.Hello(context.Background())
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v", tc.name, err)
@@ -176,7 +176,7 @@ func TestClientChecksSerial(t *testing.T) {
 	// a certificate for another node fails even with its serial accepted
 	ca, s := testNode(t, time.Now().Add(24*time.Hour))
 	host, port := serve(t, s)
-	if _, err := NewClient(5, host, port, ca, func(string) bool { return true }).Hello(context.Background()); err == nil {
+	if _, err := NewClient(5, host, port, ca, func(string) bool { return true }, nil).Hello(context.Background()); err == nil {
 		t.Error("node 2's certificate was accepted for node 5")
 	}
 }

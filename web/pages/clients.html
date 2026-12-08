@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DNS-UI · Clients</title>
+<title>Atlan Breaker · Clients</title>
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/console.css">
 <link rel="stylesheet" href="assets/app.css">
@@ -61,7 +61,7 @@
     <div class="dialog-body">
       <div class="frow"><label class="mid">Enabled</label><div><label class="switch"><input type="checkbox" id="c-on" checked><i></i></label></div></div>
       <div class="frow"><label for="c-name">Name</label><div><input class="input" id="c-name"></div></div>
-      <div class="frow"><label for="c-ips">IPs</label><div><textarea class="textarea mono" id="c-ips" rows="3" placeholder="5.112.44.10&#10;5.112.44.0/24"></textarea><div class="hint">IP or range, one per line.</div></div></div>
+      <div class="frow"><label for="c-ips">IPs</label><div><textarea class="textarea mono" id="c-ips" rows="3" placeholder="5.112.44.10&#10;5.112.44.0/24"></textarea><div class="hint">IP or range, one per line. Leave it empty for a dynamic address: the client then sets it with the DDNS link or the portal button.</div><div id="c-links" class="hint mono" style="margin-top:6px;word-break:break-all"></div></div></div>
       <div class="frow"><label class="mid">DNS groups</label><div>
         <div class="radios" id="c-scope"><button type="button" data-v="all" class="on">All</button><button type="button" data-v="sel">Selected</button></div>
         <div class="picker" id="picker" style="margin-top:8px" hidden>

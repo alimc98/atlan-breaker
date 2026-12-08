@@ -2,15 +2,15 @@
   <img src="web/static/logo.svg" alt="" width="88">
 </p>
 
-<h1 align="center">DNS-UI</h1>
+<h1 align="center">Atlan Breaker</h1>
 
 <p align="center">Smart DNS server and web panel for reaching services that block your country.</p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="DNS-UI overview page" width="900">
+  <img src="docs/screenshots/overview.png" alt="Atlan Breaker overview page" width="900">
 </p>
 
-DNS-UI answers the domains you pick with the address of one of your servers
+Atlan Breaker answers the domains you pick with the address of one of your servers
 abroad, which relays the connection. Everything else resolves normally. It is
 made for services and games that block users by country, like Docker Hub,
 Gemini and Spotify.
@@ -92,7 +92,7 @@ forward too, as "This server".
 
 ## How it works
 
-Clients use DNS-UI as their DNS server. Names in your DNS groups are answered
+Clients use Atlan Breaker as their DNS server. Names in your DNS groups are answered
 with a node's address, and the node relays the traffic. Other names resolve
 normally.
 
@@ -105,7 +105,7 @@ connection and connects to the real site. It never decrypts the traffic.
 sequenceDiagram
     autonumber
     participant C as Client
-    participant D as DNS-UI
+    participant D as Atlan Breaker
     participant N as Node (198.51.100.10)
     participant S as open.spotify.com
     C->>D: DNS query for open.spotify.com
@@ -120,13 +120,13 @@ sequenceDiagram
 
 For any other TCP or UDP port, such as game traffic. Each group gets a pool IP
 on the node. On a lookup, the node maps that client to the real address, then
-DNS-UI answers with the pool IP and nftables forwards the group's ports.
+Atlan Breaker answers with the pool IP and nftables forwards the group's ports.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant C as Client
-    participant D as DNS-UI
+    participant D as Atlan Breaker
     participant N as Node (pool IP 203.0.113.13)
     participant G as match.igamecj.com
     C->>D: DNS query for match.igamecj.com
@@ -191,5 +191,5 @@ DNS_UI_BIN=dist/dns-ui-linux-amd64 bash install.sh
 
 [PolyForm Perimeter License 1.0.1](LICENSE). Free to use and change, for
 personal or commercial purposes, including running a paid DNS service. Selling
-DNS-UI or a changed version of it is not allowed. Bundled geo files, flags and
+Atlan Breaker or a changed version of it is not allowed. Bundled geo files, flags and
 libraries keep their own licenses.

@@ -37,11 +37,15 @@ type Group struct {
 	Geosite  []string `json:"geosite"`
 	Layer    string   `json:"layer"` // L7 or L4
 	NodeID   int64    `json:"node_id"`
-	PoolIP   string   `json:"pool_ip"`
-	PoolAuto bool     `json:"pool_auto"`
-	Ports    []Port   `json:"ports"`
-	Created  int64    `json:"created"`
-	Updated  int64    `json:"updated"`
+	// ExitIDs are the foreign servers an entry relay hands this group's connections to.
+	// The group's own node answers DNS and relays; the exits forward to the real site.
+	ExitIDs  []int64 `json:"exit_node_ids"`
+	ExitMode string  `json:"exit_mode"` // rr (round robin), single (first exit only), failover
+	PoolIP   string  `json:"pool_ip"`
+	PoolAuto bool    `json:"pool_auto"`
+	Ports    []Port  `json:"ports"`
+	Created  int64   `json:"created"`
+	Updated  int64   `json:"updated"`
 }
 
 // NodeInfo is what a node last reported about itself.
@@ -58,16 +62,24 @@ type NodeInfo struct {
 
 // Node is a forwarding server. The panel server itself is the node with Local=true.
 type Node struct {
-	ID          int64    `json:"id"`
-	Name        string   `json:"name"`
-	Local       bool     `json:"local"`
-	Enabled     bool     `json:"enabled"`
-	Addr        string   `json:"addr"`
-	Addr6       string   `json:"addr6"`
-	APIPort     int      `json:"api_port"`
-	L7          bool     `json:"l7"`
-	L4          bool     `json:"l4"`
-	Pool        []string `json:"pool"`
+	ID      int64    `json:"id"`
+	Name    string   `json:"name"`
+	Local   bool     `json:"local"`
+	Enabled bool     `json:"enabled"`
+	Addr    string   `json:"addr"`
+	Addr6   string   `json:"addr6"`
+	APIPort int      `json:"api_port"`
+	L7      bool     `json:"l7"`
+	L4      bool     `json:"l4"`
+	Pool    []string `json:"pool"`
+	L7Port  int      `json:"l7_port"` // public Layer 7 TLS port (exits are dialed on this)
+	Egress  string   `json:"egress"`  // socks5 URL for this node's outgoing L7 dials (WARP, VLESS)
+	// Outbound is how this node's outgoing Layer 7 connections leave it. Modes warp and vless
+	// are managed: the node runs its own proxy (usque or xray) on 127.0.0.1:OutPort.
+	OutMode     string   `json:"out_mode"`     // "", warp, vless, socks
+	OutURI      string   `json:"out_uri"`      // vless:// link (vless) or socks5 URL (socks)
+	OutPort     int      `json:"out_port"`     // local SOCKS port of a managed outbound
+	OutFallback bool     `json:"out_fallback"` // try a direct connection first, the outbound when that fails
 	CertSerial  string   `json:"-"`
 	CertExpires int64    `json:"cert_expires"`
 	JoinHash    string   `json:"-"`
@@ -91,21 +103,29 @@ type Client struct {
 	Expires     string   `json:"expires"`
 	UsedBytes   int64    `json:"used_bytes"`
 	PeriodStart int64    `json:"period_start"`
-	Created     int64    `json:"created"`
+	// DDNS is the secret of this client's IP update link (/ddns/<token>) and portal page
+	// (/my/<token>); DDNSIP is the address it last announced.
+	DDNS    string `json:"ddns"`
+	DDNSIP  string `json:"ddns_ip"`
+	Created int64  `json:"created"`
 }
 
 // ---- nodes ----
 
-const nodeCols = `id,name,local,enabled,addr,addr6,api_port,l7,l4,pool,cert_serial,cert_expires,join_hash,join_expires,joined,info,created`
+const nodeCols = `id,name,local,enabled,addr,addr6,api_port,l7,l4,pool,l7_port,egress,out_mode,out_uri,out_port,out_fallback,cert_serial,cert_expires,join_hash,join_expires,joined,info,created`
 
 func scanNode(sc interface{ Scan(...any) error }) (*Node, error) {
 	var n Node
-	var local, en, l7, l4, joined int
+	var local, en, l7, l4, joined, fb int
 	var pool, info string
-	if err := sc.Scan(&n.ID, &n.Name, &local, &en, &n.Addr, &n.Addr6, &n.APIPort, &l7, &l4, &pool, &n.CertSerial, &n.CertExpires, &n.JoinHash, &n.JoinExpires, &joined, &info, &n.Created); err != nil {
+	if err := sc.Scan(&n.ID, &n.Name, &local, &en, &n.Addr, &n.Addr6, &n.APIPort, &l7, &l4, &pool, &n.L7Port, &n.Egress,
+		&n.OutMode, &n.OutURI, &n.OutPort, &fb, &n.CertSerial, &n.CertExpires, &n.JoinHash, &n.JoinExpires, &joined, &info, &n.Created); err != nil {
 		return nil, err
 	}
-	n.Local, n.Enabled, n.L7, n.L4, n.Joined = local == 1, en == 1, l7 == 1, l4 == 1, joined == 1
+	n.Local, n.Enabled, n.L7, n.L4, n.Joined, n.OutFallback = local == 1, en == 1, l7 == 1, l4 == 1, joined == 1, fb == 1
+	if n.L7Port == 0 {
+		n.L7Port = 443
+	}
 	unjs(pool, &n.Pool)
 	unjs(info, &n.Info)
 	if n.Pool == nil {
@@ -153,17 +173,24 @@ func (d *DB) SaveNode(n *Node) error {
 	}
 	if n.ID == 0 {
 		n.Created = now()
-		res, err := d.W.Exec(`INSERT INTO nodes(name,local,enabled,addr,addr6,api_port,l7,l4,pool,cert_serial,cert_expires,join_hash,join_expires,joined,info,created)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n.Name, b2i(n.Local), b2i(n.Enabled), n.Addr, n.Addr6, n.APIPort, b2i(n.L7), b2i(n.L4), js(n.Pool),
-			n.CertSerial, n.CertExpires, n.JoinHash, n.JoinExpires, b2i(n.Joined), js(n.Info), n.Created)
+		if n.L7Port == 0 {
+			n.L7Port = 443
+		}
+		res, err := d.W.Exec(`INSERT INTO nodes(name,local,enabled,addr,addr6,api_port,l7,l4,pool,l7_port,egress,out_mode,out_uri,out_port,out_fallback,cert_serial,cert_expires,join_hash,join_expires,joined,info,created)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, n.Name, b2i(n.Local), b2i(n.Enabled), n.Addr, n.Addr6, n.APIPort, b2i(n.L7), b2i(n.L4), js(n.Pool), n.L7Port, n.Egress,
+			n.OutMode, n.OutURI, n.OutPort, b2i(n.OutFallback), n.CertSerial, n.CertExpires, n.JoinHash, n.JoinExpires, b2i(n.Joined), js(n.Info), n.Created)
 		if err != nil {
 			return uniq(err, "a node with this name exists")
 		}
 		n.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := d.W.Exec(`UPDATE nodes SET name=?,enabled=?,addr=?,addr6=?,api_port=?,l7=?,l4=?,pool=?,join_hash=?,join_expires=?,joined=?,info=? WHERE id=?`,
-		n.Name, b2i(n.Enabled), n.Addr, n.Addr6, n.APIPort, b2i(n.L7), b2i(n.L4), js(n.Pool), n.JoinHash, n.JoinExpires, b2i(n.Joined), js(n.Info), n.ID)
+	if n.L7Port == 0 {
+		n.L7Port = 443
+	}
+	_, err := d.W.Exec(`UPDATE nodes SET name=?,enabled=?,addr=?,addr6=?,api_port=?,l7=?,l4=?,pool=?,l7_port=?,egress=?,out_mode=?,out_uri=?,out_port=?,out_fallback=?,join_hash=?,join_expires=?,joined=?,info=? WHERE id=?`,
+		n.Name, b2i(n.Enabled), n.Addr, n.Addr6, n.APIPort, b2i(n.L7), b2i(n.L4), js(n.Pool), n.L7Port, n.Egress,
+		n.OutMode, n.OutURI, n.OutPort, b2i(n.OutFallback), n.JoinHash, n.JoinExpires, b2i(n.Joined), js(n.Info), n.ID)
 	return uniq(err, "a node with this name exists")
 }
 
@@ -192,24 +219,31 @@ func (d *DB) DeleteNode(id int64) error {
 
 // ---- groups ----
 
-const groupCols = `id,name,enabled,position,domains,geosite,layer,node_id,pool_ip,pool_auto,ports,created,updated`
+const groupCols = `id,name,enabled,position,domains,geosite,layer,node_id,exit_node_ids,exit_mode,pool_ip,pool_auto,ports,created,updated`
 
 func scanGroup(sc interface{ Scan(...any) error }) (*Group, error) {
 	var g Group
 	var en, auto int
-	var doms, geo, ports string
-	if err := sc.Scan(&g.ID, &g.Name, &en, &g.Position, &doms, &geo, &g.Layer, &g.NodeID, &g.PoolIP, &auto, &ports, &g.Created, &g.Updated); err != nil {
+	var doms, geo, exits, ports string
+	if err := sc.Scan(&g.ID, &g.Name, &en, &g.Position, &doms, &geo, &g.Layer, &g.NodeID, &exits, &g.ExitMode, &g.PoolIP, &auto, &ports, &g.Created, &g.Updated); err != nil {
 		return nil, err
 	}
 	g.Enabled, g.PoolAuto = en == 1, auto == 1
 	unjs(doms, &g.Domains)
 	unjs(geo, &g.Geosite)
+	unjs(exits, &g.ExitIDs)
 	unjs(ports, &g.Ports)
 	if g.Domains == nil {
 		g.Domains = []string{}
 	}
 	if g.Geosite == nil {
 		g.Geosite = []string{}
+	}
+	if g.ExitIDs == nil {
+		g.ExitIDs = []int64{}
+	}
+	if g.ExitMode == "" {
+		g.ExitMode = "rr"
 	}
 	if g.Ports == nil {
 		g.Ports = []Port{}
@@ -244,21 +278,27 @@ func (d *DB) Group(id int64) (*Group, error) {
 
 func (d *DB) SaveGroup(g *Group) error {
 	g.Updated = now()
+	if g.ExitMode == "" {
+		g.ExitMode = "rr"
+	}
+	if g.ExitIDs == nil {
+		g.ExitIDs = []int64{}
+	}
 	if g.ID == 0 {
 		g.Created = g.Updated
 		if g.Position == 0 {
 			d.R.QueryRow(`SELECT COALESCE(MAX(position),0)+1 FROM groups`).Scan(&g.Position)
 		}
-		res, err := d.W.Exec(`INSERT INTO groups(name,enabled,position,domains,geosite,layer,node_id,pool_ip,pool_auto,ports,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-			g.Name, b2i(g.Enabled), g.Position, js(g.Domains), js(g.Geosite), g.Layer, g.NodeID, g.PoolIP, b2i(g.PoolAuto), js(g.Ports), g.Created, g.Updated)
+		res, err := d.W.Exec(`INSERT INTO groups(name,enabled,position,domains,geosite,layer,node_id,exit_node_ids,exit_mode,pool_ip,pool_auto,ports,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			g.Name, b2i(g.Enabled), g.Position, js(g.Domains), js(g.Geosite), g.Layer, g.NodeID, js(g.ExitIDs), g.ExitMode, g.PoolIP, b2i(g.PoolAuto), js(g.Ports), g.Created, g.Updated)
 		if err != nil {
 			return err
 		}
 		g.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := d.W.Exec(`UPDATE groups SET name=?,enabled=?,position=?,domains=?,geosite=?,layer=?,node_id=?,pool_ip=?,pool_auto=?,ports=?,updated=? WHERE id=?`,
-		g.Name, b2i(g.Enabled), g.Position, js(g.Domains), js(g.Geosite), g.Layer, g.NodeID, g.PoolIP, b2i(g.PoolAuto), js(g.Ports), g.Updated, g.ID)
+	_, err := d.W.Exec(`UPDATE groups SET name=?,enabled=?,position=?,domains=?,geosite=?,layer=?,node_id=?,exit_node_ids=?,exit_mode=?,pool_ip=?,pool_auto=?,ports=?,updated=? WHERE id=?`,
+		g.Name, b2i(g.Enabled), g.Position, js(g.Domains), js(g.Geosite), g.Layer, g.NodeID, js(g.ExitIDs), g.ExitMode, g.PoolIP, b2i(g.PoolAuto), js(g.Ports), g.Updated, g.ID)
 	return err
 }
 
@@ -269,13 +309,13 @@ func (d *DB) DeleteGroup(id int64) error {
 
 // ---- clients ----
 
-const clientCols = `id,name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,created`
+const clientCols = `id,name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,ddns_token,ddns_ip,created`
 
 func scanClient(sc interface{ Scan(...any) error }) (*Client, error) {
 	var c Client
 	var en, all int
 	var ips, grp string
-	if err := sc.Scan(&c.ID, &c.Name, &en, &ips, &all, &grp, &c.LimitGB, &c.SpeedMbps, &c.Reset, &c.Expires, &c.UsedBytes, &c.PeriodStart, &c.Created); err != nil {
+	if err := sc.Scan(&c.ID, &c.Name, &en, &ips, &all, &grp, &c.LimitGB, &c.SpeedMbps, &c.Reset, &c.Expires, &c.UsedBytes, &c.PeriodStart, &c.DDNS, &c.DDNSIP, &c.Created); err != nil {
 		return nil, err
 	}
 	c.Enabled, c.AllGroups = en == 1, all == 1
@@ -321,17 +361,26 @@ func (d *DB) SaveClient(c *Client) error {
 		if c.PeriodStart == 0 {
 			c.PeriodStart = c.Created
 		}
-		res, err := d.W.Exec(`INSERT INTO clients(name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-			c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.UsedBytes, c.PeriodStart, c.Created)
+		res, err := d.W.Exec(`INSERT INTO clients(name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,ddns_token,ddns_ip,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.UsedBytes, c.PeriodStart, c.DDNS, c.DDNSIP, c.Created)
 		if err != nil {
 			return err
 		}
 		c.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := d.W.Exec(`UPDATE clients SET name=?,enabled=?,ips=?,all_groups=?,group_ids=?,limit_gb=?,speed_mbps=?,reset=?,expires=? WHERE id=?`,
-		c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.ID)
+	_, err := d.W.Exec(`UPDATE clients SET name=?,enabled=?,ips=?,all_groups=?,group_ids=?,limit_gb=?,speed_mbps=?,reset=?,expires=?,ddns_token=?,ddns_ip=? WHERE id=?`,
+		c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.DDNS, c.DDNSIP, c.ID)
 	return err
+}
+
+// ClientByDDNS finds a client by its DDNS/portal token.
+func (d *DB) ClientByDDNS(token string) (*Client, error) {
+	c, err := scanClient(d.R.QueryRow(`SELECT `+clientCols+` FROM clients WHERE ddns_token=?`, token))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
 }
 
 // AddClientUsage adds bytes to clients' usage counters.

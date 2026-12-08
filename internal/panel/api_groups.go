@@ -318,7 +318,13 @@ func (p *Panel) validateGroup(g *store.Group) error {
 			return fmt.Errorf("%s does not forward Layer 7", n.Name)
 		}
 		g.Ports, g.PoolIP = []store.Port{}, ""
+		if err := p.validateExits(g); err != nil {
+			return err
+		}
 	case "L4":
+		if len(g.ExitIDs) > 0 {
+			return errors.New("exit servers work for Layer 7 groups only")
+		}
 		c, err := p.check(g)
 		if err != nil {
 			return err
@@ -334,6 +340,39 @@ func (p *Panel) validateGroup(g *store.Group) error {
 		}
 	default:
 		return errors.New("choose Layer 7 or Layer 4")
+	}
+	return nil
+}
+
+// validateExits cleans the exit list of an entry relay group.
+func (p *Panel) validateExits(g *store.Group) error {
+	g.ExitMode = strings.ToLower(strings.TrimSpace(g.ExitMode))
+	switch g.ExitMode {
+	case "rr", "single", "failover":
+	case "":
+		g.ExitMode = "rr"
+	default:
+		return errors.New("exit mode must be rr, single or failover")
+	}
+	var ids []int64
+	seen := map[int64]bool{}
+	for _, id := range g.ExitIDs {
+		if id == g.NodeID || seen[id] {
+			continue
+		}
+		n, err := p.DB.Node(id)
+		if err != nil {
+			return errors.New("an exit server is gone: refresh the page")
+		}
+		if !n.L7 || !n.Enabled {
+			return fmt.Errorf("%s does not forward Layer 7", n.Name)
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	g.ExitIDs = ids
+	if g.ExitIDs == nil {
+		g.ExitIDs = []int64{}
 	}
 	return nil
 }

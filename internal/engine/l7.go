@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -17,7 +19,7 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/logs"
 )
 
-// setL7 starts or stops the Layer 7 listeners (TCP 443 for TLS, TCP 80 for HTTP).
+// setL7 starts or stops the Layer 7 listeners (TLS and HTTP, on the configured addresses).
 func (e *Engine) setL7(on bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -37,15 +39,14 @@ func (e *Engine) setL7(on bool) error {
 		return err
 	}}
 	var errs []error
-	for i, port := range e.l7Ports {
-		ln, err := lc.Listen(context.Background(), "tcp", ":"+strconv.Itoa(port))
+	for _, la := range e.l7addrs {
+		ln, err := lc.Listen(context.Background(), "tcp", la.addr)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("layer 7 port %d: %w", port, err))
+			errs = append(errs, fmt.Errorf("layer 7 %s: %w", la.addr, err))
 			continue
 		}
 		e.l7ln = append(e.l7ln, ln)
-		tlsPort := i == 0
-		go e.accept(ln, tlsPort)
+		go e.accept(ln, la.tls)
 	}
 	return errors.Join(errs...)
 }
@@ -78,10 +79,50 @@ func addrOf(a net.Addr) netip.Addr {
 	return netip.Addr{}
 }
 
+// bufferedConn keeps the bytes a bufio.Reader already pulled for the PROXY line.
+type bufferedConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (b *bufferedConn) Read(p []byte) (int, error) { return b.r.Read(p) }
+
+// readProxyLine reads one PROXY protocol version 1 line and returns the source address.
+func readProxyLine(br *bufio.Reader) (netip.Addr, error) {
+	line, err := br.ReadString('\n')
+	if err != nil || len(line) > 108 || !strings.HasPrefix(line, "PROXY ") {
+		return netip.Addr{}, errors.New("no PROXY protocol line")
+	}
+	f := strings.Fields(line)
+	if len(f) < 6 {
+		return netip.Addr{}, errors.New("short PROXY line")
+	}
+	if f[1] != "TCP4" && f[1] != "TCP6" {
+		return netip.Addr{}, errors.New("unknown PROXY family")
+	}
+	a, err := netip.ParseAddr(f[2])
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	return a.Unmap(), nil
+}
+
 func (e *Engine) handle(c net.Conn, tlsPort bool) {
 	defer c.Close()
 	start := time.Now()
 	client := addrOf(c.RemoteAddr())
+	if e.proxy {
+		// nginx runs in front: its PROXY line carries the real client address
+		c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		br := bufio.NewReader(c)
+		a, err := readProxyLine(br)
+		c.SetReadDeadline(time.Time{})
+		if err != nil {
+			return
+		}
+		c = &bufferedConn{Conn: c, r: br}
+		client = a
+	}
 	port := 443
 	if !tlsPort {
 		port = 80
@@ -133,21 +174,27 @@ func (e *Engine) handle(c net.Conn, tlsPort bool) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	ips, err := e.res.Load().LookupIP(ctx, name, false)
-	cancel()
-	var dest netip.Addr
-	for _, ip := range ips {
-		if e.allowedDest(ip) {
-			dest = ip
-			break
+	g := cfg.groups[gid]
+	var up net.Conn
+	if g != nil && len(g.Exits) > 0 && tlsPort {
+		up, err = e.dialExit(cfg, g)
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ips, lerr := e.res.Load().LookupIP(ctx, name, false)
+		cancel()
+		var dest netip.Addr
+		for _, ip := range ips {
+			if e.allowedDest(ip) {
+				dest = ip
+				break
+			}
 		}
+		if lerr != nil || !dest.IsValid() {
+			finish("failed")
+			return
+		}
+		up, err = cfg.dial("tcp", netip.AddrPortFrom(dest, uint16(port)).String())
 	}
-	if !dest.IsValid() {
-		finish("failed")
-		return
-	}
-	up, err := net.DialTimeout("tcp", netip.AddrPortFrom(dest, uint16(port)).String(), 8*time.Second)
 	if err != nil {
 		finish("failed")
 		return
@@ -193,6 +240,50 @@ func (e *Engine) handle(c net.Conn, tlsPort bool) {
 	}
 	e.addUsage(ev.Client, int64(len(head)))
 	finish("closed")
+}
+
+// dialExit hands a connection to one of the group's exit servers. The order follows the
+// group's mode: round robin, the first exit only, or the first that answers.
+func (e *Engine) dialExit(cfg *compiled, g *GroupConf) (net.Conn, error) {
+	order := g.Exits
+	if len(order) == 0 {
+		return nil, errors.New("no exit servers")
+	}
+	switch g.Mode {
+	case "single":
+		order = order[:1]
+	case "failover":
+		// as given
+	default:
+		e.rrMu.Lock()
+		n := e.rr[g.ID]
+		e.rr[g.ID] = n + 1
+		e.rrMu.Unlock()
+		i := int(n % int64(len(order)))
+		if i != 0 {
+			rot := append([]ExitConf{}, order[i:]...)
+			order = append(rot, order[:i]...)
+		}
+	}
+	var lastErr error
+	for _, x := range order {
+		if x.Addr == "" {
+			continue
+		}
+		port := x.Port
+		if port == 0 {
+			port = 443
+		}
+		c, err := cfg.dial("tcp", net.JoinHostPort(x.Addr, strconv.Itoa(port)))
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = errors.New("no usable exit server")
+	}
+	return nil, lastErr
 }
 
 // pipe copies src to dst, counting bytes (and slowing down when the client is throttled).

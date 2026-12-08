@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DNS-UI · Nodes</title>
+<title>Atlan Breaker · Nodes</title>
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/console.css">
 <link rel="stylesheet" href="assets/app.css">
@@ -82,6 +82,33 @@
         <div class="picker-box" id="poolbox"><span id="n-pool" style="display:contents"></span><input id="n-pool-q" class="mono" placeholder="203.0.113.20, then space" autocomplete="off" spellcheck="false"></div>
       </div></div>
       <div class="frow" id="n-port-row"><label for="n-port">Node port</label><div><input class="input mono" id="n-port" value="2097" style="max-width:120px"><div class="hint">The panel reaches the node here (TCP, mTLS). Open it in the node's firewall.</div></div></div>
+      <div class="frow"><label for="n-l7p">L7 TLS port</label><div><input class="input mono" id="n-l7p" value="443" style="max-width:120px"><div class="hint">Public port this node's Layer 7 listener answers on (443 on a normal exit, 9443 when 443 is taken). An entry relay dials its exits on this port.</div></div></div>
+      <div class="frow"><label for="n-outmode">Outbound</label><div>
+        <select class="select" id="n-outmode">
+          <option value="">Direct: dial from this server</option>
+          <option value="warp">WARP: final exit through Cloudflare (the sites see a Cloudflare IP)</option>
+          <option value="vless">VLESS link: reach the other servers when the direct path is blocked</option>
+          <option value="socks">Custom SOCKS5</option>
+        </select>
+        <div id="n-out-warp" hidden style="margin-top:8px">
+          <input class="input mono" id="n-out-warp-port" type="number" min="1" max="65535" placeholder="40001" style="max-width:120px">
+          <div class="hint">The final exit for this node's forwarding: the sites it forwards to see a Cloudflare address (WARP), not this server's IP. The node runs <span class="mono">usque socks</span> on 127.0.0.1:40001, reusing the registered identity in <span class="mono">/opt/usque/config.json</span>. 3x-ui and its xray are not touched: dns-ui runs its own usque process. Use this on the exit servers.</div>
+          <button type="button" class="btn btn--ghost" id="n-out-install" style="margin-top:8px;padding-left:2px"><svg class="icon icon-14"><use href="#i-download"></use></svg>Install WARP on this node</button>
+        </div>
+        <div id="n-out-vless" hidden style="margin-top:8px">
+          <textarea class="input mono" id="n-out-uri" rows="3" placeholder="vless://uuid@server:443?security=reality&pbk=…&sni=…&flow=xtls-rprx-vision" spellcheck="false" style="resize:vertical"></textarea>
+          <input class="input mono" id="n-out-vport" type="number" min="1" max="65535" placeholder="1080" style="max-width:120px;margin-top:6px">
+          <div class="hint">For the blocked path between this server and the other ones (Iran ↔ abroad). Paste the VLESS share link (tcp/ws/grpc, plain/tls/reality): the node runs its own xray client on 127.0.0.1:1080 and dials its peers through it. 3x-ui keeps its own config and processes; dns-ui adds a second xray instance with its own file. Pick a local port nothing else uses.</div>
+        </div>
+        <div id="n-out-socks" hidden style="margin-top:8px">
+          <input class="input mono" id="n-out-suri" placeholder="socks5://127.0.0.1:1080">
+          <div class="hint">A SOCKS5 proxy you run yourself for this node's outgoing Layer 7 connections.</div>
+        </div>
+        <label id="n-out-fbrow" style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:calc(12.5px*var(--fs));cursor:pointer">
+          <input type="checkbox" id="n-out-fallback" style="accent-color:var(--accent);width:15px;height:15px"> Try a direct connection first, use the outbound only when that fails
+        </label>
+        <div id="n-out-status" class="hint" style="margin-top:8px"></div>
+      </div></div>
       <div class="frow" id="n-cmd-row" hidden><label>Install</label><div><div class="code" id="n-cmd"><span id="n-cmd-t"></span><button class="copy" id="n-copy" aria-label="Copy"><svg class="icon icon-14"><use href="#i-copy"></use></svg></button></div><div class="hint" id="n-cmd-h">Run on the node as root. The token is valid for 30 minutes.</div></div></div>
       <div class="frow" id="n-dcmd-row" hidden><label>Or Docker</label><div><div class="code" id="n-dcmd"><span id="n-dcmd-t"></span><button class="copy" id="n-dcopy" aria-label="Copy"><svg class="icon icon-14"><use href="#i-copy"></use></svg></button></div><div class="hint">On a server with Docker instead: it runs the image of the panel's version and joins with the same token.</div></div></div>
     </div>

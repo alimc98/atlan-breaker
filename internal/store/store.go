@@ -93,6 +93,19 @@ var migrations = []string{
 		up INTEGER NOT NULL, down INTEGER NOT NULL, conns INTEGER NOT NULL,
 		PRIMARY KEY(minute, node_id, layer)) WITHOUT ROWID;`,
 	`CREATE TABLE public_usage (ip TEXT NOT NULL, period TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(ip, period)) WITHOUT ROWID;`,
+	`ALTER TABLE nodes ADD COLUMN l7_port INTEGER NOT NULL DEFAULT 443;
+	ALTER TABLE nodes ADD COLUMN egress TEXT NOT NULL DEFAULT '';
+	ALTER TABLE groups ADD COLUMN exit_node_ids TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE groups ADD COLUMN exit_mode TEXT NOT NULL DEFAULT 'rr';
+	ALTER TABLE clients ADD COLUMN ddns_token TEXT NOT NULL DEFAULT '';
+	ALTER TABLE clients ADD COLUMN ddns_ip TEXT NOT NULL DEFAULT '';
+	CREATE UNIQUE INDEX clients_ddns ON clients(ddns_token) WHERE ddns_token <> '';`,
+	// a node's outbound: managed WARP (usque) or VLESS (xray) instead of a manual socks URL
+	`ALTER TABLE nodes ADD COLUMN out_mode TEXT NOT NULL DEFAULT '';
+	ALTER TABLE nodes ADD COLUMN out_uri TEXT NOT NULL DEFAULT '';
+	ALTER TABLE nodes ADD COLUMN out_port INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE nodes ADD COLUMN out_fallback INTEGER NOT NULL DEFAULT 0;
+	UPDATE nodes SET out_mode='socks', out_uri=egress WHERE egress <> '';`,
 }
 
 func migrate(db *sql.DB) error {

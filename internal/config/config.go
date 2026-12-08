@@ -19,6 +19,19 @@ type General struct {
 	PublicLimitGB   float64 `json:"public_limit_gb"`
 	PublicSpeedMbps float64 `json:"public_speed_mbps"`
 	Retention       bool    `json:"retention"` // delete logs older than 1 month
+	// The panel may sit behind a TLS terminator (Caddy, nginx): these make links use the
+	// address clients really reach instead of the local listener.
+	PublicScheme string `json:"public_scheme"` // https or http; empty follows the panel's TLS
+	PublicPort   int    `json:"public_port"`   // empty: the panel port
+	PortalBase   string `json:"portal_base"`   // like https://my.example.com, for client links
+	// When the panel is the entry server behind an SNI router, it writes the proxied
+	// domains to this nginx map fragment and reloads nginx after every change.
+	NginxMap       bool   `json:"nginx_map"`
+	NginxMapPath   string `json:"nginx_map_path"`
+	NginxMapTarget string `json:"nginx_map_target"`
+	// NodeProxy is a socks5 URL the panel may use to reach node APIs when the direct
+	// connection fails (an xray client on the entry server).
+	NodeProxy string `json:"node_proxy"`
 }
 
 // SSL is Settings > SSL.
@@ -93,7 +106,8 @@ type Update struct {
 }
 
 func DefaultGeneral() General {
-	return General{Port: 2053, Path: "/", PublicLimitGB: 0, PublicSpeedMbps: 1, Retention: true}
+	return General{Port: 2053, Path: "/", PublicLimitGB: 0, PublicSpeedMbps: 1, Retention: true,
+		NginxMapPath: "/etc/nginx/stream.d/dns-ui-map.inc", NginxMapTarget: "127.0.0.1:9443"}
 }
 
 func DefaultSSL() SSL {

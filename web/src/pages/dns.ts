@@ -3,7 +3,7 @@ import { $, closeModals, confirmBox, del, esc, fail, flag, get, icon, openModal,
 interface Port { proto: string; from: number | ''; to?: number | '' }
 interface Group {
   id: number; name: string; enabled: boolean; position: number; domains: string[]; geosite: string[]; layer: string;
-  node_id: number; pool_ip: string; pool_auto: boolean; ports: Port[]; queries_24h: number;
+  node_id: number; exit_node_ids: number[]; exit_mode: string; pool_ip: string; pool_auto: boolean; ports: Port[]; queries_24h: number;
 }
 interface Node { id: number; name: string; local: boolean; enabled: boolean; l7: boolean; l4: boolean; pool: string[]; cc: string; joined: boolean }
 interface Clash { row: number; mine: Port; theirs: Port; group: string; pool: string }
@@ -22,6 +22,10 @@ start(async () => {
     const n = nodeOf(g.node_id);
     let h = '<span class="fwd">' + (n && !n.local && n.cc ? flag(n.cc) : icon('i-server', 'icon-14" style="color:var(--text-3)')) + esc(n ? (n.local ? 'This server' : n.name) : '?') + '</span>';
     if (g.layer === 'L4') h += '<div class="fwd-sub" title="' + esc(g.ports.map(portText).join(', ')) + '"><b>' + esc(g.pool_ip) + '</b> · ' + g.ports.slice(0, 2).map(portText).join(', ') + (g.ports.length > 2 ? ' +' + (g.ports.length - 2) : '') + '</div>';
+    else if (g.exit_node_ids && g.exit_node_ids.length) {
+      const names = g.exit_node_ids.map(id => { const x = nodeOf(id); return x ? (x.local ? 'this server' : x.name) : '#' + id; });
+      h += '<div class="fwd-sub">via ' + esc(names.join(', ')) + ' · ' + esc(g.exit_mode || 'rr') + '</div>';
+    }
     return h;
   }
   function chipsHtml(g: Group): string {
@@ -49,8 +53,17 @@ start(async () => {
   $('q').addEventListener('input', draw);
 
   // ---- editor ----
-  let self: Group | null = null, geo: string[] = [], doms: string[] = [], ports: Port[] = [], layer = 'L7', poolPick = 'auto';
+  let self: Group | null = null, geo: string[] = [], doms: string[] = [], ports: Port[] = [], layer = 'L7', poolPick = 'auto', exits: number[] = [], exitMode = 'rr';
   const sel = (id: string) => $<HTMLSelectElement>(id);
+
+  function drawExits() {
+    const entry = +sel('f-fwd').value;
+    sel('f-exits').innerHTML = nodes.filter(n => n.enabled && n.l7 && n.id !== entry)
+      .map(n => '<option value="' + n.id + '"' + (exits.indexOf(n.id) > -1 ? ' selected' : '') + '>' + esc(n.local ? 'This server' : n.name) + '</option>').join('');
+    sel('f-exitmode').value = exitMode;
+  }
+  sel('f-exits').addEventListener('change', () => { exits = Array.from(sel('f-exits').selectedOptions).map(o => +o.value); });
+  sel('f-exitmode').addEventListener('change', () => { exitMode = sel('f-exitmode').value; });
 
   function tagInput(input: HTMLInputElement, redraw: () => void) {
     function commit(t: string) {
@@ -86,6 +99,7 @@ start(async () => {
     $('f-layer').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.getAttribute('data-v') === layer));
     $('i-l7').hidden = layer !== 'L7'; $('i-l4').hidden = layer !== 'L4';
     $('r-ports').hidden = layer !== 'L4'; $('r-pool').hidden = layer !== 'L4';
+    $('r-exits').hidden = layer !== 'L7';
     const cur = +sel('f-fwd').value;
     const usable = (n: Node) => n.enabled && (layer === 'L7' ? n.l7 : n.l4 && n.pool.length > 0);
     sel('f-fwd').innerHTML = nodes.map(n => {
@@ -96,6 +110,7 @@ start(async () => {
     const c = nodeOf(cur);
     if (c && usable(c)) sel('f-fwd').value = String(cur);
     else { const f = nodes.find(usable); if (f) sel('f-fwd').value = String(f.id); }
+    drawExits();
     checkL4();
   }
   function drawPorts(bad: Record<number, string> = {}) {
@@ -163,7 +178,7 @@ start(async () => {
     $('f-check').innerHTML = html;
     save.disabled = !c.ok;
   }
-  sel('f-fwd').addEventListener('change', () => { poolPick = 'auto'; checkL4(); });
+  sel('f-fwd').addEventListener('change', () => { poolPick = 'auto'; drawExits(); checkL4(); });
   sel('f-pool').addEventListener('change', () => { poolPick = sel('f-pool').value; checkL4(); });
 
   function fill(g: Group | null) {
@@ -174,6 +189,7 @@ start(async () => {
     doms = g ? g.domains.slice() : []; geo = g ? g.geosite.slice() : [];
     ports = g && g.ports.length ? g.ports.map(r => ({ proto: r.proto, from: r.from, to: r.to || '' })) : [{ proto: 'udp', from: '', to: '' }];
     layer = g ? g.layer : 'L7';
+    exits = g ? g.exit_node_ids.slice() : []; exitMode = g ? g.exit_mode || 'rr' : 'rr';
     poolPick = g && g.layer === 'L4' && !g.pool_auto && g.pool_ip ? g.pool_ip : 'auto';
     $<HTMLInputElement>('f-geo-q').value = ''; $<HTMLInputElement>('f-dom-q').value = '';
     sel('f-fwd').innerHTML = g ? '<option value="' + g.node_id + '"></option>' : '';
@@ -186,6 +202,7 @@ start(async () => {
     const body = {
       name: $<HTMLInputElement>('f-name').value, enabled: $<HTMLInputElement>('f-on').checked, domains: doms, geosite: geo, layer,
       node_id: +sel('f-fwd').value, pool_auto: poolPick === 'auto', pool_ip: poolPick === 'auto' ? '' : poolPick,
+      exit_node_ids: layer === 'L7' ? exits : [], exit_mode: layer === 'L7' ? exitMode : 'rr',
       ports: layer === 'L4' ? ports.filter(portOk).map(p => ({ proto: p.proto, from: +p.from, to: +(p.to || 0) })) : [],
     };
     try {

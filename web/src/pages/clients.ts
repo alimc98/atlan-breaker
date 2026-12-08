@@ -4,6 +4,7 @@ interface Group { id: number; name: string }
 interface Client {
   id: number; name: string; enabled: boolean; ips: string[]; ccs: string[]; all_groups: boolean; groups: number[];
   limit_gb: number; speed_mbps: number; reset: string; expires: string; used_bytes: number; blocked: boolean; throttled: boolean;
+  ddns: string; ddns_ip: string; ddns_url: string; portal_url: string;
 }
 
 start(async st => {
@@ -18,12 +19,12 @@ start(async st => {
     const expired = c.expires && new Date(c.expires + 'T23:59:59') < new Date();
     return '<tr class="' + (c.enabled ? '' : 'off') + '"><td><label class="switch"><input type="checkbox" data-toggle="' + c.id + '" ' + (c.enabled ? 'checked' : '') + ' aria-label="Enable ' + esc(c.name) + '"><i></i></label></td>'
       + '<td><b style="font-weight:600">' + esc(c.name) + '</b>' + (c.blocked && c.enabled ? ' <span class="badge" style="background:var(--error-weak);color:var(--error)">stopped</span>' : c.throttled ? ' <span class="badge" style="background:var(--warn-weak);color:var(--warn)">throttled</span>' : '') + '</td>'
-      + '<td><div class="ips">' + c.ips.map((ip, j) => '<span class="ip">' + flag(c.ccs[j]) + esc(ip) + '</span>').join('') + '</div></td>'
+      + '<td><div class="ips">' + (c.ddns_ip ? '<span class="ip" title="Announced by the client">DDNS ' + esc(c.ddns_ip) + '</span>' : '') + c.ips.map((ip, j) => '<span class="ip">' + flag(c.ccs[j]) + esc(ip) + '</span>').join('') + '</div></td>'
       + '<td><div class="grp">' + (c.all_groups ? '<span class="tag tag--dns">All</span>' : c.groups.map(g => '<span class="tag">' + esc(gname(g)) + '</span>').join('')) + '</div></td>'
       + '<td><div class="use"><span' + (over ? ' style="color:var(--warn)"' : '') + '>' + bytes(c.used_bytes) + ' / ' + (c.limit_gb ? c.limit_gb + ' GB' : '∞') + '</span>' + (c.limit_gb ? '<div class="meter' + (over ? ' meter--warn' : '') + '"><i style="width:' + pct + '%"></i></div>' : '') + '</div></td>'
       + '<td class="mono muted">' + (c.limit_gb ? (c.speed_mbps ? c.speed_mbps + ' Mbps' : 'stopped') : '') + '</td>'
       + '<td class="mono muted"' + (expired ? ' style="color:var(--error)"' : '') + '>' + esc(exp) + '</td>'
-      + '<td class="r"><button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button><button class="icon-btn danger" data-del="' + i + '" aria-label="Delete">' + icon('i-trash', 'icon-16') + '</button></td></tr>';
+      + '<td class="r">' + (c.portal_url ? '<button class="icon-btn" data-link="' + i + '" aria-label="Copy DDNS link" title="Copy DDNS link">' + icon('i-key', 'icon-16') + '</button>' : '') + '<button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button><button class="icon-btn danger" data-del="' + i + '" aria-label="Delete">' + icon('i-trash', 'icon-16') + '</button></td></tr>';
   }
   function draw() {
     const q = $<HTMLInputElement>('q').value.trim().toLowerCase();
@@ -58,11 +59,20 @@ start(async st => {
     $<HTMLSelectElement>('c-reset').value = c ? c.reset : 'month';
     v('c-exp').value = c ? c.expires : '';
     $('c-reset-use').hidden = !c;
+    $('c-links').innerHTML = c && c.portal_url
+      ? 'Portal: <a href="' + esc(c.portal_url) + '" target="_blank" rel="noopener">' + esc(c.portal_url) + '</a><br>DDNS: <a href="' + esc(c.ddns_url) + '" target="_blank" rel="noopener">' + esc(c.ddns_url) + '</a>'
+      : '';
     drawScope(); drawGrp();
   }
   document.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
     const ed = t.closest('[data-edit]'); if (ed) { fill(clients[+ed.getAttribute('data-edit')!]); openModal('m-client'); return; }
+    const lk = t.closest('[data-link]');
+    if (lk) {
+      const c = clients[+lk.getAttribute('data-link')!];
+      navigator.clipboard.writeText(c.ddns_url).then(() => toast('DDNS link copied'), () => toast('Select the link in the editor and copy it', 'err'));
+      return;
+    }
     const dl = t.closest('[data-del]');
     if (dl) {
       const c = clients[+dl.getAttribute('data-del')!];

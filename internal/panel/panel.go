@@ -22,6 +22,7 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/engine"
 	"github.com/Sir-MmD/dns-ui/internal/geo"
 	"github.com/Sir-MmD/dns-ui/internal/logs"
+	"github.com/Sir-MmD/dns-ui/internal/outbound"
 	"github.com/Sir-MmD/dns-ui/internal/pki"
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
@@ -40,6 +41,7 @@ type Panel struct {
 
 	nodes    *nodeManager
 	web      *webServer
+	out      *outbound.Manager // managed outbound of the local node (the panel server itself)
 	cfgVer   atomic.Int64
 	buildMu  sync.Mutex
 	certMu   sync.RWMutex
@@ -65,6 +67,7 @@ func Open(dir string) (*Panel, error) {
 	p := &Panel{Dir: dir, DB: db, Started: time.Now(), restart: make(chan struct{}, 1), m: newMetrics()}
 	p.sys = newSysHandler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}), db)
 	p.Log = slog.New(p.sys)
+	p.out = outbound.New(dir, p.Log)
 	return p, nil
 }
 
@@ -99,7 +102,9 @@ func (p *Panel) Run(ctx context.Context) error {
 			c.NodeID = local.ID
 			p.Logs.AddConn(c)
 		},
-		ACME: p.acme.challenge,
+		ACME:     p.acme.challenge,
+		TLSAddr:  os.Getenv("DNS_UI_L7_TLS_ADDR"),
+		HTTPAddr: os.Getenv("DNS_UI_L7_HTTP_ADDR"),
 	})
 	defer p.Engine.Close()
 	p.DNS = dnssrv.New(p.Log.With("comp", "dns"), p.Logs, p.Country, mapper{p}, p.Cert)

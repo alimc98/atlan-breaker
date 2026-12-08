@@ -3,7 +3,8 @@ import { bindSvc, refresh as refreshDns } from '../svc';
 
 interface Listener { proto: string; ip: string; port: number; path?: string; enabled: boolean }
 interface Settings {
-  general: { listen_ip: string; port: number; path: string; domain: string; whitelist: boolean; public_limit_gb: number; public_speed_mbps: number; retention: boolean };
+  general: { listen_ip: string; port: number; path: string; domain: string; whitelist: boolean; public_limit_gb: number; public_speed_mbps: number; retention: boolean;
+    public_scheme: string; public_port: number; portal_base: string; nginx_map: boolean; nginx_map_path: string; nginx_map_target: string; node_proxy: string };
   ssl: { method: string; email: string; http_port: number; cf_token: string; cert_path: string; key_path: string; auto_renew: boolean };
   cert: { domain: string; issuer: string; expires: number; days: number; valid: boolean; short: boolean };
   dns: { listeners: Listener[]; upstreams: string[]; cache: boolean; ttl: number };
@@ -46,6 +47,10 @@ start(async () => {
     const g = S.general;
     inp('g-ip').value = g.listen_ip; inp('g-port').value = String(g.port); inp('g-path').value = g.path; inp('g-domain').value = g.domain;
     inp('g-plimit').value = String(g.public_limit_gb); inp('g-pspeed').value = String(g.public_speed_mbps);
+    $<HTMLSelectElement>('g-scheme').value = g.public_scheme || ''; inp('g-pubport').value = String(g.public_port || 0);
+    inp('g-portal').value = g.portal_base || ''; inp('g-ngx').checked = !!g.nginx_map;
+    inp('g-ngxpath').value = g.nginx_map_path || ''; inp('g-ngxtarget').value = g.nginx_map_target || '';
+    inp('g-nodeproxy').value = g.node_proxy || '';
     inp('ret').checked = g.retention; retDraw(); pub();
   }
   function retDraw() {
@@ -57,6 +62,10 @@ start(async () => {
     const g = Object.assign({}, S.general, {
       listen_ip: inp('g-ip').value.trim(), port: +inp('g-port').value, path: inp('g-path').value.trim(), domain: inp('g-domain').value.trim(),
       public_limit_gb: +inp('g-plimit').value || 0, public_speed_mbps: +inp('g-pspeed').value || 0, retention: inp('ret').checked,
+      public_scheme: $<HTMLSelectElement>('g-scheme').value, public_port: +inp('g-pubport').value || 0,
+      portal_base: inp('g-portal').value.trim(), nginx_map: inp('g-ngx').checked,
+      nginx_map_path: inp('g-ngxpath').value.trim(), nginx_map_target: inp('g-ngxtarget').value.trim(),
+      node_proxy: inp('g-nodeproxy').value.trim(),
     }, extra);
     const r = await put<{ redirect?: string }>('settings/general', g);
     S.general = g;

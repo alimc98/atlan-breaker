@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,13 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
 
+// ExitConf is a foreign server an entry relay forwards a group's connections to.
+type ExitConf struct {
+	ID   int64  `json:"id"`
+	Addr string `json:"addr"`
+	Port int    `json:"port"`
+}
+
 // GroupConf is a DNS group forwarded through this engine.
 type GroupConf struct {
 	ID      int64        `json:"id"`
@@ -30,6 +38,10 @@ type GroupConf struct {
 	Geosite []string     `json:"geosite"`
 	Pool    string       `json:"pool,omitempty"`
 	Ports   []store.Port `json:"ports,omitempty"`
+	// Exits is set on an entry relay: the connection is handed to one of these servers
+	// (round robin, the first one, or the first that answers) instead of being forwarded here.
+	Exits []ExitConf `json:"exits,omitempty"`
+	Mode  string     `json:"mode,omitempty"` // rr, single, failover
 }
 
 // ClientConf is a whitelist client as the engine sees it.
@@ -47,21 +59,33 @@ type Throttle struct {
 	Bps  int64  `json:"bps"`
 }
 
+// OutboundConf tells a node to run a local SOCKS proxy for its outgoing connections,
+// managed from the panel: usque (Cloudflare WARP) or an xray client for a VLESS link.
+type OutboundConf struct {
+	Mode     string `json:"mode"`               // warp, vless
+	Port     int    `json:"port"`               // local SOCKS port on 127.0.0.1
+	Xray     string `json:"xray,omitempty"`     // xray client config JSON (vless)
+	Fallback bool   `json:"fallback,omitempty"` // try a direct connection first, the outbound when that fails
+}
+
 // Config is what the panel sends to a node (and to its own engine).
 type Config struct {
-	Version   int64        `json:"version"`
-	NodeID    int64        `json:"node_id"`
-	L7        bool         `json:"l7"`
-	L4        bool         `json:"l4"`
-	Pool      []string     `json:"pool"`
-	Groups    []GroupConf  `json:"groups"`
-	Whitelist bool         `json:"whitelist"`
-	Clients   []ClientConf `json:"clients"`
-	Throttle  []Throttle   `json:"throttle"`
-	Upstreams []string     `json:"upstreams"`
-	Reserved  []store.Port `json:"reserved,omitempty"`
-	Trusted   []string     `json:"trusted,omitempty"` // the panel: may reach any name (Telegram through a node)
-	Geo       string       `json:"geo,omitempty"`     // the panel's geo files version: an older node updates its own
+	Version   int64         `json:"version"`
+	NodeID    int64         `json:"node_id"`
+	L7        bool          `json:"l7"`
+	L4        bool          `json:"l4"`
+	Pool      []string      `json:"pool"`
+	Groups    []GroupConf   `json:"groups"`
+	Whitelist bool          `json:"whitelist"`
+	Clients   []ClientConf  `json:"clients"`
+	Throttle  []Throttle    `json:"throttle"`
+	Upstreams []string      `json:"upstreams"`
+	Reserved  []store.Port  `json:"reserved,omitempty"`
+	Trusted   []string      `json:"trusted,omitempty"`   // the panel: may reach any name (Telegram through a node)
+	Geo       string        `json:"geo,omitempty"`       // the panel's geo files version: an older node updates its own
+	Egress    string        `json:"egress,omitempty"`    // socks5://host:port for outgoing L7 dials (WARP, VLESS)
+	EgressFB  bool          `json:"egress_fb,omitempty"` // direct first, the egress when that fails
+	Outbound  *OutboundConf `json:"outbound,omitempty"`  // a proxy the node runs itself (managed from the panel)
 }
 
 // Stats is a snapshot of counters since the last call (deltas) plus gauges.
@@ -99,7 +123,15 @@ type Engine struct {
 		l7up, l7down, l7conns atomic.Int64
 		open                  atomic.Int64
 	}
-	l7Ports [2]int
+	l7addrs []l7addr
+	proxy   bool // listeners expect a PROXY protocol line (nginx in front)
+	rrMu    sync.Mutex
+	rr      map[int64]int64
+}
+
+type l7addr struct {
+	addr string
+	tls  bool
 }
 
 type compiled struct {
@@ -116,6 +148,7 @@ type compiled struct {
 		bps int64
 	}
 	trusted map[netip.Addr]bool
+	dial    func(network, addr string) (net.Conn, error)
 }
 
 // Options for New.
@@ -126,19 +159,35 @@ type Options struct {
 	ACME   func(host, path string) ([]byte, bool)
 	// L7Ports overrides 443 and 80 (tests).
 	HTTPSPort, HTTPPort int
+	// TLSAddr and HTTPAddr are the Layer 7 listen addresses (":443", ":80"). "off" disables
+	// one of them; an address like "127.0.0.1:9443" keeps it behind another proxy.
+	TLSAddr, HTTPAddr string
 }
 
 // New creates an engine with nothing running.
 func New(o Options) *Engine {
-	e := &Engine{log: o.Log, geo: o.Geo, events: o.Events, acme: o.ACME, usage: map[string]int64{}}
-	e.l7Ports = [2]int{443, 80}
+	e := &Engine{log: o.Log, geo: o.Geo, events: o.Events, acme: o.ACME, usage: map[string]int64{}, rr: map[int64]int64{}}
+	e.proxy = os.Getenv("DNS_UI_PROXY_PROTOCOL") == "1"
+	tlsAddr, httpAddr := o.TLSAddr, o.HTTPAddr
+	if tlsAddr == "" {
+		tlsAddr = ":443"
+	}
+	if httpAddr == "" {
+		httpAddr = ":80"
+	}
 	if o.HTTPSPort > 0 {
-		e.l7Ports[0] = o.HTTPSPort
+		tlsAddr = fmt.Sprintf(":%d", o.HTTPSPort)
 	}
 	if o.HTTPPort > 0 {
-		e.l7Ports[1] = o.HTTPPort
+		httpAddr = fmt.Sprintf(":%d", o.HTTPPort)
 	}
-	e.cfg.Store(&compiled{groups: map[int64]*GroupConf{}, clients: map[netip.Addr]*ClientConf{}})
+	if tlsAddr != "off" {
+		e.l7addrs = append(e.l7addrs, l7addr{addr: tlsAddr, tls: true})
+	}
+	if httpAddr != "off" {
+		e.l7addrs = append(e.l7addrs, l7addr{addr: httpAddr, tls: false})
+	}
+	e.cfg.Store(&compiled{groups: map[int64]*GroupConf{}, clients: map[netip.Addr]*ClientConf{}, dial: directDial})
 	r, _ := resolver.New(nil, 20000)
 	e.res.Store(r)
 	e.l4 = newL4(o.Log)
@@ -166,7 +215,7 @@ func (e *Engine) Apply(cfg Config) error {
 }
 
 func (e *Engine) apply(cfg Config) error {
-	c := &compiled{cfg: cfg, groups: map[int64]*GroupConf{}, clients: map[netip.Addr]*ClientConf{}, trusted: map[netip.Addr]bool{}}
+	c := &compiled{cfg: cfg, groups: map[int64]*GroupConf{}, clients: map[netip.Addr]*ClientConf{}, trusted: map[netip.Addr]bool{}, dial: egressDial(cfg.Egress, cfg.EgressFB, e.log)}
 	for _, t := range cfg.Trusted {
 		if a, err := netip.ParseAddr(t); err == nil {
 			c.trusted[a.Unmap()] = true

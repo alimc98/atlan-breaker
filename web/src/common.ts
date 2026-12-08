@@ -140,7 +140,7 @@ export function renderRail() {
   if (!el) return;
   const active = el.getAttribute('data-rail');
   const wl = status ? status.whitelist : true;
-  let h = '<div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo"></use></svg><span>DNS-UI</span></div><nav class="rail-nav" aria-label="Primary">';
+  let h = '<div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo"></use></svg><span>Atlan Breaker</span></div><nav class="rail-nav" aria-label="Primary">';
   for (const n of NAV) {
     const off = n[0] === 'clients' && !wl;
     h += '<a href="' + n[3] + '" class="rail-item' + (off ? ' is-off' : '') + (n[0] === active ? ' is-active" aria-current="page' : '') + '"' + (off ? ' title="Switch to whitelist mode in the top bar to use Clients"' : '') + '>' + icon(n[2], 'icon-20') + '<span>' + n[1] + '</span></a>';

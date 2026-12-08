@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sir-MmD/dns-ui/internal/config"
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
 
@@ -14,6 +15,8 @@ type clientOut struct {
 	CCs       []string `json:"ccs"`
 	Blocked   bool     `json:"blocked"`
 	Throttled bool     `json:"throttled"`
+	DDNSURL   string   `json:"ddns_url"`
+	PortalURL string   `json:"portal_url"`
 }
 
 func (w *webServer) clientView(c *store.Client) clientOut {
@@ -32,6 +35,14 @@ func (w *webServer) clientView(c *store.Client) clientOut {
 	}
 	if o.CCs == nil {
 		o.CCs = []string{}
+	}
+	if c.DDNS != "" {
+		base := strings.TrimSuffix(config.LoadGeneral(w.p.DB).PortalBase, "/")
+		if base == "" {
+			base = strings.TrimSuffix(w.baseURL(nil), "/")
+		}
+		o.DDNSURL = base + "/ddns/" + c.DDNS
+		o.PortalURL = base + "/my/" + c.DDNS
 	}
 	return o
 }
@@ -73,6 +84,9 @@ func (w *webServer) saveClient(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if c.DDNS == "" {
+		c.DDNS = store.RandomAlnum(24)
+	}
 	c.Name = strings.TrimSpace(in.Name)
 	if c.Name == "" {
 		writeErr(rw, 400, "enter a name")
@@ -95,11 +109,10 @@ func (w *webServer) saveClient(rw http.ResponseWriter, r *http.Request) {
 			c.IPs = append(c.IPs, v)
 		}
 	}
-	if len(c.IPs) == 0 {
-		writeErr(rw, 400, "enter at least one IP")
-		return
+	if c.IPs == nil {
+		c.IPs = []string{}
 	}
-	// the same IP may belong to one client only
+	// static IPs may belong to one client only; announced dynamic IPs move between clients
 	others, _ := w.p.DB.Clients()
 	for _, o := range others {
 		if o.ID == c.ID {

@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -193,6 +194,9 @@ func (w *webServer) baseURL(r *http.Request) string {
 	if w.tls {
 		scheme = "https"
 	}
+	if gen.PublicScheme == "https" || gen.PublicScheme == "http" {
+		scheme = gen.PublicScheme
+	}
 	host := gen.Domain
 	if host == "" {
 		if r != nil {
@@ -205,7 +209,14 @@ func (w *webServer) baseURL(r *http.Request) string {
 			host, _ = PublicAddrs()
 		}
 	}
-	return fmt.Sprintf("%s://%s%s", scheme, net.JoinHostPort(host, strconv.Itoa(gen.Port)), w.base)
+	port := gen.Port
+	if gen.PublicPort > 0 {
+		port = gen.PublicPort
+	}
+	if (scheme == "https" && port == 443) || (scheme == "http" && port == 80) {
+		return fmt.Sprintf("%s://%s%s", scheme, host, w.base)
+	}
+	return fmt.Sprintf("%s://%s%s", scheme, net.JoinHostPort(host, strconv.Itoa(port)), w.base)
 }
 
 func securityHeaders(h http.Handler) http.Handler {
@@ -224,7 +235,20 @@ func clientIP(r *http.Request) netip.Addr {
 		host = r.RemoteAddr
 	}
 	a, _ := netip.ParseAddr(host)
-	return a.Unmap()
+	a = a.Unmap()
+	// The panel may sit behind Caddy or nginx on loopback: there the header is the client.
+	if a.IsLoopback() {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			first := strings.TrimSpace(strings.Split(xff, ",")[0])
+			if b, err := netip.ParseAddr(first); err == nil {
+				b = b.Unmap()
+				if b.IsValid() && !b.IsPrivate() && !b.IsLoopback() {
+					return b
+				}
+			}
+		}
+	}
+	return a
 }
 
 func (w *webServer) doh(rw http.ResponseWriter, r *http.Request) {
@@ -247,6 +271,19 @@ func (w *webServer) app() http.Handler {
 			api.ServeHTTP(rw, r)
 		case strings.HasPrefix(p, "/assets/"):
 			w.asset(rw, r, strings.TrimPrefix(p, "/"))
+		case strings.HasPrefix(p, "/ddns/"):
+			w.ddnsUpdate(rw, r, strings.TrimPrefix(p, "/ddns/"))
+		case strings.HasPrefix(p, "/my/"):
+			rest := strings.TrimPrefix(p, "/my/")
+			if strings.HasSuffix(rest, "/ip") {
+				if r.Method != http.MethodPost {
+					http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				w.portalIP(rw, r, strings.TrimSuffix(rest, "/ip"))
+				return
+			}
+			w.portal(rw, r, rest)
 		case p == "/login":
 			if _, ok := w.session(r); ok {
 				http.Redirect(rw, r, w.base, http.StatusFound)
@@ -257,6 +294,8 @@ func (w *webServer) app() http.Handler {
 			w.nodeScript(rw, r)
 		case strings.HasPrefix(p, "/dl/dns-ui-linux-"):
 			w.binary(rw, r, strings.TrimPrefix(p, "/dl/dns-ui-linux-"))
+		case p == "/dl/usque-linux-amd64":
+			w.usqueBin(rw)
 		default:
 			file, ok := pages[p]
 			if !ok {
@@ -439,6 +478,19 @@ func (w *webServer) binary(rw http.ResponseWriter, r *http.Request, arch string)
 	f, err := os.Open(exe)
 	if err != nil {
 		http.Error(rw, err.Error(), 500)
+		return
+	}
+	defer f.Close()
+	rw.Header().Set("Content-Type", "application/octet-stream")
+	io.Copy(rw, f)
+}
+
+// usqueBin serves the usque binary kept in the panel's data directory, for nodes that the
+// panel installs WARP on (the panel checks its SHA-256 over mTLS before a node installs it).
+func (w *webServer) usqueBin(rw http.ResponseWriter) {
+	f, err := os.Open(filepath.Join(w.p.Dir, "usque-linux-amd64"))
+	if err != nil {
+		http.Error(rw, "usque is not on the panel: copy usque-linux-amd64 into the panel's data directory (see the docs), then try again", 404)
 		return
 	}
 	defer f.Close()

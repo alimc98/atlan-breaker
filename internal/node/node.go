@@ -32,6 +32,7 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/engine"
 	"github.com/Sir-MmD/dns-ui/internal/geo"
 	"github.com/Sir-MmD/dns-ui/internal/logs"
+	"github.com/Sir-MmD/dns-ui/internal/outbound"
 	"github.com/Sir-MmD/dns-ui/internal/pki"
 	"github.com/Sir-MmD/dns-ui/internal/version"
 )
@@ -118,13 +119,14 @@ type State struct {
 
 // Hello is a node's description of itself.
 type Hello struct {
-	Version string   `json:"version"`
-	Arch    string   `json:"arch"`
-	Addrs   []string `json:"addrs"`
-	Started int64    `json:"started"`
-	Config  int64    `json:"config"` // version of the config in use
-	Errors  string   `json:"errors,omitempty"`
-	Docker  bool     `json:"docker,omitempty"` // runs in the Docker image: updated by pulling it
+	Version  string           `json:"version"`
+	Arch     string           `json:"arch"`
+	Addrs    []string         `json:"addrs"`
+	Started  int64            `json:"started"`
+	Config   int64            `json:"config"` // version of the config in use
+	Errors   string           `json:"errors,omitempty"`
+	Docker   bool             `json:"docker,omitempty"` // runs in the Docker image: updated by pulling it
+	Outbound *outbound.Status `json:"outbound,omitempty"`
 }
 
 // Poll is the panel's periodic pull.
@@ -228,6 +230,7 @@ type Server struct {
 	cert    atomic.Pointer[tls.Certificate] // served to the panel; swapped when renewed
 	caPool  *x509.CertPool
 	eng     *engine.Engine
+	out     *outbound.Manager
 	geo     *geo.Store
 	geoBusy atomic.Bool
 	started time.Time
@@ -254,7 +257,10 @@ func Run(ctx context.Context, dir string, log *slog.Logger) error {
 		log.Warn("geo files unavailable", "err", err)
 	}
 	s.geo = gs
-	s.eng = engine.New(engine.Options{Log: log, Geo: gs, Events: s.addEvent})
+	s.eng = engine.New(engine.Options{Log: log, Geo: gs, Events: s.addEvent,
+		TLSAddr: os.Getenv("DNS_UI_L7_TLS_ADDR"), HTTPAddr: os.Getenv("DNS_UI_L7_HTTP_ADDR")})
+	s.out = outbound.New(nd, log)
+	defer s.out.Close()
 	if b, err := os.ReadFile(filepath.Join(nd, "config.json")); err == nil {
 		var cfg engine.Config
 		if json.Unmarshal(b, &cfg) == nil {
@@ -262,6 +268,7 @@ func Run(ctx context.Context, dir string, log *slog.Logger) error {
 				s.cfgErr = err.Error()
 				log.Warn("saved config applied with errors", "err", err)
 			}
+			s.out.Apply(cfg.Outbound)
 		}
 	}
 	defer s.eng.Close()
@@ -298,6 +305,8 @@ func Run(ctx context.Context, dir string, log *slog.Logger) error {
 	mux.HandleFunc("PUT /v1/config", s.putConfig)
 	mux.HandleFunc("POST /v1/map", s.mapL4)
 	mux.HandleFunc("GET /v1/poll", s.poll)
+	mux.HandleFunc("POST /v1/outbound/check", s.checkOutbound)
+	mux.HandleFunc("POST /v1/outbound/install", s.installOutbound)
 	mux.HandleFunc("POST /v1/restart", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"ok": true})
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(3) }() // systemd starts it again
@@ -452,9 +461,15 @@ func geoLoop(ctx context.Context, gs *geo.Store, log *slog.Logger) {
 }
 
 func (s *Server) hello() Hello {
+	out := s.out.Status()
+	h := Hello{Version: version.Version, Arch: runtime.GOARCH, Addrs: addrStrings(), Started: s.started.Unix(), Config: s.eng.Config().Version, Docker: version.Docker()}
+	if out.Mode != "" {
+		h.Outbound = &out
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return Hello{Version: version.Version, Arch: runtime.GOARCH, Addrs: addrStrings(), Started: s.started.Unix(), Config: s.eng.Config().Version, Errors: s.cfgErr, Docker: version.Docker()}
+	h.Errors = s.cfgErr
+	s.mu.Unlock()
+	return h
 }
 
 func (s *Server) addEvent(c logs.Conn) {
@@ -475,6 +490,7 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.eng.Apply(cfg)
 	s.catchUpGeo(cfg.Geo)
+	s.out.Apply(cfg.Outbound)
 	s.mu.Lock()
 	s.cfgErr = ""
 	if err != nil {
@@ -509,6 +525,40 @@ func (s *Server) mapL4(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"real": real.String()})
+}
+
+// checkOutbound proves the managed outbound works: it asks Cloudflare's trace page through
+// the local SOCKS port and returns the exit address.
+func (s *Server) checkOutbound(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	tr, err := s.out.Check(ctx)
+	if err != nil {
+		w.WriteHeader(502)
+		writeJSON(w, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, tr)
+}
+
+// installOutbound installs the panel's usque on this node and registers a WARP device when
+// the node has no identity yet, so the panel can manage WARP without shell access.
+func (s *Server) installOutbound(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SHA256 string `json:"sha256"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil || req.SHA256 == "" {
+		http.Error(w, "sha256 needed", 400)
+		return
+	}
+	url := strings.TrimSuffix(s.state.Panel, "/") + "/dl/usque-linux-amd64"
+	insecure := strings.HasPrefix(url, s.state.Panel) // the panel may have no trusted certificate; the sha256 proves the file
+	registered, err := outbound.InstallURL(r.Context(), s.log, url, req.SHA256, insecure)
+	if err != nil {
+		http.Error(w, err.Error(), 502)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "registered": registered})
 }
 
 // poll returns stats since the last poll and the connection events after seq.
@@ -626,8 +676,8 @@ type Client struct {
 
 // NewClient prepares an mTLS client for a node. accept says whether a certificate serial is
 // one the panel issued to this node and still trusts: a node joined again, or one whose key
-// was lost, has an older certificate that must fail.
-func NewClient(id int64, host string, port int, ca *pki.CA, accept func(serial string) bool) *Client {
+// was lost, has an older certificate that must fail. dial may be nil (direct connections).
+func NewClient(id int64, host string, port int, ca *pki.CA, accept func(serial string) bool, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *Client {
 	c := &Client{ID: id, Addr: net.JoinHostPort(host, fmt.Sprint(port))}
 	pool := ca.Pool()
 	tc := &tls.Config{
@@ -658,7 +708,12 @@ func NewClient(id int64, host string, port int, ca *pki.CA, accept func(serial s
 		ForceAttemptHTTP2:   true,
 		MaxIdleConnsPerHost: 4,
 		IdleConnTimeout:     5 * time.Minute,
-		DialContext:         (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if dial != nil {
+				return dial(ctx, network, addr)
+			}
+			return (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
+		},
 	}}
 	return c
 }
@@ -740,6 +795,28 @@ func (c *Client) Poll(ctx context.Context, after int64) (Poll, error) {
 
 func (c *Client) Restart(ctx context.Context) error {
 	return c.do(ctx, "POST", "/v1/restart", nil, nil)
+}
+
+// CheckOutbound tests the node's managed outbound through its own SOCKS port.
+func (c *Client) CheckOutbound(ctx context.Context) (outbound.Trace, error) {
+	var tr outbound.Trace
+	err := c.do(ctx, "POST", "/v1/outbound/check", nil, &tr)
+	return tr, err
+}
+
+// InstallOutbound installs the panel's usque on the node and registers WARP when needed.
+// It reports whether a new WARP device was registered.
+func (c *Client) InstallOutbound(ctx context.Context, sum string) (bool, error) {
+	long := *c.hc
+	long.Timeout = 4 * time.Minute // download, check and maybe register
+	var out struct {
+		OK         bool `json:"ok"`
+		Registered bool `json:"registered"`
+	}
+	if err := c.doWith(&long, ctx, "POST", "/v1/outbound/install", map[string]string{"sha256": sum}, &out); err != nil {
+		return false, err
+	}
+	return out.Registered, nil
 }
 
 func (c *Client) Update(ctx context.Context, url, sum string) error {
