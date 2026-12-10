@@ -168,6 +168,12 @@ Every other result is held back:
   `403 · not sanction` and it is not filed.
 - A name that opens, or does not resolve, is looked at again later.
 
+The plain resolvers of Iran answer a blocked name with a filter address
+(`10.10.34.x`), and that answer is cached everywhere. The node ignores such an
+address and asks the name again over DNS over HTTPS through its own outbound,
+which sees the real address. Without this, a learned name resolves to the right
+address but its connection goes to nothing.
+
 A filed name joins its own group, `یادگیری خودکار: <group>`, with the same relay
 and ports as the group it was seen next to. The panel probes it again every 30
 minutes and takes it back out after it opens twice in a row. Rejected names are

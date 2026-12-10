@@ -118,6 +118,7 @@ type Engine struct {
 	mu       sync.Mutex
 	l7ln     []net.Listener
 	selfIPs  map[netip.Addr]bool
+	doh      map[string]dohHit // names resolved through the outbound, with their expiry
 	usageMu  sync.Mutex
 	usage    map[string]int64
 	upUse    map[string]int64
@@ -298,19 +299,9 @@ func (e *Engine) MapL4(ctx context.Context, groupID int64, client netip.Addr, na
 	if g == nil || g.Layer != "L4" {
 		return netip.Addr{}, fmt.Errorf("group %d is not a Layer 4 group on this server", groupID)
 	}
-	ips, err := e.res.Load().LookupIP(ctx, name, false)
+	real, err := e.resolveName(ctx, c, name)
 	if err != nil {
 		return netip.Addr{}, err
-	}
-	var real netip.Addr
-	for _, ip := range ips {
-		if e.allowedDest(ip) {
-			real = ip
-			break
-		}
-	}
-	if !real.IsValid() {
-		return netip.Addr{}, fmt.Errorf("%s has no public address", name)
 	}
 	return real, e.l4.mapClient(groupID, client, real)
 }

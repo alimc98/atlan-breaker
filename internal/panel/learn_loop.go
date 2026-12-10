@@ -276,6 +276,22 @@ func (p *Panel) fallbackGroup() (*store.Group, error) {
 	return best, nil
 }
 
+// localRelay returns this server's own node when it runs a managed outbound (WARP or VLESS). A
+// known sanctioned service is usually cut at the connection level, and its own edge often refuses
+// the exits of the fleet as well, so such a name goes out through this server's outbound instead.
+func (p *Panel) localRelay() *store.Node {
+	nodes, err := p.DB.Nodes()
+	if err != nil {
+		return nil
+	}
+	for _, n := range nodes {
+		if n.Local && n.Enabled && n.L7 && n.OutMode != "" {
+			return n
+		}
+	}
+	return nil
+}
+
 // fileLearned adds name to the learned group of src and rebuilds the policy.
 func (p *Panel) fileLearned(src *store.Group, name string) error {
 	want := learnedGroupPrefix + src.Name
@@ -302,6 +318,12 @@ func (p *Panel) fileLearned(src *store.Group, name string) error {
 			dst.Ports = append([]store.Port(nil), src.Ports...)
 			dst.PoolAuto = true
 			dst.ExitIDs, dst.ExitMode = nil, ""
+		} else if knownSanction(name) {
+			if n := p.localRelay(); n != nil {
+				// the service refuses the exits too: dial it from this server's own outbound
+				dst.NodeID = n.ID
+				dst.ExitIDs, dst.ExitMode = []int64{}, "rr"
+			}
 		}
 	} else if !dst.Enabled {
 		// the admin turned this group off: do not turn it back on

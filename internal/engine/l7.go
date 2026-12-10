@@ -179,17 +179,10 @@ func (e *Engine) handle(c net.Conn, tlsPort bool) {
 	if g != nil && len(g.Exits) > 0 && tlsPort {
 		up, err = e.dialExit(cfg, g)
 	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		ips, lerr := e.res.Load().LookupIP(ctx, name, false)
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		dest, lerr := e.resolveName(ctx, cfg, name)
 		cancel()
-		var dest netip.Addr
-		for _, ip := range ips {
-			if e.allowedDest(ip) {
-				dest = ip
-				break
-			}
-		}
-		if lerr != nil || !dest.IsValid() {
+		if lerr != nil {
 			finish("failed")
 			return
 		}
