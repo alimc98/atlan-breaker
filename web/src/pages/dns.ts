@@ -73,11 +73,23 @@ start(async () => {
   }
   await load();
   // the learner's two switches: off-switches are sent as they stand, so an old install is unchanged
-  	get<{ dns: { learn_off: boolean; auto_off: boolean; sanction_hosts?: string[] } }>('settings').then(s => {
+  	get<{ dns: { learn_off: boolean; auto_off: boolean; sanction_hosts?: string[]; learn_l4_group?: number } }>('settings').then(s => {
 		($<HTMLInputElement>('learn-on')).checked = !s.dns.learn_off;
 		($<HTMLInputElement>('learn-auto')).checked = !s.dns.auto_off;
 		($<HTMLTextAreaElement>('sanction-hosts')).value = (s.dns.sanction_hosts || []).join('\n');
+		drawLearnL4(s.dns.learn_l4_group || 0);
 	}).catch(fail);
+	// names with no group can go to a Layer 4 group: its ports are probed, and the learned group copies them
+	function drawLearnL4(cur: number) {
+		const l4 = groups.filter(g => g.layer === 'L4' && g.name.indexOf('یادگیری خودکار: ') !== 0);
+		$('learn-l4').innerHTML = '<option value="0">None: use the Layer 7 relay</option>'
+			+ l4.map(g => '<option value="' + g.id + '">' + esc(g.name) + ' · ' + esc(g.ports.map(portText).join(', ')) + '</option>').join('');
+		$<HTMLSelectElement>('learn-l4').value = String(cur && l4.some(g => g.id === cur) ? cur : 0);
+	}
+	$('learn-l4').addEventListener('change', async () => {
+		const id = +$<HTMLSelectElement>('learn-l4').value;
+		try { await put('settings/learn', { learn_l4_group: id }); toast(id ? 'Names with no group go to Layer 4' : 'Saved'); } catch (er) { fail(er); drawLearnL4(0); }
+	});
 	$('sanction-save').addEventListener('click', async () => {
 		const list = ($<HTMLTextAreaElement>('sanction-hosts')).value.split(/[\n,]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 		try {

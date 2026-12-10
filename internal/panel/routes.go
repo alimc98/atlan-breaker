@@ -290,8 +290,8 @@ func (w *webServer) routes() []route {
 				p("cache", "body", "boolean", false, ""), p("ttl", "body", "integer", false, "TTL of forwarded answers in seconds (1 to 86400)"),
 			}, `{"upstreams": ["https://1.1.1.1/dns-query", "tls://8.8.8.8"], "cache": true, "ttl": 60}`),
 		section("learn", "DNS learning", "The passive learner's switches and its list of known sanctioned services. `sanction_hosts` replaces the built-in list; send an empty list to go back to it.",
-			[]param{p("learn_off", "body", "boolean", false, "true turns the learner off"), p("auto_off", "body", "boolean", false, "true lists sanctioned names and leaves filing them to the admin"), p("sanction_hosts", "body", "string[]", false, "domains that refuse this country for legal reasons: their cut is filed too")},
-			`{"learn_off": false, "auto_off": false, "sanction_hosts": ["binance.com", "coinbase.com"]}`),
+			[]param{p("learn_off", "body", "boolean", false, "true turns the learner off"), p("auto_off", "body", "boolean", false, "true lists sanctioned names and leaves filing them to the admin"), p("sanction_hosts", "body", "string[]", false, "domains that refuse this country for legal reasons: their cut is filed too"), p("learn_l4_group", "body", "integer", false, "a Layer 4 group id: a repeated name with no group is probed on its ports and filed as Layer 4, instead of going to a Layer 7 relay (0 for the old way)")},
+			`{"learn_off": false, "auto_off": false, "sanction_hosts": ["binance.com", "coinbase.com"], "learn_l4_group": 4}`),
 		section("geo", "Geo file settings", "", []param{p("interval_h", "body", "integer", false, "hours between update checks, 0 for never")}, `{"interval_h": 24}`),
 		section("telegram", "Telegram", "Alerts and backups through a Telegram bot. POST /telegram/test checks them.",
 			[]param{

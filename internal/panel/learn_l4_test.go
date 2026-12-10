@@ -1,0 +1,46 @@
+package panel
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/Sir-MmD/dns-ui/internal/config"
+	"github.com/Sir-MmD/dns-ui/internal/store"
+)
+
+// TestFallbackGroupForLayer4: a repeated name with no group goes to the Layer 4 group the admin
+// picked, so the probe uses its ports, and keeps the L7 fallback otherwise.
+func TestFallbackGroupForLayer4(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "dns-ui.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	l7 := &store.Group{Name: "Streaming", Enabled: true, Layer: "L7", NodeID: 1, ExitIDs: []int64{2}}
+	l4 := &store.Group{Name: "Games", Enabled: true, Layer: "L4", NodeID: 1,
+		Ports: []store.Port{{Proto: "udp", From: 27000, To: 27100}}, PoolAuto: true}
+	for _, g := range []*store.Group{l7, l4} {
+		if err := db.SaveGroup(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &Panel{DB: db}
+
+	got, err := p.fallbackGroupFor()
+	if err != nil || got.ID != l7.ID {
+		t.Fatalf("no pick: got %+v, %v; want the L7 group", got, err)
+	}
+
+	d := config.LoadDNS(db)
+	d.LearnL4Group = l4.ID
+	if err := db.PutJSON(config.KeyDNS, d); err != nil {
+		t.Fatal(err)
+	}
+	got, err = p.fallbackGroupFor()
+	if err != nil || got.ID != l4.ID {
+		t.Fatalf("picked: got %+v, %v; want the Layer 4 group", got, err)
+	}
+	if got.Layer != "L4" || len(got.Ports) != 1 {
+		t.Fatalf("picked group has no ports: %+v", got)
+	}
+}

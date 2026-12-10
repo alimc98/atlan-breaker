@@ -167,7 +167,7 @@ func (p *Panel) learnStep() {
 			// repeated with no group before it (the blocked-site case): borrow the relay of an
 			// existing L7 group, so the learned name goes out the same exits
 			if !fallbackDone {
-				fallback, fallbackErr = p.fallbackGroup()
+				fallback, fallbackErr = p.fallbackGroupFor()
 				fallbackDone = true
 			}
 			if fallbackErr != nil {
@@ -258,6 +258,19 @@ var errLearnedOff = errors.New("the learned group of this group is turned off")
 
 // errNoFallback means no enabled L7 group can carry a repeated name.
 var errNoFallback = errors.New("no enabled Layer 7 group to carry this name")
+
+// fallbackGroupFor is where a repeated name with no group goes. When the admin picked a Layer 4
+// group for the learner, the name is probed on that group's ports and filed into a Layer 4
+// learned group: a game that does not use HTTPS cannot work through an L7 relay. Otherwise the
+// name falls back to an L7 group with exits.
+func (p *Panel) fallbackGroupFor() (*store.Group, error) {
+	if id := config.LoadDNS(p.DB).LearnL4Group; id > 0 {
+		if g, err := p.DB.Group(id); err == nil && g.Enabled && g.Layer == "L4" && len(g.Ports) > 0 {
+			return g, nil
+		}
+	}
+	return p.fallbackGroup()
+}
 
 // fallbackGroup is where a repeated name goes when no group domain came before it: the first
 // enabled L7 group with exits, most recently used first, so a learned name rides the same

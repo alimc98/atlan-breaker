@@ -180,6 +180,12 @@ minutes and takes it back out after it opens twice in a row. Rejected names are
 kept in the database, so a restart does not propose them again. Both switches
 sit on the DNS page: **Learn names automatically** and **File sanction names**.
 
+A repeated name with no group needs a group to join. Pick one under **Layer 4
+group for names with no group** on the DNS page: the panel probes the name on the
+ports of that group and files it as Layer 4, with the same ports. This is how a
+sanctioned game that has no group yet is learned. Without a pick, such a name
+goes to the Layer 7 relay, which a game cannot use.
+
 ## Ports
 
 | Port | On | Used for |

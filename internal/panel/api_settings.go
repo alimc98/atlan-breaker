@@ -320,6 +320,7 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 			LearnOff      *bool     `json:"learn_off"`
 			AutoOff       *bool     `json:"auto_off"`
 			SanctionHosts *[]string `json:"sanction_hosts"`
+			LearnL4Group  *int64    `json:"learn_l4_group"`
 		}
 		if err := json.Unmarshal(body, &in); err != nil {
 			fail(err.Error())
@@ -349,9 +350,24 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 			}
 			v.SanctionHosts = hosts
 		}
+		if in.LearnL4Group != nil {
+			id := *in.LearnL4Group
+			if id != 0 {
+				g, err := w.p.DB.Group(id)
+				if err != nil {
+					fail("no such group")
+					return
+				}
+				if g.Layer != "L4" || len(g.Ports) == 0 {
+					fail("pick a Layer 4 group with ports, or none")
+					return
+				}
+			}
+			v.LearnL4Group = id
+		}
 		w.p.DB.PutJSON(config.KeyDNS, v)
 		w.p.Rebuild()
-		w.audit(r, "change", "Settings changed", fmt.Sprintf("DNS learning: learn off %v, auto-file off %v, sanction hosts %d", v.LearnOff, v.AutoOff, len(v.SanctionHosts)), "saved")
+		w.audit(r, "change", "Settings changed", fmt.Sprintf("DNS learning: learn off %v, auto-file off %v, sanction hosts %d, layer 4 group %d", v.LearnOff, v.AutoOff, len(v.SanctionHosts), v.LearnL4Group), "saved")
 	case config.KeyUpdate:
 		old := config.LoadUpdate(w.p.DB)
 		var v struct {

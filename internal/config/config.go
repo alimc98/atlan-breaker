@@ -72,6 +72,10 @@ type DNS struct {
 	// SanctionHosts is the list of services that refuse this country for legal reasons, one
 	// domain per line. Empty keeps the list built into the panel.
 	SanctionHosts []string `json:"sanction_hosts,omitempty"`
+	// LearnL4Group is the Layer 4 group a repeated name with no group is learned into: the
+	// probe uses its ports, and the learned group copies them. 0 keeps the Layer 7 fallback,
+	// which cannot carry a game that does not use HTTPS.
+	LearnL4Group int64 `json:"learn_l4_group,omitempty"`
 }
 
 // Health is the panel's own check of the relay: it reaches a group's domains through the

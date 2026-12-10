@@ -96,7 +96,7 @@
       <div class="head" style="margin-top:22px">
         <h2 style="margin:0;font-size:calc(15px*var(--fs))">Learned domains</h2>
       </div>
-      <p class="muted" style="margin:0 0 10px;font-size:calc(12.5px*var(--fs))">Names clients kept asking for that no group covers. The panel probes each one from this server and writes the result beside it. Only a sanction block is filed into the learned group on its own: a 451, or a 403 whose page names a sanction, a country or a region. A reset, a timeout or a TLS mismatch is the national filter, not a sanction: such a name is held out of the list for a day, because a site filtered here opens abroad without our relay. One exception: a name of a known sanctioned service (large exchanges, Docker Hub) is filed even when the connection is only cut, because Iran cuts those at the connection level too. A plain 403 is usually a bot check and is not filed either. A name that opens from here is not filed, and a name that is already filed goes back out once it opens twice in a row. For a Layer 4 group (games and apps that do not use HTTPS) the probe uses the ports of that group instead of 443.</p>
+      <p class="muted" style="margin:0 0 10px;font-size:calc(12.5px*var(--fs))">Names clients kept asking for that no group covers. The panel probes each one from this server and writes the result beside it. Only a sanction block is filed into the learned group on its own: a 451, or a 403 whose page names a sanction, a country or a region. A reset, a timeout or a TLS mismatch is the national filter, not a sanction: such a name is held out of the list for a day, because a site filtered here opens abroad without our relay. One exception: a name of a known sanctioned service (large exchanges, Docker Hub) is filed even when the connection is only cut, because Iran cuts those at the connection level too. A plain 403 is usually a bot check and is not filed either. A name that opens from here is not filed, and a name that is already filed goes back out once it opens twice in a row. For a Layer 4 group (games and apps that do not use HTTPS) the probe uses the ports of that group instead of 443. A repeated name with no group goes to the Layer 4 group you pick below, so a game is learned on its own ports.</p>
       <section class="c-card flush" style="margin-bottom:12px">
         <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
           <label style="display:flex;gap:10px;align-items:center"><span class="switch"><input type="checkbox" id="learn-on" checked><i></i></span> Learn names automatically</label>
@@ -106,6 +106,11 @@
             <textarea class="input mono" id="sanction-hosts" rows="5" spellcheck="false" placeholder="binance.com&#10;coinbase.com" style="min-height:96px;resize:vertical"></textarea>
             <span class="muted" style="font-size:calc(11.5px*var(--fs))">Iran cuts these at the connection level, so the probe only sees a cut. Their names are filed anyway. Leave it empty to use the built-in list.</span>
             <span><button class="btn btn--ghost" id="sanction-save" type="button">Save list</button> <span class="muted" id="sanction-state" style="font-size:calc(11.5px*var(--fs))"></span></span>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:6px">
+            <span>Layer 4 group for names with no group</span>
+            <select class="select" id="learn-l4"><option value="0">None: use the Layer 7 relay</option></select>
+            <span class="muted" style="font-size:calc(11.5px*var(--fs))">A repeated name with no group goes to this Layer 4 group. The probe uses its ports, and the learned group copies them. Use it for games and apps that do not use HTTPS.</span>
           </label>
         </div>
       </section>
