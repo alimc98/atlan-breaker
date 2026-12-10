@@ -3,7 +3,16 @@ package panel
 import (
 	"net/http"
 	"strings"
+
+	"github.com/Sir-MmD/dns-ui/internal/learn"
 )
+
+// learnedItem is one proposal with what the probe last saw for it ("sanction (403/451)",
+// "reset or timeout", ...), empty when the name has not been probed yet.
+type learnedItem struct {
+	learn.Suggestion
+	Probe string `json:"probe"`
+}
 
 // learnedList answers the domains the passive learner proposes. Nothing is added to a group
 // until the admin accepts one.
@@ -12,7 +21,12 @@ func (w *webServer) learnedList(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, []any{})
 		return
 	}
-	writeJSON(rw, w.p.learner.Suggestions())
+	sugs := w.p.learner.Suggestions()
+	out := make([]learnedItem, 0, len(sugs))
+	for _, s := range sugs {
+		out = append(out, learnedItem{Suggestion: s, Probe: w.p.probeLabel(s.Name)})
+	}
+	writeJSON(rw, out)
 }
 
 type learnedReq struct {

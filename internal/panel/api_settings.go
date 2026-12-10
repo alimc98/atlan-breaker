@@ -313,6 +313,26 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 		}
 		w.p.DB.PutJSON(config.KeyAPI, v)
 		w.audit(r, "change", "Settings changed", fmt.Sprintf("API enabled: %v", v.Enabled), "saved")
+	case "learn":
+		// the learner's two switches on their own, so a toggle does not restart the listeners
+		v := config.LoadDNS(w.p.DB)
+		var in struct {
+			LearnOff *bool `json:"learn_off"`
+			AutoOff  *bool `json:"auto_off"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil {
+			fail(err.Error())
+			return
+		}
+		if in.LearnOff != nil {
+			v.LearnOff = *in.LearnOff
+		}
+		if in.AutoOff != nil {
+			v.AutoOff = *in.AutoOff
+		}
+		w.p.DB.PutJSON(config.KeyDNS, v)
+		w.p.Rebuild()
+		w.audit(r, "change", "Settings changed", fmt.Sprintf("DNS learning: learn off %v, auto-file off %v", v.LearnOff, v.AutoOff), "saved")
 	case config.KeyUpdate:
 		old := config.LoadUpdate(w.p.DB)
 		var v struct {

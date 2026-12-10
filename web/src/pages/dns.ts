@@ -1,7 +1,7 @@
 import { $, closeModals, confirmBox, del, esc, fail, flag, get, icon, openModal, patch, post, put, short, start, toast } from '../common';
 
 interface Port { proto: string; from: number | ''; to?: number | '' }
-interface Learned { name: string; group_id: number; clients: number; since: number; via_group: boolean; asks?: number }
+interface Learned { name: string; group_id: number; clients: number; since: number; via_group: boolean; asks?: number; probe?: string }
 interface Group {
   id: number; name: string; enabled: boolean; position: number; domains: string[]; geosite: string[]; layer: string;
   node_id: number; exit_node_ids: number[]; exit_mode: string; pool_ip: string; pool_auto: boolean; ports: Port[]; queries_24h: number;
@@ -50,10 +50,11 @@ start(async () => {
   function drawLearned() {
     $('lrows').innerHTML = learned.length ? learned.map(l => {
       const src = l.via_group ? '<span class="tag tag--dns">' + esc(gname(l.group_id)) + '</span>' : '<span class="tag" title="No group domain came just before it">repeated</span>';
-      return '<tr><td class="mono" style="direction:ltr;unicode-bidi:embed">' + esc(l.name) + '</td><td>' + src + '</td>'
+      const probe = l.probe ? '<span class="tag">' + esc(l.probe) + '</span>' : '<span class="muted">not probed yet</span>';
+      return '<tr><td class="mono" style="direction:ltr;unicode-bidi:embed">' + esc(l.name) + '</td><td>' + src + '</td><td>' + probe + '</td>'
         + '<td class="r mono">' + l.clients + '</td><td class="r mono">' + (l.asks || 0) + '</td>'
         + '<td class="r"><button class="btn btn--ghost" data-lok="' + esc(l.name) + '">Accept</button> <button class="btn btn--ghost" data-lno="' + esc(l.name) + '">Reject</button></td></tr>';
-    }).join('') : '<tr><td colspan="5" class="empty">Nothing proposed yet. Names show up here once several clients ask for them and no group covers them.</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">Nothing proposed yet. Names show up here once several clients ask for them and no group covers them.</td></tr>';
   }
   async function loadLearned() {
     try { learned = await get<Learned[]>('dns/learned'); drawLearned(); } catch (er) { fail(er); }
@@ -66,6 +67,15 @@ start(async () => {
     await loadLearned();
   }
   await load();
+  // the learner's two switches: off-switches are sent as they stand, so an old install is unchanged
+  get<{ dns: { learn_off: boolean; auto_off: boolean } }>('settings').then(s => {
+    ($<HTMLInputElement>('learn-on')).checked = !s.dns.learn_off;
+    ($<HTMLInputElement>('learn-auto')).checked = !s.dns.auto_off;
+  }).catch(fail);
+  const saveLearn = () => put('settings/learn', { learn_off: !$<HTMLInputElement>('learn-on').checked, auto_off: !$<HTMLInputElement>('learn-auto').checked })
+    .then(() => toast('Saved')).catch(fail);
+  $('learn-on').addEventListener('change', saveLearn);
+  $('learn-auto').addEventListener('change', saveLearn);
   get<{ sites: { name: string; rules: number }[] }>('geo/sites').then(r => { sites = r.sites; }).catch(fail);
   $('q').addEventListener('input', draw);
 

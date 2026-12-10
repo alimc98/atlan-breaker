@@ -42,7 +42,9 @@ type Panel struct {
 
 	learner    *learn.Learner // passive suggestions of domains a group client needs
 	probeMu    sync.Mutex
-	probeCount map[string]int // failed probes per suggested name, since the last success
+	probeCount map[string]int          // failed probes per suggested name, since the last success
+	recheck    map[string]recheckState // learned names probed again, and how often they opened
+	probeSeen  map[string]probeResult  // what the last probe of each name saw, for the list (guarded by probeMu)
 	nodes      *nodeManager
 	web        *webServer
 	out        *outbound.Manager // managed outbound of the local node (the panel server itself)

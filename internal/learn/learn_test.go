@@ -1,6 +1,7 @@
 package learn
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -53,13 +54,35 @@ func TestRepeatedNameIsProposedWithoutGroupHit(t *testing.T) {
 	}
 }
 
-func TestOneClientRepeatingIsNotEnough(t *testing.T) {
+func TestOneVisitIsProposedFromOneClient(t *testing.T) {
+	// a page load asks its name twice from one device; that alone must reach the probe
+	l := New(10*time.Second, 3)
+	l.ObserveOther("blocked.example.net", "a", t0)
+	l.ObserveOther("blocked.example.net", "a", t0.Add(time.Second))
+	got := l.Suggestions()
+	if len(got) != 1 || got[0].GroupID != 0 || got[0].ViaGroup {
+		t.Fatalf("suggestions = %+v, want one repeated name from one client", got)
+	}
+}
+
+func TestSingleAskIsNotEnough(t *testing.T) {
+	l := New(10*time.Second, 3)
+	l.ObserveOther("once.example.net", "a", t0)
+	if got := l.Suggestions(); len(got) != 0 {
+		t.Fatalf("suggestions = %+v, want none from a single ask", got)
+	}
+}
+
+func TestGroupPathStillNeedsClients(t *testing.T) {
+	// one client asking a name after a group name, over and over, is not a group need
 	l := New(10*time.Second, 3)
 	for i := 0; i < 50; i++ {
-		l.ObserveOther("one.example.net", "a", t0.Add(time.Duration(i)*time.Second))
+		at := t0.Add(time.Duration(i) * time.Second)
+		l.NoteGroupHit("a", 7, at)
+		l.ObserveOther("one.example.net", "a", at)
 	}
 	if got := l.Suggestions(); len(got) != 0 {
-		t.Fatalf("suggestions = %+v, want none from one client alone", got)
+		t.Fatalf("suggestions = %+v, want none from one client after a group name", got)
 	}
 }
 
@@ -140,6 +163,42 @@ func TestAcceptRemovesSuggestion(t *testing.T) {
 	l.Accept("CDN.example.net.")
 	if got := l.Suggestions(); len(got) != 0 {
 		t.Fatalf("suggestions = %+v, want none after accept", got)
+	}
+}
+
+func TestHoldKeepsNameOutThenLetsItBack(t *testing.T) {
+	// the probe checked the name and it opened: it is held, then looked at again later
+	l := New(10*time.Second, 3)
+	l.ObserveOther("h.example.net", "a", t0)
+	l.ObserveOther("h.example.net", "a", t0.Add(time.Second))
+	if len(l.Suggestions()) != 1 {
+		t.Fatal("expected a suggestion before hold")
+	}
+	l.Hold("h.example.net", t0.Add(time.Second), time.Hour)
+	if got := l.Suggestions(); len(got) != 0 {
+		t.Fatalf("suggestions = %+v, want none while held", got)
+	}
+	l.ObserveOther("h.example.net", "a", t0.Add(30*time.Minute))
+	if got := l.Suggestions(); len(got) != 0 {
+		t.Fatalf("suggestions = %+v, want none asked during the hold", got)
+	}
+	later := t0.Add(2 * time.Hour)
+	l.ObserveOther("h.example.net", "a", later)
+	l.ObserveOther("h.example.net", "a", later.Add(time.Second))
+	if got := l.Suggestions(); len(got) != 1 {
+		t.Fatalf("suggestions = %+v, want the name back after the hold", got)
+	}
+}
+
+func TestSuggestionsAreCapped(t *testing.T) {
+	l := New(10*time.Second, 3)
+	for i := 0; i < maxSuggest+10; i++ {
+		name := fmt.Sprintf("n%d.example.net", i)
+		l.ObserveOther(name, "a", t0)
+		l.ObserveOther(name, "a", t0)
+	}
+	if got := len(l.Suggestions()); got != maxSuggest {
+		t.Fatalf("suggestions = %d, want the cap of %d", got, maxSuggest)
 	}
 }
 

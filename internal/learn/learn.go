@@ -2,13 +2,15 @@
 //
 //  1. A group client asked for a name outside every group just after a group name. A site often
 //     loads its CDN, API or image hosts from other names; when only the main name is in a group,
-//     the page opens half-way.
-//  2. Many clients asked for the same name outside every group, whether or not a group name came
-//     before. A site that is blocked from here looks exactly like this: every retry of the page
-//     sends the name again, from every client.
+//     the page opens half-way. Several clients must ask it this way.
+//  2. A name outside every group, with no group name before it, asked twice. A site that is
+//     blocked from here looks exactly like this: a page load asks its name again and again, and
+//     one visit is enough. One device cannot tell a blocked site from a slow one, so the panel's
+//     probe decides: it files a name that fails from here, and takes a filed name back out once it
+//     opens again.
 //
 // A proposal is only a proposal. Nothing joins a group until the admin accepts it, or the probe
-// in the panel proves the name fails from here and files it.
+// in the panel files it.
 //
 // It keeps only counts and recent client keys, in memory. It never writes to disk and a
 // suggestion does not say which client asked for it.
@@ -25,10 +27,16 @@ import (
 const (
 	maxCandidates = 20000
 	maxHits       = 50000
+	maxSuggest    = 5000 // proposals waiting for the probe; more are dropped until some are probed
+	maxHolds      = 20000
 	candidateTTL  = 7 * 24 * time.Hour
 	maxNameLen    = 253
 	maxClients    = 100
 )
+
+// repeatAsks is how often a name outside every group must be asked, with no group name before it,
+// to be proposed. A page load asks its name twice (IPv4 and IPv6), so one visit is enough.
+const repeatAsks = 2
 
 // Suggestion is a name proposed for a group. GroupID is 0 when the name was proposed by
 // repetition alone, with no group to attach to.
@@ -38,7 +46,7 @@ type Suggestion struct {
 	Clients int    `json:"clients"`
 	Since   int64  `json:"since"` // unix ms of the first sighting
 	// ViaGroup is true when a group client asked the name right after a group name. False means
-	// the name came from repetition: several clients asked it often on their own.
+	// the name came from repetition: it was asked again and again, with no group name before it.
 	ViaGroup bool `json:"via_group"`
 	Asks     int  `json:"asks,omitempty"` // queries of this name seen, for a repeated proposal
 }
@@ -67,17 +75,18 @@ type Learner struct {
 	cands      map[string]*candidate
 	suggest    map[string]Suggestion
 	rejected   map[string]bool
+	holds      map[string]time.Time // names the probe checked lately: not proposed before the time
 }
 
 // New returns a learner. A name is proposed once minClients different clients asked for it
-// within the window after a group name, or minClients clients asked it often with no group
-// hit at all.
+// within the window after a group name, or it was asked repeatedly with no group name before it.
 func New(window time.Duration, minClients int) *Learner {
 	l := &Learner{
 		hits:     map[string]hit{},
 		cands:    map[string]*candidate{},
 		suggest:  map[string]Suggestion{},
 		rejected: map[string]bool{},
+		holds:    map[string]time.Time{},
 	}
 	l.Configure(window, minClients)
 	return l
@@ -124,7 +133,7 @@ func (l *Learner) NoteGroupHit(client string, gid int64, now time.Time) {
 
 // ObserveOther records a name outside every group that a client asked for. The name is a
 // candidate either because the same client asked a group name within the window before it, or
-// because enough different clients asked it at all.
+// because it was asked again and again, or because enough different clients asked it.
 func (l *Learner) ObserveOther(name, client string, now time.Time) {
 	name = normalize(name)
 	if client == "" || !plausible(name) {
@@ -133,6 +142,9 @@ func (l *Learner) ObserveOther(name, client string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.rejected[name] {
+		return
+	}
+	if until, ok := l.holds[name]; ok && now.Before(until) {
 		return
 	}
 	if _, ok := l.suggest[name]; ok {
@@ -165,14 +177,15 @@ func (l *Learner) ObserveOther(name, client string, now time.Time) {
 	c.last = now
 	c.queries++
 	c.clients[client] = now
-	if len(c.clients) >= l.minClients {
+	repeated := c.gid == 0 && c.queries >= repeatAsks
+	if (len(c.clients) >= l.minClients || repeated) && len(l.suggest) < maxSuggest {
 		l.suggest[name] = Suggestion{Name: name, GroupID: c.gid, Clients: len(c.clients),
 			Since: c.first.UnixMilli(), ViaGroup: c.gid != 0, Asks: c.queries}
 		delete(l.cands, name)
 	}
 }
 
-// Suggestions returns the current suggestions, most seen first.
+// Suggestions returns the current suggestions, most asked first.
 func (l *Learner) Suggestions() []Suggestion {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -181,6 +194,9 @@ func (l *Learner) Suggestions() []Suggestion {
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].Asks != out[j].Asks {
+			return out[i].Asks > out[j].Asks
+		}
 		if out[i].Clients != out[j].Clients {
 			return out[i].Clients > out[j].Clients
 		}
@@ -229,6 +245,27 @@ func (l *Learner) Reject(name string) {
 	delete(l.suggest, name)
 	delete(l.cands, name)
 	l.rejected[name] = true
+}
+
+// Hold keeps a name out of the suggestions until now+d. The panel's probe uses it once it has
+// checked the name: a name that opens from here, or does not resolve, is looked at again later.
+// Held names live in memory only, so a restart looks at them again.
+func (l *Learner) Hold(name string, now time.Time, d time.Duration) {
+	name = normalize(name)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.suggest, name)
+	delete(l.cands, name)
+	if len(l.holds) >= maxHolds {
+		for n, until := range l.holds {
+			if !now.Before(until) {
+				delete(l.holds, n)
+			}
+		}
+	}
+	if len(l.holds) < maxHolds {
+		l.holds[name] = now.Add(d)
+	}
 }
 
 func (l *Learner) pruneHits(now time.Time) {
