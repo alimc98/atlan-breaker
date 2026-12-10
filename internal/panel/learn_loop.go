@@ -71,17 +71,41 @@ const (
 // looked at again much later.
 const learnFilterHold = 24 * time.Hour
 
+// sanctionHosts is a short list of well-known services that refuse this country for legal
+// reasons. Iran cuts most of them at the connection level too, so the probe only ever sees a
+// reset or a refused port, never the sanction page. A name under one of these is filed on that
+// cut. The list is short on purpose: a name that is only filtered here must not get in.
+var sanctionHosts = []string{
+	"binance.com", "binance.us", "coinbase.com", "kraken.com", "bybit.com", "okx.com",
+	"kucoin.com", "crypto.com", "bitstamp.net", "bitfinex.com", "gemini.com",
+	"docker.io", "hub.docker.com", "ghcr.io",
+}
+
+// knownSanction reports whether name, or the domain it is under, is one of sanctionHosts.
+func knownSanction(name string) bool {
+	name = strings.ToLower(name)
+	for _, h := range sanctionHosts {
+		if name == h || strings.HasSuffix(name, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
 // filesHere reports whether a probe result is a reason to put the name in a relay group. Only a
 // sanction block counts: the server answered and refused this country (403 with a sanction or
 // region notice, or 451). A reset, a timeout or a TLS mismatch is Iran's own filter, and that
 // name works from abroad without any relay of ours; filing it would send ordinary blocked-social
-// traffic through the exits. A Layer 4 group has no HTTP answer to read, so there a cut on every
-// port is the only sign there is.
-func filesHere(res probeResult, layer string) bool {
+// traffic through the exits. Two exceptions: a name in sanctionHosts, where the cut itself is the
+// only sign left, and a Layer 4 group, which has no HTTP answer to read at all.
+func filesHere(res probeResult, layer, name string) bool {
 	if res == probeGeo {
 		return true
 	}
-	return layer == "L4" && res == probeFilter
+	if res != probeFilter && res != probeProtocol {
+		return false
+	}
+	return layer == "L4" || knownSanction(name)
 }
 
 // onlineFromHere reports whether this server still reaches the internet at all. A probe only
@@ -166,7 +190,7 @@ func (p *Panel) learnStep() {
 			p.holdName(s.Name)
 			continue
 		}
-		if !filesHere(res, src.Layer) {
+		if !filesHere(res, src.Layer, s.Name) {
 			// Iran's filter cuts this name, not a sanction: a social network or another site
 			// filtered here works abroad on its own, so the relay is not for it. Keep it out of
 			// the suggestions for a day and forget the failed probes.

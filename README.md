@@ -153,6 +153,10 @@ anything is filed.
 Only a sanction block is filed on its own:
 
 - HTTP 451, or HTTP 403 whose page names a sanction, a country or a region.
+- A name of a known sanctioned service, even when the probe only sees a cut: large
+  exchanges (Binance, Coinbase, Kraken, Bybit, OKX, KuCoin, Crypto.com, Bitstamp,
+  Bitfinex, Gemini) and Docker Hub. Iran cuts those at the connection level too, so
+  the sanction page never shows.
 - Layer 4 groups: a cut on every TCP port of the group.
 
 Every other result is held back:
