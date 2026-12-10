@@ -285,7 +285,7 @@ func (w *webServer) routes() []route {
 				p("upstreams", "body", "string[]", false, "like 9.9.9.9, tls://8.8.8.8 or https://1.1.1.1/dns-query"),
 				p("cache", "body", "boolean", false, ""), p("ttl", "body", "integer", false, "TTL of forwarded answers in seconds (1 to 86400)"),
 			}, `{"upstreams": ["https://1.1.1.1/dns-query", "tls://8.8.8.8"], "cache": true, "ttl": 60}`),
-		section("learn", "DNS learning", "Whether the passive learner runs (learn_off), and whether a name answering 403 or 451 is filed into its learned group on its own (auto_off). Only these two switches change.",
+		section("learn", "DNS learning", "Whether the passive learner runs (learn_off), and whether a name the filter blocks from here, by a 403/451 answer, a TLS mismatch, a reset or a timeout, is filed into its learned group on its own (auto_off). Only these two switches change.",
 			[]param{p("learn_off", "body", "boolean", false, "true turns the learner off"), p("auto_off", "body", "boolean", false, "true lists sanctioned names and leaves filing them to the admin")},
 			`{"learn_off": false, "auto_off": false}`),
 		section("geo", "Geo file settings", "", []param{p("interval_h", "body", "integer", false, "hours between update checks, 0 for never")}, `{"interval_h": 24}`),

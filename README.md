@@ -24,6 +24,8 @@ Gemini and Spotify.
 - Client whitelist with data limits, speed caps and expiry dates
 - Live stats and searchable logs
 - Let's Encrypt for a domain or a plain IP, two-factor sign-in, Telegram alerts and backups
+- Passive learning that files only sanction-blocked names, never names the national filter cuts
+- Account page for each client: usage, quota, subscription state and the DNS address to set
 - One-click updates and a full REST API
 - Install script, or a Docker image for amd64 and arm64
 
@@ -137,6 +139,36 @@ sequenceDiagram
     N->>G: forwarded by nftables
     Note over C,G: replies come back the same way, through the node
 ```
+
+## Learning new names
+
+The panel can watch what its clients ask for and find domains a group is missing.
+It keeps only counts in memory and writes nothing until it files a name.
+
+A name is proposed when several clients ask it just after a group name, or when
+one client asks it again and again with no group name before it. The panel then
+probes the name from its own server, on 443 or on the ports of the group, before
+anything is filed.
+
+Only a sanction block is filed on its own:
+
+- HTTP 451, or HTTP 403 whose page names a sanction, a country or a region.
+- Layer 4 groups: a cut on every TCP port of the group.
+
+Every other result is held back:
+
+- A reset, a timeout or a TLS version or cipher mismatch is the national filter,
+  not a sanction. A site filtered this way opens abroad without any relay of
+  ours, so it stays out of the list for a day.
+- A plain 403 is usually a bot or data-centre check. The list shows it as
+  `403 · not sanction` and it is not filed.
+- A name that opens, or does not resolve, is looked at again later.
+
+A filed name joins its own group, `یادگیری خودکار: <group>`, with the same relay
+and ports as the group it was seen next to. The panel probes it again every 30
+minutes and takes it back out after it opens twice in a row. Rejected names are
+kept in the database, so a restart does not propose them again. Both switches
+sit on the DNS page: **Learn names automatically** and **File sanction names**.
 
 ## Ports
 

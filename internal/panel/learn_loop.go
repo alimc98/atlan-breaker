@@ -7,7 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Sir-MmD/dns-ui/internal/config"
@@ -54,15 +57,62 @@ func (p *Panel) learnLoop(ctx context.Context) {
 	}
 }
 
-// probeNeeded is how many probes of one name must answer 403 or 451 before the name counts as a
-// sanction. One answer is often a passing glitch, and filing a working name into the relay group
-// would send its traffic through the exits for no reason.
-const probeNeeded = 3
+// probeNeeded is how many probes of one name must show a block before the name is filed. One
+// answer is often a passing glitch, and filing a working name into the relay group would send its
+// traffic through the exits for no reason. A game name cut on its own port is a stronger sign
+// (a TCP reset or a dead port on every try), so Layer 4 needs one probe fewer.
+const (
+	probeNeeded   = 3
+	probeNeededL4 = 2
+)
 
-// learnStep probes a few suggestions. Only a name that answers 403 or 451 goes into the learned
-// group of its source: a server that refuses this country is what the relay is for. A name that
-// opens, one that does not resolve and one the state filter resets are held and looked at again
-// later; relaying those is not this service's job.
+// learnFilterHold is how long a name that Iran's own filter cuts stays out of the suggestions.
+// Such a name is not a sanction case: the relay is not made for it, so it is not filed and only
+// looked at again much later.
+const learnFilterHold = 24 * time.Hour
+
+// filesHere reports whether a probe result is a reason to put the name in a relay group. Only a
+// sanction block counts: the server answered and refused this country (403 with a sanction or
+// region notice, or 451). A reset, a timeout or a TLS mismatch is Iran's own filter, and that
+// name works from abroad without any relay of ours; filing it would send ordinary blocked-social
+// traffic through the exits. A Layer 4 group has no HTTP answer to read, so there a cut on every
+// port is the only sign there is.
+func filesHere(res probeResult, layer string) bool {
+	if res == probeGeo {
+		return true
+	}
+	return layer == "L4" && res == probeFilter
+}
+
+// onlineFromHere reports whether this server still reaches the internet at all. A probe only
+// proves a block when the server itself is online: during an outage every name looks cut, and a
+// wave of wrong names would land in the relay group. The answer is cached for a minute.
+var (
+	controlMu sync.Mutex
+	controlAt time.Time
+	controlOK bool
+)
+
+func onlineFromHere() bool {
+	controlMu.Lock()
+	defer controlMu.Unlock()
+	if !controlAt.IsZero() && time.Since(controlAt) < time.Minute {
+		return controlOK
+	}
+	controlAt = time.Now()
+	d := &net.Dialer{Timeout: 4 * time.Second}
+	c, err := d.Dial("tcp", "1.1.1.1:443")
+	if err == nil {
+		c.Close()
+	}
+	controlOK = err == nil
+	return controlOK
+}
+
+// learnStep probes a few suggestions. A name blocked from here goes into the learned group of its
+// source: an answer page that refuses this country (403/451), a TLS version or cipher mismatch,
+// or a reset, timeout or refused connection. A name that opens and one that does not resolve are
+// held and looked at again later.
 func (p *Panel) learnStep() {
 	if p.learner == nil {
 		return
@@ -89,46 +139,71 @@ func (p *Panel) learnStep() {
 				continue
 			}
 			src, err = fallback, nil
-		} else if err != nil || src.Layer != "L7" {
-			// a Layer 4 source needs ports and a pool, so the admin accepts those by hand
+		} else if err != nil || (src.Layer != "L7" && src.Layer != "L4") {
 			continue
 		}
-		if last, ok := p.lastProbe(s.Name); ok && last == probeGeo && config.LoadDNS(p.DB).AutoOff {
-			continue // a sanction the admin files by hand: no need to ask again
+		if last, ok := p.lastProbe(s.Name); ok && blockedFromHere(last) && config.LoadDNS(p.DB).AutoOff {
+			continue // the admin files blocked names by hand: no need to ask again
 		}
 		probed++
-		res := probeDirect(s.Name)
+		var res probeResult
+		if src.Layer == "L4" {
+			// a game or app that does not use HTTPS: ask the ports of its group
+			res = probeL4(s.Name, src.Ports)
+		} else {
+			res = probeDirect(s.Name)
+		}
 		p.setSeen(s.Name, res)
-		switch res {
-		case probeGeo:
-			// the server answered 403 or 451: a sanction, the case the relay fixes
-			if n := p.probeFails(s.Name); n < probeNeeded {
-				continue
-			}
-			if config.LoadDNS(p.DB).AutoOff {
-				// the admin files these by hand: the name stays listed
-				continue
-			}
-			if err := p.fileLearned(src, s.Name); err != nil {
-				p.holdName(s.Name)
-				p.Log.Warn("learned domain not filed", "comp", "dns", "name", s.Name, "err", err)
-			}
+		if !blockedFromHere(res) {
+			// the page opened, or the name does not resolve: nothing to file. Look again later,
+			// and forget any failed probes of the name.
+			p.clearProbe(s.Name)
+			p.holdName(s.Name)
 			continue
 		}
-		// open, a name that does not resolve, a TLS protocol mismatch (ERR_SSL_VERSION_OR_CIPHER_
-		// MISMATCH), or the state filter: none is a sanction, so nothing is filed. Look again
-		// later, and forget any failed probes of the name.
-		p.clearProbe(s.Name)
-		p.holdName(s.Name)
+		// a block is only a block while this server can reach the internet at all
+		if !onlineFromHere() {
+			p.holdName(s.Name)
+			continue
+		}
+		if !filesHere(res, src.Layer) {
+			// Iran's filter cuts this name, not a sanction: a social network or another site
+			// filtered here works abroad on its own, so the relay is not for it. Keep it out of
+			// the suggestions for a day and forget the failed probes.
+			p.clearProbe(s.Name)
+			p.learnHoldFor(s.Name, learnFilterHold)
+			continue
+		}
+		// the relay is what a name blocked from here needs, whichever way the filter cuts it
+		need := probeNeeded
+		if src.Layer == "L4" {
+			need = probeNeededL4
+		}
+		if n := p.probeFails(s.Name); n < need {
+			continue
+		}
+		if config.LoadDNS(p.DB).AutoOff {
+			// the admin files these by hand: the name stays listed
+			continue
+		}
+		if err := p.fileLearned(src, s.Name); err != nil {
+			p.holdName(s.Name)
+			p.Log.Warn("learned domain not filed", "comp", "dns", "name", s.Name, "err", err)
+		}
 	}
 }
 
 // holdName keeps a name out of the suggestions for learnHold, in memory only.
 func (p *Panel) holdName(name string) {
+	p.learnHoldFor(name, learnHold)
+}
+
+// learnHoldFor keeps a name out of the suggestions for d, in memory only.
+func (p *Panel) learnHoldFor(name string, d time.Duration) {
 	if p.learner == nil {
 		return
 	}
-	p.learner.Hold(name, time.Now(), learnHold)
+	p.learner.Hold(name, time.Now(), d)
 }
 
 // probeFails counts the failed probes of a name since the last success, and forgets the count
@@ -197,6 +272,13 @@ func (p *Panel) fileLearned(src *store.Group, name string) error {
 	if dst == nil {
 		dst = &store.Group{Name: want, Enabled: true, Position: maxPos + 1, Layer: src.Layer,
 			NodeID: src.NodeID, ExitIDs: src.ExitIDs, ExitMode: src.ExitMode}
+		if src.Layer == "L4" {
+			// the learned name needs the same ports and a pool IP of its own, like the group it
+			// was learned next to; validateGroup picks a free pool IP below
+			dst.Ports = append([]store.Port(nil), src.Ports...)
+			dst.PoolAuto = true
+			dst.ExitIDs, dst.ExitMode = nil, ""
+		}
 	} else if !dst.Enabled {
 		// the admin turned this group off: do not turn it back on
 		return errLearnedOff
@@ -231,7 +313,7 @@ func (p *Panel) learnRecheck() {
 	names := p.learnedNames()
 	listed := make(map[string]bool, len(names))
 	for _, n := range names {
-		listed[n] = true
+		listed[n.Name] = true
 	}
 	p.probeMu.Lock()
 	if p.recheck == nil {
@@ -245,7 +327,8 @@ func (p *Panel) learnRecheck() {
 	p.probeMu.Unlock()
 
 	checked := 0
-	for _, name := range names {
+	for _, ln := range names {
+		name := ln.Name
 		if checked >= learnRecheckPerTick {
 			return
 		}
@@ -257,14 +340,16 @@ func (p *Panel) learnRecheck() {
 		}
 		checked++
 		res := probeDirect(name)
+		if ln.Layer == "L4" {
+			res = probeL4(name, ln.Ports)
+		}
 		p.setSeen(name, res)
 		p.probeMu.Lock()
 		st = p.recheck[name]
-		if res == probeOpen || res == probeNoName || res == probeFilter {
-			// the sanction is gone: the page answered, the name no longer exists, or the state
-			// filter took over, which is no job for this service either. A protocol mismatch is
-			// neither: the server answered in a protocol this probe does not speak, so it does
-			// not count toward unfiling
+		if res == probeOpen || res == probeNoName || res == probeBot {
+			// the block is gone: the page answered, the name no longer exists, or the page now
+			// only refuses a bot. A TLS mismatch, a reset and a timeout are still blocks from
+			// here, so they keep the name filed
 			st.opens++
 		} else {
 			st.opens = 0
@@ -278,16 +363,26 @@ func (p *Panel) learnRecheck() {
 	}
 }
 
+// learnedInfo is one name in a learned group, with what the probe needs to check it again.
+type learnedInfo struct {
+	Name  string
+	Layer string
+	Ports []store.Port
+}
+
 // learnedNames lists the domains in the learned groups: the names the panel filed itself.
-func (p *Panel) learnedNames() []string {
+func (p *Panel) learnedNames() []learnedInfo {
 	groups, err := p.DB.Groups()
 	if err != nil {
 		return nil
 	}
-	var out []string
+	var out []learnedInfo
 	for _, g := range groups {
-		if strings.HasPrefix(g.Name, learnedGroupPrefix) {
-			out = append(out, g.Domains...)
+		if !strings.HasPrefix(g.Name, learnedGroupPrefix) {
+			continue
+		}
+		for _, d := range g.Domains {
+			out = append(out, learnedInfo{Name: d, Layer: g.Layer, Ports: g.Ports})
 		}
 	}
 	return out
@@ -326,12 +421,21 @@ func (p *Panel) unfileLearned(name string) {
 type probeResult int
 
 const (
-	probeOpen     probeResult = iota // the server answered with something other than 403 or 451
+	probeOpen     probeResult = iota // the page answered
 	probeNoName                      // the name does not resolve from here
-	probeFilter                      // reset, timeout, refused or a handshake that died: the state filter
-	probeGeo                         // HTTP 403 or 451: the server answered and refused this country
-	probeProtocol                    // TLS version or cipher mismatch: another protocol, not a sanction
+	probeFilter                      // reset, timeout, refused or a handshake that died: the filter on this side
+	probeGeo                         // HTTP 451, or 403 with a sanction or region notice: refused country
+	probeBot                         // HTTP 403 without such a notice: a bot or data-centre check
+	probeProtocol                    // TLS version or cipher mismatch: the filter cut the handshake
 )
+
+// blockedFromHere reports whether a probe result means the filter on this side cut the name: an
+// answer page that refuses this country (403/451), a TLS version or cipher mismatch (a browser
+// shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH), or a reset, timeout or refused connection. The same
+// site answers normally from abroad, so the relay is the fix for all of them.
+func blockedFromHere(res probeResult) bool {
+	return res == probeGeo || res == probeProtocol || res == probeFilter
+}
 
 // isProtocolError reports a TLS version, cipher or record mismatch: the handshake is refused by
 // the protocol itself. A reset or a timeout is not one of these.
@@ -377,19 +481,22 @@ func (p *Panel) probeLabel(name string) string {
 	return ""
 }
 
-// String names a probe result for the learned list.
+// String names a probe result for the learned list. Short: the list shows it as a tag next to
+// the domain, and a long sentence wraps badly on a phone.
 func (r probeResult) String() string {
 	switch r {
 	case probeOpen:
-		return "open from here"
+		return "opens"
 	case probeNoName:
-		return "does not resolve"
+		return "no DNS answer"
 	case probeFilter:
 		return "reset or timeout"
 	case probeGeo:
-		return "sanction (403/451)"
+		return "sanction · 403/451"
+	case probeBot:
+		return "403 · not sanction"
 	case probeProtocol:
-		return "TLS protocol mismatch"
+		return "TLS mismatch"
 	}
 	return ""
 }
@@ -410,14 +517,17 @@ func isProtocolText(err error) bool {
 // probeDirect asks the name on 443 from this server and reads the HTTP status. A sanction page
 // is HTTP 403 (or 451 for legal reasons): the server answered, so the name resolves and the TLS
 // handshake works, and the relay is what the page would need. The state filter looks different:
-// it resets or blackholes the connection before any answer, so the handshake or the first bytes
-// never arrive, and relaying such a name is a job for a censorship bypass, not this service.
-// The certificate is not checked: only the answer matters.
+// it resets, blackholes or refuses the connection, or cuts the handshake with a version or cipher
+// mismatch (a browser shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH). Those are blocks from this side
+// too, so they are filed as well. The certificate is not checked: only the answer matters.
 func probeDirect(name string) probeResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	if addrs, err := net.DefaultResolver.LookupHost(ctx, name); err != nil || len(addrs) == 0 {
 		return probeNoName
+	} else if sinkholed(addrs) {
+		// a local answer from the filter: not the site's own address
+		return probeFilter
 	}
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	tr := &http.Transport{
@@ -442,20 +552,150 @@ func probeDirect(name string) probeResult {
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
 	resp, err := hc.Do(req)
 	if err != nil {
-		// a TLS version or cipher mismatch: the server does not speak the protocol this probe
-		// offers. That is a protocol problem, not a sanction, so it is never filed.
+		// a TLS version or cipher mismatch: the filter cut the handshake. A name cut this way is
+		// filed like a sanction page; from abroad the same site answers normally.
 		if isProtocolError(err) || isProtocolText(err) {
 			return probeProtocol
 		}
-		// reset, timeout, refused or a TLS handshake that died: the filter, never a reason to file
+		// reset, timeout, refused or a TLS handshake that died: the filter on this side
 		return probeFilter
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnavailableForLegalReasons {
-		return probeGeo
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	switch resp.StatusCode {
+	case http.StatusUnavailableForLegalReasons:
+		return probeGeo // 451 says the reason is legal, so it is a sanction block
+	case http.StatusForbidden:
+		if sanctionNotice(body) {
+			return probeGeo
+		}
+		return probeBot // a plain 403 is often a bot or data-centre check, not a sanction
 	}
 	return probeOpen
+}
+
+// sinkholeIPs are answers the Iranian filter gives for a name it cuts, instead of the site's own
+// address. A name that resolves to one of them is filtered here, whatever the port says.
+var sinkholeIPs = [][4]byte{{10, 10, 34, 0}}
+
+// sinkholed reports whether every address is a filter sinkhole.
+func sinkholed(addrs []string) bool {
+	for _, a := range addrs {
+		ip := net.ParseIP(a)
+		if ip == nil {
+			return false
+		}
+		v4 := ip.To4()
+		if v4 == nil {
+			return false
+		}
+		local := false
+		for _, n := range sinkholeIPs {
+			if v4[0] == n[0] && v4[1] == n[1] && v4[2] == n[2] {
+				local = true
+				break
+			}
+		}
+		if !local {
+			return false
+		}
+	}
+	return true
+}
+
+// sanctionWords are what a page says when it refuses this country for legal reasons. A plain 403
+// from a data-centre address is usually a bot check, so a 403 needs one of these to count.
+var sanctionWords = []string{
+	"sanction",
+	"not available in your country",
+	"not available in your region",
+	"not available in your location",
+	"unavailable in your country",
+	"unavailable in your region",
+	"restricted location",
+	"region is restricted",
+	"geo-block",
+	"geoblock",
+	"due to legal restrictions",
+	"export control",
+}
+
+// sanctionNotice reports whether a page body carries a sanction or region notice.
+func sanctionNotice(body []byte) bool {
+	s := strings.ToLower(string(body))
+	for _, w := range sanctionWords {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// probeL4 checks a name on the ports of a Layer 4 group: a game or an app that does not use
+// HTTPS. UDP cannot show a filter without the app's own protocol, so TCP does the work: a port
+// that accepts the connection, or refuses it (the host answers, the port is closed), proves the
+// name is reachable; a reset or a timeout on every port is the filter.
+func probeL4(name string, ports []store.Port) probeResult {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupHost(ctx, name)
+	if err != nil || len(addrs) == 0 {
+		return probeNoName
+	}
+	addr := addrs[0]
+	for _, a := range addrs {
+		if ip := net.ParseIP(a); ip != nil && ip.To4() != nil {
+			addr = a
+			break
+		}
+	}
+	list := tcpPorts(ports)
+	if len(list) == 0 {
+		// a UDP-only group: the HTTPS probe is the only thing left to try
+		return probeDirect(name)
+	}
+	d := &net.Dialer{Timeout: 4 * time.Second}
+	cut := 0
+	for _, port := range list {
+		conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(addr, strconv.Itoa(port)))
+		if err == nil {
+			conn.Close()
+			return probeOpen
+		}
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return probeOpen // the host is there; only this port is closed
+		}
+		cut++
+	}
+	if cut == len(list) {
+		return probeFilter
+	}
+	return probeOpen
+}
+
+// tcpPorts picks up to four TCP ports of a group to probe, common ones first.
+func tcpPorts(ports []store.Port) []int {
+	var out []int
+	have := map[int]bool{}
+	add := func(p int) {
+		if p < 1 || p > 65535 || have[p] || len(out) >= 4 {
+			return
+		}
+		have[p] = true
+		out = append(out, p)
+	}
+	for _, p := range ports {
+		if p.Proto == "udp" {
+			continue
+		}
+		for _, want := range []int{443, 80, 8080, 5222, 3478} {
+			if want >= p.From && want <= p.Last() {
+				add(want)
+			}
+		}
+		add(p.From)
+	}
+	return out
 }
 
 // keyLearnRejected is the settings key that keeps the names the admin rejected.

@@ -8,7 +8,7 @@ import (
 )
 
 // learnedItem is one proposal with what the probe last saw for it ("sanction (403/451)",
-// "reset or timeout", ...), empty when the name has not been probed yet.
+// "cut from here (TLS mismatch)", ...), empty when the name has not been probed yet.
 type learnedItem struct {
 	learn.Suggestion
 	Probe string `json:"probe"`

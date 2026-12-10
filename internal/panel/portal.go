@@ -107,45 +107,66 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 	}
 	saved := ""
 	if r.URL.Query().Get("saved") == "1" {
-		saved = `<p class="ok">آدرس فعلی شما ثبت شد.</p>`
+		saved = "آدرس فعلی شما ثبت شد."
 	}
 
-	nav := `<a href="#sub">وضعیت اشتراک</a><a href="#use">آمار مصرف</a><a href="#req">سهمیه درخواست</a><a href="#guide">راهنمای اتصال</a><a href="#act">آخرین فعالیت‌ها</a>`
-	body := fmt.Sprintf(`
-<div class="banner"></div>
-<div class="hero">
+	nav := `<a href="#sub">وضعیت اشتراک</a><a href="#use">مصرف</a><a href="#req">سهمیه درخواست</a><a href="#ip">آدرس و DNS</a><a href="#guide">راهنمای اتصال</a><a href="#act">فعالیت‌ها</a>`
+	quota := "بدون محدودیت"
+	if c.LimitGB > 0 {
+		quota = humanBytes(int64(c.LimitGB * 1024 * 1024 * 1024))
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="cover"><div class="cover-glow"></div></div>`)
+	fmt.Fprintf(&b, `<div class="hero">
   <div class="avatar">%s</div>
-  <div>
-    <div class="name">%s</div>
-    <p class="muted mono">%s</p>
-    <p class="muted">کاربر از %s</p>
+  <div class="who">
+    <h1>%s</h1>
+    <div class="meta">
+      <span class="chip mono">%s</span>
+      <span class="badge %s"><i></i>%s</span>
+    </div>
+    <p class="muted">عضو از %s</p>
   </div>
-</div>
-%s
-<div class="grid">
+</div>`, html.EscapeString(initial(c.Name)), name, html.EscapeString(c.Name), stateCls, state, started)
+	if saved != "" {
+		b.WriteString(`<div class="note-ok">` + html.EscapeString(saved) + `</div>`)
+	}
+	fmt.Fprintf(&b, `<div class="stats">
+  <div class="stat">
+    <span>مصرف این دوره</span><b>%d%%</b>
+    <div class="bar"><span style="width:%d%%"></span></div>
+    <i>از %s</i>
+  </div>
+  <div class="stat"><span>ترافیک باقی‌مانده</span><b class="ok-t">%s</b><i>دانلود %s · آپلود %s</i></div>
+  <div class="stat"><span>درخواست DNS امروز</span><b>%d%%</b><div class="bar"><span style="width:%d%%"></span></div><i>%s</i></div>
+</div>`, usedPct, usedPct, quota, left, humanBytes(c.DownBytes), humanBytes(c.UpBytes), reqPct, reqPct, html.EscapeString(reqLine))
+	fmt.Fprintf(&b, `<div class="grid">
   <section class="panel" id="sub">
-    <h2>وضعیت اشتراک</h2>
+    <h2><span class="ico"></span>وضعیت اشتراک</h2>
     <p class="status %s">%s</p>
-    <p class="muted">انقضا: %s</p>
+    <table>
+      <tr><td>تاریخ انقضا</td><td class="mono">%s</td></tr>
+      <tr><td>سهمیه کل</td><td class="mono">%s</td></tr>
+    </table>
   </section>
   <section class="panel" id="use">
-    <h2>آمار مصرف</h2>
+    <h2><span class="ico"></span>آمار مصرف</h2>
     <div class="bar"><span style="width:%d%%"></span></div>
-    <p class="muted">%d٪ از سهمیه ماهانه</p>
+    <p class="muted">%d٪ از سهمیه مصرف شده است.</p>
     <table>
       <tr><td>دانلود</td><td class="mono">%s</td></tr>
       <tr><td>آپلود</td><td class="mono">%s</td></tr>
-      <tr><td>باقی‌مانده</td><td class="mono">%s</td></tr>
+      <tr><td>باقی‌مانده</td><td class="mono ok-t">%s</td></tr>
     </table>
   </section>
   <section class="panel" id="req">
-    <h2>سهمیه درخواست DNS</h2>
+    <h2><span class="ico"></span>سهمیه درخواست DNS</h2>
     <div class="bar"><span style="width:%d%%"></span></div>
     <p class="muted">%s</p>
     <p class="muted">%s</p>
   </section>
   <section class="panel" id="ip">
-    <h2>آدرس فعلی و DNS</h2>
+    <h2><span class="ico"></span>آدرس فعلی و DNS</h2>
     <table>
       <tr><td>IP ثبت‌شده</td><td class="mono">%s</td></tr>
       <tr><td>DNS پیشنهادی</td><td class="mono">%s</td></tr>
@@ -153,25 +174,25 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
     <form method="post" action="/my/%s/ip">
       <button type="submit">اعلام IP فعلی من</button>
     </form>
-    <p class="muted">لینک مستقیم به‌روزرسانی: <span class="mono">%s/ddns/%s</span></p>
+    <p class="muted">لینک مستقیم به‌روزرسانی:</p>
+    <p class="mono link-line">%s/ddns/%s</p>
   </section>
   <section class="panel wide" id="guide">
-    <h2>راهنمای اتصال</h2>
-    %s
+    <h2><span class="ico"></span>راهنمای اتصال</h2>
+    <div class="guide">%s</div>
   </section>
   <section class="panel wide" id="act">
-    <h2>آخرین فعالیت‌ها</h2>
+    <h2><span class="ico"></span>آخرین فعالیت‌ها</h2>
     %s
   </section>
-</div>`, html.EscapeString(initial(c.Name)), name, html.EscapeString(c.Name), started, saved,
-		stateCls, state, expires, usedPct, usedPct,
-		humanBytes(c.DownBytes), humanBytes(c.UpBytes), left,
-		reqPct, reqLine, reqLeft,
+</div>`, stateCls, state, expires, html.EscapeString(quota),
+		usedPct, usedPct, humanBytes(c.DownBytes), humanBytes(c.UpBytes), left,
+		reqPct, html.EscapeString(reqLine), html.EscapeString(reqLeft),
 		ip, html.EscapeString(dns), html.EscapeString(token),
 		html.EscapeString(strings.TrimSuffix(gen.PortalBase, "/")), html.EscapeString(token),
 		connectionGuide(w.p.DB, dns, w.p.Cert() != nil),
 		recentActivity(w.p.DB, c))
-	page(rw, "حساب کاربری", "", body, nav)
+	page(rw, "حساب کاربری", "", b.String(), nav)
 }
 
 func max64(a, b int64) int64 {
@@ -356,39 +377,78 @@ func (w *webServer) announceIP(c *store.Client, ip netip.Addr) error {
 func page(rw http.ResponseWriter, title, msg, body, nav string) {
 	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
 	rw.Header().Set("X-Content-Type-Options", "nosniff")
-	const css = `*{box-sizing:border-box}
-body{font-family:system-ui,Tahoma,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#14324a 0%,#0b0e13 45%,#07090c 100%);color:#e7e9ee;margin:0;min-height:100vh}
-.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 48px}
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
-.brand b{font-size:18px;letter-spacing:1px}
-.brand .ring{width:26px;height:26px;border-radius:50%;border:2px solid #2dd4ee;box-shadow:0 0 14px #2dd4ee88}
-.banner{height:150px;border-radius:18px;background:linear-gradient(120deg,#0b2a3d,#123d57 45%,#0a1a26),radial-gradient(400px 160px at 70% 30%,#2dd4ee44,transparent 70%);box-shadow:inset 0 -40px 80px #0008,0 10px 40px #0006;margin-bottom:-46px;border:1px solid #17394d}
-.hero{display:flex;gap:16px;align-items:flex-end;padding:0 8px;margin-bottom:18px}
-.avatar{width:76px;height:76px;border-radius:50%;background:#0d2434;color:#2dd4ee;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;border:2px solid #2dd4ee;box-shadow:0 0 20px #2dd4ee55;flex:none}
-.name{font-size:22px;font-weight:700;margin:0 0 4px}
-.muted{color:#9aa3b2;font-size:13px;margin:4px 0}
-.ok{color:#4ade80;font-size:13px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.panel{background:#0f151c;border:1px solid #1c2b38;border-radius:16px;padding:20px}
+	const css = `:root{--bg:#070b10;--card:#0f161d;--card2:#131c25;--line:#1d2b38;--line2:#2a4152;--txt:#e8eef4;--dim:#95a5b6;--accent:#2dd4ee;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{font-family:system-ui,Tahoma,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#14324a 0%,#0b0e13 45%,#07090c 100%);color:var(--txt);margin:0;min-height:100vh;line-height:1.6}
+.wrap{max-width:1100px;margin:0 auto;padding:22px 18px 54px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.brand b{font-size:16px;letter-spacing:2.5px;color:#cfe7f4}
+.brand .ring{width:22px;height:22px;border-radius:50%;border:2px solid var(--accent);box-shadow:0 0 12px #2dd4ee88}
+.side{display:flex;gap:8px;margin:0 0 16px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.side::-webkit-scrollbar{display:none}
+.side a{flex:none;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:12.5px;color:var(--dim);white-space:nowrap;transition:color .15s,border-color .15s}
+.side a:hover{color:var(--accent);border-color:#2dd4ee55}
+.cover{position:relative;height:158px;border-radius:18px;overflow:hidden;border:1px solid #17394d;background:linear-gradient(110deg,#08222f,#0f3b4f 48%,#0a1a26),radial-gradient(420px 170px at 72% 26%,#2dd4ee3d,transparent 70%);box-shadow:inset 0 -50px 90px #0009,0 12px 44px #0006;margin-bottom:-46px}
+.cover-glow{position:absolute;inset:auto 0 0 0;height:70%;background:linear-gradient(0deg,#000000aa,transparent)}
+.hero{position:relative;display:flex;gap:16px;align-items:flex-end;padding:0 10px;margin-bottom:20px;flex-wrap:wrap}
+.avatar{width:78px;height:78px;border-radius:50%;background:#0d2434;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;border:2px solid var(--accent);box-shadow:0 0 22px #2dd4ee55;flex:none}
+.who{min-width:0;flex:1 1 220px}
+.who h1{font-size:22px;font-weight:700;margin:0 0 6px;overflow-wrap:anywhere}
+.meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{background:#0b1a24;border:1px solid var(--line2);border-radius:8px;padding:2px 9px;font-size:11.5px;color:var(--dim)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#0a2a20;color:var(--ok);border:1px solid #15603f}
+.badge i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.badge.off{background:#2a1013;color:var(--bad);border-color:#5c2027}
+.badge.off i{background:var(--bad)}
+.muted{color:var(--dim);font-size:12.5px;margin:5px 0}
+.note-ok{background:#0c2a22;border:1px solid #1a6b4d;color:#8ff0c8;border-radius:12px;padding:10px 14px;font-size:13px;margin:0 0 14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-width:0}
+.stat span{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+.stat b{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat i{display:block;font-style:normal;font-size:11.5px;color:var(--dim);margin-top:5px;overflow-wrap:anywhere}
+.ok-t{color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0;scroll-margin-top:14px}
 .panel.wide{grid-column:1/-1}
-.panel h2{font-size:15px;margin:0 0 12px;color:#cfe7f4;font-weight:600}
-table{width:100%;border-collapse:collapse;margin:10px 0}td{padding:9px 0;border-bottom:1px solid #16222c;font-size:14px}
-td:first-child{color:#9aa3b2;width:42%}
-.mono{font-family:ui-monospace,monospace;direction:ltr;unicode-bidi:embed}
-button{width:100%;padding:12px;border:0;border-radius:10px;background:#13a3bd;color:#04141a;font-size:15px;font-weight:700;cursor:pointer}
-button:hover{background:#2dd4ee}
-a{color:#2dd4ee;text-decoration:none}
-.status{font-size:20px;font-weight:700;color:#4ade80;margin:0 0 6px}
-.status.off{color:#f87171}
-.bar{height:8px;background:#16222c;border-radius:6px;overflow:hidden;margin:10px 0 6px}
-.bar span{display:block;height:100%;background:linear-gradient(90deg,#2dd4ee,#13a3bd)}
-.side{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
-.side a{background:#0f151c;border:1px solid #1c2b38;border-radius:999px;padding:7px 14px;font-size:13px;color:#9aa3b2}
-.side a:hover{color:#2dd4ee;border-color:#2dd4ee55}
+.panel h2{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 12px;color:#cfe7f4;font-weight:600}
+.panel h2 .ico{width:7px;height:7px;border-radius:2px;background:var(--accent);box-shadow:0 0 10px #2dd4ee99;flex:none}
+table{width:100%;border-collapse:collapse;margin:8px 0}td{padding:9px 0;border-bottom:1px solid #16222c;font-size:13.5px;vertical-align:top}
+tr:last-child td{border-bottom:0}
+td:first-child{color:var(--dim);width:40%}
+td:last-child{text-align:left;overflow-wrap:anywhere}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;unicode-bidi:embed;overflow-wrap:anywhere}
+.link-line{background:#0a121a;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:11.5px;margin:4px 0 0}
+button{width:100%;padding:11px;border:0;border-radius:10px;background:#13a3bd;color:#04141a;font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s}
+button:hover{background:var(--accent)}
+a{color:var(--accent);text-decoration:none}
+.status{font-size:19px;font-weight:700;color:var(--ok);margin:0 0 4px}
+.status.off{color:var(--bad)}
+.bar{height:7px;background:#16222c;border-radius:6px;overflow:hidden;margin:10px 0 6px}
+.bar span{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),#13a3bd)}
+.guide p{margin:8px 0;font-size:13.5px}
+.guide .mono{display:inline-block;background:#0a121a;border:1px solid var(--line2);border-radius:9px;padding:7px 11px;font-size:13px;color:#bfeaf5;max-width:100%}
 .acts{list-style:none;padding:0;margin:0}
-.acts li{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #16222c;font-size:14px}
-.acts .dot{width:8px;height:8px;border-radius:50%;background:#2dd4ee;flex:none}
-@media (max-width:640px){.grid{grid-template-columns:1fr}.banner{height:110px;margin-bottom:-38px}}`
+.acts li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #16222c;font-size:13.5px}
+.acts li:last-child{border-bottom:0}
+.acts .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;margin-top:7px}
+@media (max-width:820px){
+  .stats{grid-template-columns:1fr 1fr}
+  .stat:first-child{grid-column:1/-1}
+}
+@media (max-width:700px){
+  .wrap{padding:16px 12px 44px}
+  .cover{height:116px;margin-bottom:-40px;border-radius:14px}
+  .hero{gap:12px;padding:0 4px;margin-bottom:16px}
+  .avatar{width:62px;height:62px;font-size:24px}
+  .who h1{font-size:19px}
+  .stats{grid-template-columns:1fr;gap:10px}
+  .grid{grid-template-columns:1fr;gap:12px}
+  .panel{padding:15px;border-radius:14px}
+  td:first-child{width:44%}
+  td{font-size:13px}
+}`
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>`)
 	b.WriteString(html.EscapeString(title))

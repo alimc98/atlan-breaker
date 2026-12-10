@@ -47,14 +47,19 @@ start(async () => {
   }
   // ---- learned domains ----
   let learned: Learned[] = [];
+  // the last probe as a short tag: green when the name opens, amber when the filter cuts it
+  function probeHtml(l: Learned): string {
+    if (!l.probe) return '<span class="muted" style="font-size:calc(11.5px*var(--fs))">not probed yet</span>';
+    const cls = l.probe === 'opens' ? 'ptag ok' : l.probe === 'no DNS answer' ? 'ptag' : 'ptag bad';
+    return '<span class="' + cls + '" title="The last probe of this name from this server"><i></i>' + esc(l.probe) + '</span>';
+  }
   function drawLearned() {
     $('lrows').innerHTML = learned.length ? learned.map(l => {
       const src = l.via_group ? '<span class="tag tag--dns">' + esc(gname(l.group_id)) + '</span>' : '<span class="tag" title="No group domain came just before it">repeated</span>';
-      const probe = l.probe ? '<span class="tag">' + esc(l.probe) + '</span>' : '<span class="muted">not probed yet</span>';
-      return '<tr><td class="mono" style="direction:ltr;unicode-bidi:embed">' + esc(l.name) + '</td><td>' + src + '</td><td>' + probe + '</td>'
-        + '<td class="r mono">' + l.clients + '</td><td class="r mono">' + (l.asks || 0) + '</td>'
+      return '<tr><td class="nm">' + esc(l.name) + '</td><td>' + src + '</td><td>' + probeHtml(l) + '</td>'
+        + '<td class="act"><b>' + l.clients + '</b> client' + (l.clients === 1 ? '' : 's') + ' · <b>' + (l.asks || 0) + '</b> ask' + ((l.asks || 0) === 1 ? '' : 's') + '</td>'
         + '<td class="r"><button class="btn btn--ghost" data-lok="' + esc(l.name) + '">Accept</button> <button class="btn btn--ghost" data-lno="' + esc(l.name) + '">Reject</button></td></tr>';
-    }).join('') : '<tr><td colspan="6" class="empty">Nothing proposed yet. Names show up here once several clients ask for them and no group covers them.</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">Nothing proposed yet. Names show up here once several clients ask for them and no group covers them.</td></tr>';
   }
   async function loadLearned() {
     try { learned = await get<Learned[]>('dns/learned'); drawLearned(); } catch (er) { fail(er); }

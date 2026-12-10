@@ -64,9 +64,10 @@ type DNS struct {
 	// LearnOff turns off the passive learner, which finds names a group client needs next to a
 	// group domain. It is on by default, so existing installs get it without a change.
 	LearnOff bool `json:"learn_off"`
-	// AutoOff stops the probe from filing a name into its learned group on its own: a sanction
-	// (HTTP 403 or 451) is then only listed, and the admin accepts it by hand. False by default,
-	// so an install without the key keeps the automatic filing.
+	// AutoOff stops the probe from filing a name into its learned group on its own: a name a
+	// sanction refuses (451, or 403 with a sanction notice) is then only listed, and the admin
+	// accepts it by hand. False by default, so an install without the key keeps the automatic
+	// filing.
 	AutoOff bool `json:"auto_off"`
 }
 

@@ -9,7 +9,16 @@
 <link rel="stylesheet" href="assets/app.css">
 <style>
 .chips{ display:flex; gap:4px; flex-wrap:wrap; max-width:440px; }
+.chips .dtag{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .chips .more{ font-size:calc(11.5px*var(--fs)); color:var(--text-3); align-self:center; margin-left:2px; }
+.lrn .nm{ font-family:var(--font-mono); font-size:calc(12.5px*var(--fs)); direction:ltr; unicode-bidi:embed; overflow-wrap:anywhere; }
+.lrn .ptag{ display:inline-flex; align-items:center; gap:6px; font-size:calc(11.5px*var(--fs)); font-weight:600; padding:3px 9px; border-radius:99px; white-space:nowrap; background:var(--surface-2); border:1px solid var(--border); color:var(--text-2); }
+.lrn .ptag i{ width:7px; height:7px; border-radius:50%; background:var(--text-3); flex:none; }
+.lrn .ptag.bad{ color:var(--warn); border-color:color-mix(in srgb,var(--warn) 40%,var(--border)); }
+.lrn .ptag.bad i{ background:var(--warn); }
+.lrn .ptag.ok i{ background:var(--ok); }
+.lrn .act{ font-size:calc(12px*var(--fs)); color:var(--text-3); white-space:nowrap; }
+.lrn .act b{ font-family:var(--font-mono); color:var(--text); font-weight:600; }
 .fwd{ display:inline-flex; align-items:center; gap:6px; font-family:var(--font-mono); font-size:calc(12.5px*var(--fs)); }
 .fwd-sub{ font-family:var(--font-mono); font-size:calc(11.5px*var(--fs)); color:var(--text-3); margin-top:3px; }
 .fwd-sub b{ color:var(--s3); font-weight:600; }
@@ -45,10 +54,21 @@
   .prow{ grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) 28px; }
   .prow .radios{ grid-column:1 / -1; width:auto; }
   .prow .radios button{ flex:1; }
-  .lt td:nth-child(3){ flex:1 1 100%; order:4; }
-  .lt td:nth-child(4){ order:1; flex:0 0 auto; }
-  .lt td:nth-child(4)::before{ display:none !important; }
+  /* the group table: the domain chips get their own line */
+  #rows td:nth-child(3){ flex:1 1 100%; order:4; }
+  #rows td:nth-child(4){ order:1; flex:0 0 auto; }
+  #rows td:nth-child(4)::before{ display:none !important; }
   .chips{ max-width:none; }
+  /* the learned table: name, the two tags, then the numbers and the buttons */
+  .lt.lrn tr{ display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"n n" "s p" "a t"; gap:9px 10px; align-items:center; }
+  .lt.lrn td{ order:0 !important; flex:none !important; padding:0; }
+  .lt.lrn td:nth-child(1){ grid-area:n; }
+  .lt.lrn td:nth-child(2){ grid-area:s; }
+  .lt.lrn td:nth-child(3){ grid-area:p; }
+  .lt.lrn td:nth-child(4){ grid-area:a; text-align:left; }
+  .lt.lrn td:nth-child(5){ grid-area:t; justify-self:end; }
+  .lt.lrn td[data-label]::before{ display:none !important; }
+  .lt.lrn .ptag{ white-space:normal; }
 }
 </style>
 </head>
@@ -76,17 +96,17 @@
       <div class="head" style="margin-top:22px">
         <h2 style="margin:0;font-size:calc(15px*var(--fs))">Learned domains</h2>
       </div>
-      <p class="muted" style="margin:0 0 10px;font-size:calc(12.5px*var(--fs))">Names clients kept asking for that no group covers. The panel probes each one from this server. Only a name that answers 403 or 451 (a sanction) is filed into its learned group. A reset, a timeout or a TLS protocol mismatch is never filed: those are not sanctions, and you decide on them by hand.</p>
+      <p class="muted" style="margin:0 0 10px;font-size:calc(12.5px*var(--fs))">Names clients kept asking for that no group covers. The panel probes each one from this server and writes the result beside it. Only a sanction block is filed into the learned group on its own: a 451, or a 403 whose page names a sanction, a country or a region. A reset, a timeout or a TLS mismatch is the national filter, not a sanction: such a name is held out of the list for a day, because a site filtered here opens abroad without our relay. A plain 403 is usually a bot check and is not filed either. A name that opens from here is not filed, and a name that is already filed goes back out once it opens twice in a row. For a Layer 4 group (games and apps that do not use HTTPS) the probe uses the ports of that group instead of 443.</p>
       <section class="c-card flush" style="margin-bottom:12px">
         <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
           <label style="display:flex;gap:10px;align-items:center"><span class="switch"><input type="checkbox" id="learn-on" checked><i></i></span> Learn names automatically</label>
-          <label style="display:flex;gap:10px;align-items:center"><span class="switch"><input type="checkbox" id="learn-auto" checked><i></i></span> File sanctioned names (403/451) into their learned group on their own</label>
+          <label style="display:flex;gap:10px;align-items:center"><span class="switch"><input type="checkbox" id="learn-auto" checked><i></i></span> File sanction names (451, or 403 with a sanction notice) into their learned group on their own</label>
         </div>
       </section>
       <section class="c-card flush">
-        <table class="lt">
-          <thead><tr><th>Name</th><th>Source</th><th>Probe</th><th class="r">Clients</th><th class="r">Asks</th><th style="width:150px"></th></tr></thead>
-          <tbody id="lrows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+        <table class="lt lrn">
+          <thead><tr><th>Name</th><th>Source</th><th>Probe</th><th>Activity</th><th style="width:150px"></th></tr></thead>
+          <tbody id="lrows"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
         </table>
       </section>
           </main>
