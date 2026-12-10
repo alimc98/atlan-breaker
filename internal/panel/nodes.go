@@ -435,6 +435,11 @@ func (p *Panel) ingestStats(nodeID int64, st engine.Stats) {
 	if st.L4Up+st.L4Down+st.L4Conns > 0 {
 		p.Logs.AddTraffic(logs.Traffic{Minute: st.Minute, NodeID: nodeID, Layer: logs.L4, Up: st.L4Up, Down: st.L4Down, Conns: st.L4Conns})
 	}
-	p.usage.add(st.Usage)
+	if len(st.UpUsage) == 0 && len(st.DnUsage) == 0 {
+		// a node that predates the split only reports the total: count it as download
+		p.usage.add(nil, st.Usage)
+	} else {
+		p.usage.add(st.UpUsage, st.DnUsage)
+	}
 	p.m.node(nodeID, st)
 }

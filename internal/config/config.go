@@ -61,6 +61,9 @@ type DNS struct {
 	Cache     bool       `json:"cache"`
 	Stopped   bool       `json:"stopped"` // stopped from the panel, stays stopped across restarts
 	TTL       int        `json:"ttl"`     // TTL of proxied answers, seconds
+	// LearnOff turns off the passive learner, which finds names a group client needs next to a
+	// group domain. It is on by default, so existing installs get it without a change.
+	LearnOff bool `json:"learn_off"`
 }
 
 // Geo is Settings > Geo files.

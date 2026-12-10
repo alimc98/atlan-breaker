@@ -3,7 +3,7 @@ import { $, bytes, closeModals, confirmBox, del, esc, fail, flag, get, icon, ope
 interface Group { id: number; name: string }
 interface Client {
   id: number; name: string; enabled: boolean; ips: string[]; ccs: string[]; all_groups: boolean; groups: number[];
-  limit_gb: number; speed_mbps: number; reset: string; expires: string; used_bytes: number; blocked: boolean; throttled: boolean;
+  limit_gb: number; speed_mbps: number; daily_req: number; used_req: number; reset: string; expires: string; used_bytes: number; up_bytes: number; down_bytes: number; blocked: boolean; throttled: boolean;
   ddns: string; ddns_ip: string; ddns_url: string; portal_url: string;
 }
 
@@ -21,7 +21,7 @@ start(async st => {
       + '<td><b style="font-weight:600">' + esc(c.name) + '</b>' + (c.blocked && c.enabled ? ' <span class="badge" style="background:var(--error-weak);color:var(--error)">stopped</span>' : c.throttled ? ' <span class="badge" style="background:var(--warn-weak);color:var(--warn)">throttled</span>' : '') + '</td>'
       + '<td><div class="ips">' + (c.ddns_ip ? '<span class="ip" title="Announced by the client">DDNS ' + esc(c.ddns_ip) + '</span>' : '') + c.ips.map((ip, j) => '<span class="ip">' + flag(c.ccs[j]) + esc(ip) + '</span>').join('') + '</div></td>'
       + '<td><div class="grp">' + (c.all_groups ? '<span class="tag tag--dns">All</span>' : c.groups.map(g => '<span class="tag">' + esc(gname(g)) + '</span>').join('')) + '</div></td>'
-      + '<td><div class="use"><span' + (over ? ' style="color:var(--warn)"' : '') + '>' + bytes(c.used_bytes) + ' / ' + (c.limit_gb ? c.limit_gb + ' GB' : '∞') + '</span>' + (c.limit_gb ? '<div class="meter' + (over ? ' meter--warn' : '') + '"><i style="width:' + pct + '%"></i></div>' : '') + '</div></td>'
+      + '<td><div class="use"><span' + (over ? ' style="color:var(--warn)"' : '') + '>' + bytes(c.used_bytes) + ' / ' + (c.limit_gb ? c.limit_gb + ' GB' : '∞') + '</span>' + (c.limit_gb ? '<div class="meter' + (over ? ' meter--warn' : '') + '"><i style="width:' + pct + '%"></i></div>' : '') + '<div class="muted mono" style="font-size:12px">↓ ' + bytes(c.down_bytes) + ' · ↑ ' + bytes(c.up_bytes) + '</div>' + (c.daily_req ? '<div class="muted mono" style="font-size:12px">' + c.used_req.toLocaleString() + ' / ' + c.daily_req.toLocaleString() + ' DNS today</div>' : '') + '</div></td>'
       + '<td class="mono muted">' + (c.limit_gb ? (c.speed_mbps ? c.speed_mbps + ' Mbps' : 'stopped') : '') + '</td>'
       + '<td class="mono muted"' + (expired ? ' style="color:var(--error)"' : '') + '>' + esc(exp) + '</td>'
       + '<td class="r">' + (c.portal_url ? '<button class="icon-btn" data-link="' + i + '" aria-label="Copy DDNS link" title="Copy DDNS link">' + icon('i-key', 'icon-16') + '</button>' : '') + '<button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button><button class="icon-btn danger" data-del="' + i + '" aria-label="Delete">' + icon('i-trash', 'icon-16') + '</button></td></tr>';
@@ -56,6 +56,7 @@ start(async st => {
     $<HTMLTextAreaElement>('c-ips').value = c ? c.ips.join('\n') : '';
     grp = c ? c.groups.slice() : []; scope = c && !c.all_groups ? 'sel' : 'all';
     v('c-limit').value = String(c ? c.limit_gb : 50); v('c-speed').value = String(c ? c.speed_mbps : 2);
+    v('c-daily').value = String(c ? c.daily_req : 0);
     $<HTMLSelectElement>('c-reset').value = c ? c.reset : 'month';
     v('c-exp').value = c ? c.expires : '';
     $('c-reset-use').hidden = !c;
@@ -98,7 +99,7 @@ start(async st => {
       name: v('c-name').value, enabled: v('c-on').checked,
       ips: $<HTMLTextAreaElement>('c-ips').value.split(/[\s,]+/).filter(Boolean),
       all_groups: scope === 'all', groups: scope === 'all' ? [] : grp,
-      limit_gb: +v('c-limit').value || 0, speed_mbps: +v('c-speed').value || 0,
+      limit_gb: +v('c-limit').value || 0, speed_mbps: +v('c-speed').value || 0, daily_req: +v('c-daily').value || 0,
       reset: $<HTMLSelectElement>('c-reset').value, expires: v('c-exp').value,
     };
     if (scope === 'sel' && !grp.length) { toast('Pick at least one DNS group, or choose All.', 'err'); return; }

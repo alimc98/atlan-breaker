@@ -290,16 +290,21 @@ func (l *nftL4) counters() (up, down, conns int64) {
 	return up, down, 0
 }
 
-// usage returns bytes per client since the previous call (from the acct sets).
-func (l *nftL4) usage() map[string]int64 {
-	out := map[string]int64{}
+// usage returns bytes per client since the previous call, sent by the client (up) and to it
+// (down), from the acct_up and acct_down sets.
+func (l *nftL4) usage() (up, down map[string]int64) {
+	up, down = map[string]int64{}, map[string]int64{}
 	l.mu.Lock()
 	active := l.active
 	l.mu.Unlock()
 	if !active {
-		return out
+		return up, down
 	}
 	for _, set := range []string{"acct_up", "acct_down"} {
+		out := down
+		if set == "acct_up" {
+			out = up
+		}
 		raw, err := exec.Command("nft", "-j", "list", "set", "ip", nftTable, set).Output()
 		if err != nil {
 			continue
@@ -340,7 +345,7 @@ func (l *nftL4) usage() map[string]int64 {
 			l.mu.Unlock()
 		}
 	}
-	return out
+	return up, down
 }
 
 func (l *nftL4) close() {

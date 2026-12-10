@@ -106,6 +106,11 @@ var migrations = []string{
 	ALTER TABLE nodes ADD COLUMN out_port INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE nodes ADD COLUMN out_fallback INTEGER NOT NULL DEFAULT 0;
 	UPDATE nodes SET out_mode='socks', out_uri=egress WHERE egress <> '';`,
+	`ALTER TABLE clients ADD COLUMN daily_req INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE clients ADD COLUMN used_req INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE clients ADD COLUMN req_day TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE clients ADD COLUMN up_bytes INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE clients ADD COLUMN down_bytes INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func migrate(db *sql.DB) error {

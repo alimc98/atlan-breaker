@@ -18,21 +18,28 @@ import (
 type usageTracker struct {
 	p       *Panel
 	mu      sync.Mutex
-	pending map[string]int64
+	pending map[string]store.ClientBytes
 	last    string // the throttle set of the last rebuild, to rebuild only on changes
 }
 
 func newUsageTracker(p *Panel) *usageTracker {
-	return &usageTracker{p: p, pending: map[string]int64{}}
+	return &usageTracker{p: p, pending: map[string]store.ClientBytes{}}
 }
 
-func (u *usageTracker) add(m map[string]int64) {
-	if len(m) == 0 {
+func (u *usageTracker) add(up, down map[string]int64) {
+	if len(up) == 0 && len(down) == 0 {
 		return
 	}
 	u.mu.Lock()
-	for ip, b := range m {
-		u.pending[ip] += b
+	for ip, b := range up {
+		x := u.pending[ip]
+		x.Up += b
+		u.pending[ip] = x
+	}
+	for ip, b := range down {
+		x := u.pending[ip]
+		x.Down += b
+		u.pending[ip] = x
 	}
 	u.mu.Unlock()
 }
@@ -43,20 +50,28 @@ func period(t time.Time) string { return t.Format("2006-01") }
 func (u *usageTracker) flush() {
 	u.mu.Lock()
 	pending := u.pending
-	u.pending = map[string]int64{}
+	u.pending = map[string]store.ClientBytes{}
 	u.mu.Unlock()
 	gen := config.LoadGeneral(u.p.DB)
+	if gen.Whitelist {
+		if reqs := u.p.DNS.TakeRequests(); len(reqs) > 0 {
+			u.p.DB.AddClientRequests(time.Now().Format("2006-01-02"), reqs)
+		}
+	}
 	if len(pending) > 0 {
 		if gen.Whitelist {
 			pol := u.p.DNS.Policy()
-			byClient := map[int64]int64{}
+			byClient := map[int64]store.ClientBytes{}
 			for ip, b := range pending {
 				a, err := netip.ParseAddr(ip)
 				if err != nil {
 					continue
 				}
 				if c, _ := pol.Client(a); c != nil {
-					byClient[c.ID] += b
+					x := byClient[c.ID]
+					x.Up += b.Up
+					x.Down += b.Down
+					byClient[c.ID] = x
 				}
 			}
 			u.p.DB.AddClientUsage(byClient)
@@ -65,7 +80,7 @@ func (u *usageTracker) flush() {
 			tx, err := u.p.DB.W.Begin()
 			if err == nil {
 				for ip, b := range pending {
-					tx.Exec(`INSERT INTO public_usage(ip,period,bytes) VALUES(?,?,?) ON CONFLICT DO UPDATE SET bytes=bytes+excluded.bytes`, ip, per, b)
+					tx.Exec(`INSERT INTO public_usage(ip,period,bytes) VALUES(?,?,?) ON CONFLICT DO UPDATE SET bytes=bytes+excluded.bytes`, ip, per, b.Up+b.Down)
 				}
 				tx.Commit()
 			}

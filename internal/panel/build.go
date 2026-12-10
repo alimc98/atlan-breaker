@@ -91,8 +91,13 @@ func clientBlocked(c *store.Client) bool {
 	if c.LimitGB > 0 && c.SpeedMbps <= 0 && float64(c.UsedBytes) >= c.LimitGB*1e9 {
 		return true
 	}
+	if c.DailyReq > 0 && c.ReqDay == today() && c.UsedReq >= c.DailyReq {
+		return true
+	}
 	return false
 }
+
+func today() string { return time.Now().Format("2006-01-02") }
 
 // Rebuild reads the database and pushes the result to the DNS server, the local engine and
 // every node. It is called after every change.
@@ -159,6 +164,13 @@ func (p *Panel) Rebuild() {
 		ccs = append(ccs, engine.ClientConf{ID: c.ID, IPs: ips, All: c.AllGroups, Groups: c.Groups, Blocked: cr.Blocked})
 	}
 	p.DNS.SetPolicy(pol)
+	if p.learner != nil {
+		if s.dns.LearnOff {
+			p.DNS.SetLearner(nil)
+		} else {
+			p.DNS.SetLearner(p.learner)
+		}
+	}
 	cache := 0
 	if s.dns.Cache {
 		cache = 50000

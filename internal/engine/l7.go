@@ -238,7 +238,7 @@ func (e *Engine) handle(c net.Conn, tlsPort bool) {
 		up.Close()
 		<-done
 	}
-	e.addUsage(ev.Client, int64(len(head)))
+	e.addUsage(ev.Client, int64(len(head)), true)
 	finish("closed")
 }
 
@@ -307,7 +307,7 @@ func (e *Engine) pipe(dst, src net.Conn, b *bucket, client netip.Addr, upstream 
 			} else {
 				e.counters.l7down.Add(int64(n))
 			}
-			e.addUsage(ip, int64(n))
+			e.addUsage(ip, int64(n), upstream)
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {

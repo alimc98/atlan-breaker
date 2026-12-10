@@ -98,7 +98,9 @@ type Stats struct {
 	L4Down  int64            `json:"l4_down"`
 	L4Conns int64            `json:"l4_conns"`
 	Open    int64            `json:"open"`
-	Usage   map[string]int64 `json:"usage"` // client IP -> bytes
+	Usage   map[string]int64 `json:"usage"`      // client IP -> bytes
+	UpUsage map[string]int64 `json:"up_usage"`   // client IP -> bytes sent by the client
+	DnUsage map[string]int64 `json:"down_usage"` // client IP -> bytes sent to the client
 	L4Maps  int              `json:"l4_maps"`
 }
 
@@ -118,6 +120,8 @@ type Engine struct {
 	selfIPs  map[netip.Addr]bool
 	usageMu  sync.Mutex
 	usage    map[string]int64
+	upUse    map[string]int64
+	dnUse    map[string]int64
 	buckets  sync.Map // client ip -> *bucket
 	counters struct {
 		l7up, l7down, l7conns atomic.Int64
@@ -166,7 +170,7 @@ type Options struct {
 
 // New creates an engine with nothing running.
 func New(o Options) *Engine {
-	e := &Engine{log: o.Log, geo: o.Geo, events: o.Events, acme: o.ACME, usage: map[string]int64{}, rr: map[int64]int64{}}
+	e := &Engine{log: o.Log, geo: o.Geo, events: o.Events, acme: o.ACME, usage: map[string]int64{}, upUse: map[string]int64{}, dnUse: map[string]int64{}, rr: map[int64]int64{}}
 	e.proxy = os.Getenv("DNS_UI_PROXY_PROTOCOL") == "1"
 	tlsAddr, httpAddr := o.TLSAddr, o.HTTPAddr
 	if tlsAddr == "" {
@@ -323,11 +327,19 @@ func (e *Engine) Stats() Stats {
 	s.L4Up, s.L4Down, s.L4Conns = e.l4.counters()
 	s.L4Maps = e.l4.mappings()
 	e.usageMu.Lock()
-	s.Usage = e.usage
+	s.Usage, s.UpUsage, s.DnUsage = e.usage, e.upUse, e.dnUse
 	e.usage = map[string]int64{}
+	e.upUse = map[string]int64{}
+	e.dnUse = map[string]int64{}
 	e.usageMu.Unlock()
-	for ip, b := range e.l4.usage() {
+	up, down := e.l4.usage()
+	for ip, b := range up {
 		s.Usage[ip] += b
+		s.UpUsage[ip] += b
+	}
+	for ip, b := range down {
+		s.Usage[ip] += b
+		s.DnUsage[ip] += b
 	}
 	return s
 }
@@ -338,9 +350,14 @@ func (e *Engine) Close() {
 	e.l4.close()
 }
 
-func (e *Engine) addUsage(ip string, n int64) {
+func (e *Engine) addUsage(ip string, n int64, upload bool) {
 	e.usageMu.Lock()
 	e.usage[ip] += n
+	if upload {
+		e.upUse[ip] += n
+	} else {
+		e.dnUse[ip] += n
+	}
 	e.usageMu.Unlock()
 }
 

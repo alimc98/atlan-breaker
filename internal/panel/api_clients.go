@@ -22,6 +22,9 @@ type clientOut struct {
 func (w *webServer) clientView(c *store.Client) clientOut {
 	o := clientOut{Client: c, Blocked: clientBlocked(c)}
 	o.Throttled = !o.Blocked && c.LimitGB > 0 && float64(c.UsedBytes) >= c.LimitGB*1e9
+	if c.ReqDay != today() {
+		c.UsedReq = 0
+	}
 	for _, ip := range c.IPs {
 		s := ip
 		if p, err := netip.ParsePrefix(ip); err == nil {
@@ -139,11 +142,11 @@ func (w *webServer) saveClient(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if in.LimitGB < 0 || in.SpeedMbps < 0 {
+	if in.LimitGB < 0 || in.SpeedMbps < 0 || in.DailyReq < 0 {
 		writeErr(rw, 400, "limits cannot be negative")
 		return
 	}
-	c.LimitGB, c.SpeedMbps = in.LimitGB, in.SpeedMbps
+	c.LimitGB, c.SpeedMbps, c.DailyReq = in.LimitGB, in.SpeedMbps, in.DailyReq
 	switch in.Reset {
 	case "never", "month", "week", "day":
 		c.Reset = in.Reset

@@ -102,7 +102,12 @@ type Client struct {
 	Reset       string   `json:"reset"` // never, month, week, day
 	Expires     string   `json:"expires"`
 	UsedBytes   int64    `json:"used_bytes"`
+	UpBytes     int64    `json:"up_bytes"`
+	DownBytes   int64    `json:"down_bytes"`
 	PeriodStart int64    `json:"period_start"`
+	DailyReq    int64    `json:"daily_req"`
+	UsedReq     int64    `json:"used_req"`
+	ReqDay      string   `json:"-"`
 	// DDNS is the secret of this client's IP update link (/ddns/<token>) and portal page
 	// (/my/<token>); DDNSIP is the address it last announced.
 	DDNS    string `json:"ddns"`
@@ -309,13 +314,13 @@ func (d *DB) DeleteGroup(id int64) error {
 
 // ---- clients ----
 
-const clientCols = `id,name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,ddns_token,ddns_ip,created`
+const clientCols = `id,name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,ddns_token,ddns_ip,created,daily_req,used_req,req_day,up_bytes,down_bytes`
 
 func scanClient(sc interface{ Scan(...any) error }) (*Client, error) {
 	var c Client
 	var en, all int
 	var ips, grp string
-	if err := sc.Scan(&c.ID, &c.Name, &en, &ips, &all, &grp, &c.LimitGB, &c.SpeedMbps, &c.Reset, &c.Expires, &c.UsedBytes, &c.PeriodStart, &c.DDNS, &c.DDNSIP, &c.Created); err != nil {
+	if err := sc.Scan(&c.ID, &c.Name, &en, &ips, &all, &grp, &c.LimitGB, &c.SpeedMbps, &c.Reset, &c.Expires, &c.UsedBytes, &c.PeriodStart, &c.DDNS, &c.DDNSIP, &c.Created, &c.DailyReq, &c.UsedReq, &c.ReqDay, &c.UpBytes, &c.DownBytes); err != nil {
 		return nil, err
 	}
 	c.Enabled, c.AllGroups = en == 1, all == 1
@@ -361,16 +366,16 @@ func (d *DB) SaveClient(c *Client) error {
 		if c.PeriodStart == 0 {
 			c.PeriodStart = c.Created
 		}
-		res, err := d.W.Exec(`INSERT INTO clients(name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,ddns_token,ddns_ip,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.UsedBytes, c.PeriodStart, c.DDNS, c.DDNSIP, c.Created)
+		res, err := d.W.Exec(`INSERT INTO clients(name,enabled,ips,all_groups,group_ids,limit_gb,speed_mbps,reset,expires,used_bytes,period_start,ddns_token,ddns_ip,created,daily_req) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.UsedBytes, c.PeriodStart, c.DDNS, c.DDNSIP, c.Created, c.DailyReq)
 		if err != nil {
 			return err
 		}
 		c.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err := d.W.Exec(`UPDATE clients SET name=?,enabled=?,ips=?,all_groups=?,group_ids=?,limit_gb=?,speed_mbps=?,reset=?,expires=?,ddns_token=?,ddns_ip=? WHERE id=?`,
-		c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.DDNS, c.DDNSIP, c.ID)
+	_, err := d.W.Exec(`UPDATE clients SET name=?,enabled=?,ips=?,all_groups=?,group_ids=?,limit_gb=?,speed_mbps=?,reset=?,expires=?,ddns_token=?,ddns_ip=?,daily_req=? WHERE id=?`,
+		c.Name, b2i(c.Enabled), js(c.IPs), b2i(c.AllGroups), js(c.Groups), c.LimitGB, c.SpeedMbps, c.Reset, c.Expires, c.DDNS, c.DDNSIP, c.DailyReq, c.ID)
 	return err
 }
 
@@ -383,8 +388,11 @@ func (d *DB) ClientByDDNS(token string) (*Client, error) {
 	return c, err
 }
 
-// AddClientUsage adds bytes to clients' usage counters.
-func (d *DB) AddClientUsage(add map[int64]int64) error {
+// ClientBytes is the traffic of one client: bytes it sent (Up) and received (Down).
+type ClientBytes struct{ Up, Down int64 }
+
+// AddClientUsage adds traffic to clients' usage counters.
+func (d *DB) AddClientUsage(add map[int64]ClientBytes) error {
 	if len(add) == 0 {
 		return nil
 	}
@@ -393,7 +401,26 @@ func (d *DB) AddClientUsage(add map[int64]int64) error {
 		return err
 	}
 	for id, b := range add {
-		if _, err := tx.Exec(`UPDATE clients SET used_bytes=used_bytes+? WHERE id=?`, b, id); err != nil {
+		if _, err := tx.Exec(`UPDATE clients SET used_bytes=used_bytes+?, up_bytes=up_bytes+?, down_bytes=down_bytes+? WHERE id=?`, b.Up+b.Down, b.Up, b.Down, id); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// AddClientRequests adds DNS queries to each client's count for the given day, starting the
+// day's count again when the day changes.
+func (d *DB) AddClientRequests(day string, add map[int64]int64) error {
+	if len(add) == 0 {
+		return nil
+	}
+	tx, err := d.W.Begin()
+	if err != nil {
+		return err
+	}
+	for id, n := range add {
+		if _, err := tx.Exec(`UPDATE clients SET used_req=CASE WHEN req_day=? THEN used_req+? ELSE ? END, req_day=? WHERE id=?`, day, n, n, day, id); err != nil {
 			tx.Rollback()
 			return err
 		}
@@ -403,7 +430,7 @@ func (d *DB) AddClientUsage(add map[int64]int64) error {
 
 // ResetClientUsage zeroes a client's counter and starts a new period.
 func (d *DB) ResetClientUsage(id int64) error {
-	_, err := d.W.Exec(`UPDATE clients SET used_bytes=0, period_start=? WHERE id=?`, now(), id)
+	_, err := d.W.Exec(`UPDATE clients SET used_bytes=0, up_bytes=0, down_bytes=0, period_start=? WHERE id=?`, now(), id)
 	return err
 }
 

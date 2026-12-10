@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/Sir-MmD/dns-ui/internal/config"
+	"github.com/Sir-MmD/dns-ui/internal/learn"
 	"github.com/Sir-MmD/dns-ui/internal/logs"
 	"github.com/Sir-MmD/dns-ui/internal/resolver"
 )
@@ -60,7 +61,16 @@ type Server struct {
 	mapSem   chan struct{} // Layer 4 mappings being installed
 	mapRate  rateGate      // new Layer 4 mappings per second
 	rrl      rrl
+	reqMu    sync.Mutex
+	reqs     map[int64]int64 // queries of whitelisted clients since the last TakeRequests
+	learn    atomic.Pointer[learn.Learner]
 }
+
+// SetLearner turns the passive learner on (nil turns it off).
+func (s *Server) SetLearner(l *learn.Learner) { s.learn.Store(l) }
+
+// Learner returns the learner in use, or nil.
+func (s *Server) Learner() *learn.Learner { return s.learn.Load() }
 
 type mapKey struct {
 	group  int64
@@ -83,6 +93,7 @@ type ListenerStatus struct {
 // New creates a stopped server.
 func New(log *slog.Logger, lg *logs.Logs, country Country, mapper Mapper, certs func() *tls.Certificate) *Server {
 	s := &Server{log: log, logs: lg, country: country, mapper: mapper, certs: certs,
+		reqs:     map[int64]int64{},
 		inflight: make(chan struct{}, 4096), mapSem: make(chan struct{}, 16),
 		mapRate: rateGate{rate: 200, burst: 1000}}
 	s.policy.Store(NewPolicy())
@@ -355,6 +366,22 @@ func (s *Server) remember(key mapKey, name string) {
 	}
 }
 
+// countRequest counts one query of a whitelisted client, until TakeRequests collects it.
+func (s *Server) countRequest(id int64) {
+	s.reqMu.Lock()
+	s.reqs[id]++
+	s.reqMu.Unlock()
+}
+
+// TakeRequests returns the queries counted since the previous call, per client ID.
+func (s *Server) TakeRequests() map[int64]int64 {
+	s.reqMu.Lock()
+	defer s.reqMu.Unlock()
+	out := s.reqs
+	s.reqs = map[int64]int64{}
+	return out
+}
+
 // Answer builds the reply to one query from a client. It is shared by every listener.
 func (s *Server) Answer(ctx context.Context, r *dns.Msg, client netip.Addr, proto string) *dns.Msg {
 	if r == nil || len(r.Question) != 1 || r.Response {
@@ -384,8 +411,21 @@ func (s *Server) Answer(ctx context.Context, r *dns.Msg, client netip.Addr, prot
 		entry.Rcode = dns.RcodeRefused
 		return m
 	}
+	if cl != nil {
+		s.countRequest(cl.ID)
+	}
 
-	if gid := p.Matcher.Match(q.Name); gid != 0 && cl.Allows(gid) {
+	gid := p.Matcher.Match(q.Name)
+	// the learner only watches whitelisted clients: public mode has no client to attach to
+	l := s.learn.Load()
+	if l != nil && cl != nil {
+		if gid != 0 && cl.Allows(gid) {
+			l.NoteGroupHit(client.String(), gid, start)
+		} else if gid == 0 {
+			l.ObserveOther(entry.Name, client.String(), start)
+		}
+	}
+	if gid != 0 && cl.Allows(gid) {
 		if g := p.Groups[gid]; g != nil {
 			if m, handled := s.group(ctx, r, p, g, client, &entry); handled {
 				return m

@@ -21,6 +21,7 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/dnssrv"
 	"github.com/Sir-MmD/dns-ui/internal/engine"
 	"github.com/Sir-MmD/dns-ui/internal/geo"
+	"github.com/Sir-MmD/dns-ui/internal/learn"
 	"github.com/Sir-MmD/dns-ui/internal/logs"
 	"github.com/Sir-MmD/dns-ui/internal/outbound"
 	"github.com/Sir-MmD/dns-ui/internal/pki"
@@ -39,20 +40,23 @@ type Panel struct {
 	Engine  *engine.Engine
 	Started time.Time
 
-	nodes    *nodeManager
-	web      *webServer
-	out      *outbound.Manager // managed outbound of the local node (the panel server itself)
-	cfgVer   atomic.Int64
-	buildMu  sync.Mutex
-	certMu   sync.RWMutex
-	cert     *tls.Certificate
-	selfCert *tls.Certificate
-	ctx      context.Context
-	sys      *sysHandler
-	usage    *usageTracker
-	acme     *acmeState
-	restart  chan struct{}
-	m        *metrics
+	learner    *learn.Learner // passive suggestions of domains a group client needs
+	probeMu    sync.Mutex
+	probeCount map[string]int // failed probes per suggested name, since the last success
+	nodes      *nodeManager
+	web        *webServer
+	out        *outbound.Manager // managed outbound of the local node (the panel server itself)
+	cfgVer     atomic.Int64
+	buildMu    sync.Mutex
+	certMu     sync.RWMutex
+	cert       *tls.Certificate
+	selfCert   *tls.Certificate
+	ctx        context.Context
+	sys        *sysHandler
+	usage      *usageTracker
+	acme       *acmeState
+	restart    chan struct{}
+	m          *metrics
 }
 
 // Open prepares the panel from dir (database, geo files, CA). It does not start listeners.
@@ -108,6 +112,12 @@ func (p *Panel) Run(ctx context.Context) error {
 	})
 	defer p.Engine.Close()
 	p.DNS = dnssrv.New(p.Log.With("comp", "dns"), p.Logs, p.Country, mapper{p}, p.Cert)
+	p.learner = learn.New(10*time.Second, 3)
+	p.DNS.SetLearner(p.learner)
+	var rejected []string
+	if err := p.DB.GetJSON(keyLearnRejected, &rejected); err == nil {
+		p.learner.LoadRejected(rejected)
+	}
 	p.nodes = newNodeManager(p)
 	p.Geo.OnChange(func(f *geo.Files) {
 		p.Log.Info("geo files loaded", "comp", "geo", "version", f.Version)
@@ -134,6 +144,7 @@ func (p *Panel) Run(ctx context.Context) error {
 	// gives the node the panel's download address
 	go p.nodes.run(ctx)
 	go p.jobs(ctx)
+	go p.learnLoop(ctx)
 	p.DB.W.Exec(`DELETE FROM settings WHERE key='pending_node_update'`) // the old one-shot node update
 	p.Log.Info("panel started", "comp", "panel", "port", config.LoadGeneral(p.DB).Port)
 	<-ctx.Done()

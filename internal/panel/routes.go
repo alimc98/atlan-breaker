@@ -83,7 +83,7 @@ const (
   "id": 4, "name": "Office", "enabled": true,
   "ips": ["198.51.100.7", "198.51.100.64/28"],
   "all_groups": false, "groups": [3, 5],
-  "limit_gb": 50, "speed_mbps": 2, "reset": "month", "expires": "2027-03-01",
+  "limit_gb": 50, "speed_mbps": 2, "daily_req": 5000, "reset": "month", "expires": "2027-03-01",
   "used_bytes": 1932735283, "period_start": 1796300000, "created": 1796000000,
   "ccs": ["IR", "IR"], "blocked": false, "throttled": false
 }`
@@ -127,6 +127,18 @@ func (w *webServer) routes() []route {
 			Desc:    "Everything on the Overview page: servers with status and 24 h traffic, the live numbers per server (kpi: dns, px, l7, l4 with sparklines), queries of the last minute (hist), the answer mix with p50/p95 response times, DNS listeners, host load and the top SNI names.",
 			Returns: `{"servers": [...], "kpi": {"dns": {"by": {...}, "spark": {...}}, ...}, "throttled": 0, "hist": [...], "mix": {"l7": 812, "l4": 40, "direct": 2210, "total": 3062, "nx": 31, "p50": 4, "p95": 61}, "dns": {...}, "host": {...}, "top_sni": [...], "local": 1}`,
 			h:       w.overview},
+
+		{Method: "GET", Path: "/dns/learned", Group: "DNS groups", Title: "Learned domains", Auth: admin,
+			Desc:    "Domains the passive learner proposes: names a group client asked for right after a group name, seen from several clients. Nothing is added to a group until POST /dns/learned/accept.",
+			Returns: `[{"name": "cdn.example.net", "group_id": 3, "clients": 4, "since": 1796556000000}]`, h: w.learnedList},
+		{Method: "POST", Path: "/dns/learned/accept", Group: "DNS groups", Title: "Accept a learned domain", Auth: admin,
+			Desc:   "Adds the proposed name to the group it was learned for, then rebuilds the DNS policy.",
+			Params: []param{p("name", "body", "string", true, "the proposed domain, as GET /dns/learned lists it")},
+			Body:   `{"name": "cdn.example.net"}`, Returns: groupJSON, h: w.learnedAccept},
+		{Method: "POST", Path: "/dns/learned/reject", Group: "DNS groups", Title: "Reject a learned domain", Auth: admin,
+			Desc:   "Drops the proposed name for good: it is not proposed again until the panel restarts.",
+			Params: []param{p("name", "body", "string", true, "the proposed domain")},
+			Body:   `{"name": "cdn.example.net"}`, Returns: okJSON, h: w.learnedReject},
 
 		// ---- DNS groups ----
 		{Method: "GET", Path: "/groups", Group: "DNS groups", Title: "List DNS groups", Auth: admin, Desc: "In order: the first group that matches a name wins. queries_24h counts the answers of the last 24 hours.", Returns: "[" + groupJSON + "]", h: w.listGroups},
@@ -214,10 +226,11 @@ func (w *webServer) routes() []route {
 				p("groups", "body", "integer[]", false, "the DNS groups it may use"),
 				p("limit_gb", "body", "number", false, "data per period, 0 for no limit"),
 				p("speed_mbps", "body", "number", false, "speed after the limit, 0 to block until the period ends"),
+				p("daily_req", "body", "integer", false, "DNS queries per day, 0 for no limit; the client is cut off until the next day"),
 				p("reset", "body", "string", false, "when usage starts again: never, month (default), week or day"),
 				p("expires", "body", "string", false, "last day, like 2027-03-01; empty for never"),
 			},
-			Body:    `{"name": "Office", "enabled": true, "ips": ["198.51.100.7"], "all_groups": false, "groups": [3, 5], "limit_gb": 50, "speed_mbps": 2, "reset": "month", "expires": "2027-03-01"}`,
+			Body:    `{"name": "Office", "enabled": true, "ips": ["198.51.100.7"], "all_groups": false, "groups": [3, 5], "limit_gb": 50, "speed_mbps": 2, "daily_req": 5000, "reset": "month", "expires": "2027-03-01"}`,
 			Returns: clientJSON, h: w.saveClient},
 		{Method: "PUT", Path: "/clients/{id}", Group: "Clients", Title: "Change a client", Auth: admin, Desc: "Replaces the client's settings: send every field, as GET /clients/{id} gives it. Usage is kept.",
 			Params: []param{idParam}, Body: `{"name": "Office", "enabled": true, "ips": ["198.51.100.7", "198.51.100.8"], "all_groups": true, "limit_gb": 0, "speed_mbps": 0, "reset": "never", "expires": ""}`, Returns: clientJSON, h: w.saveClient},
