@@ -3,10 +3,13 @@ package panel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"runtime"
 	"time"
 
 	"github.com/Sir-MmD/dns-ui/internal/config"
+	"github.com/Sir-MmD/dns-ui/internal/node"
 	"github.com/Sir-MmD/dns-ui/internal/store"
 	"github.com/Sir-MmD/dns-ui/internal/version"
 )
@@ -73,13 +76,13 @@ func (m *nodeManager) updateNode(r *remoteNode, arch, from string) error {
 	if arch == "" {
 		arch = runtime.GOARCH
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	err := errors.New("node is not connected")
 	if c != nil {
 		var sum string
 		if sum, err = binarySum(ctx, arch); err == nil {
-			err = c.Update(ctx, m.p.web.baseURL(nil)+"dl/dns-ui-linux-"+arch, sum)
+			err = m.pushOrFetch(ctx, c, arch, sum)
 		}
 	}
 	msg := ""
@@ -98,6 +101,34 @@ func (m *nodeManager) updateNode(r *remoteNode, arch, from string) error {
 	m.p.Log.Info("node updated", "comp", "node:"+name, "version", versionString())
 	m.p.DB.Audit(store.AuditEntry{Kind: "node", Event: "Node updated", Details: details})
 	return nil
+}
+
+// pushOrFetch updates a node. When the node runs the panel's own CPU type, the control channel
+// is the way to reach it: the panel sends the binary it already runs and the node takes it,
+// so a node whose route back to the panel is cut (the USA server the Iran entry cannot reach
+// directly) still updates. A node of another CPU type, or one that cannot take the push, gets
+// the fetch path it has always used.
+func (m *nodeManager) pushOrFetch(ctx context.Context, c *node.Client, arch, sum string) error {
+	var pushErr error
+	if arch == runtime.GOARCH {
+		exe, err := os.Executable()
+		if err == nil {
+			f, err := os.Open(exe)
+			if err == nil {
+				err = c.PushBinary(ctx, f, sum)
+				f.Close()
+				if err == nil {
+					return nil
+				}
+				pushErr = err
+			}
+		}
+	}
+	err := c.Update(ctx, m.p.web.baseURL(nil)+"dl/dns-ui-linux-"+arch, sum)
+	if err != nil && pushErr != nil {
+		return fmt.Errorf("push: %v; fetch: %w", pushErr, err)
+	}
+	return err
 }
 
 // dockerImage reports whether this panel runs in the Docker image.

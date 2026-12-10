@@ -1,6 +1,7 @@
 import { $, closeModals, confirmBox, del, esc, fail, flag, get, icon, openModal, patch, post, put, short, start, toast } from '../common';
 
 interface Port { proto: string; from: number | ''; to?: number | '' }
+interface Learned { name: string; group_id: number; clients: number; since: number; via_group: boolean; asks?: number }
 interface Group {
   id: number; name: string; enabled: boolean; position: number; domains: string[]; geosite: string[]; layer: string;
   node_id: number; exit_node_ids: number[]; exit_mode: string; pool_ip: string; pool_auto: boolean; ports: Port[]; queries_24h: number;
@@ -44,9 +45,25 @@ start(async () => {
       + '<td class="r"><button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button><button class="icon-btn danger" data-del="' + i + '" aria-label="Delete">' + icon('i-trash', 'icon-16') + '</button></td></tr>').join('')
       : '<tr><td colspan="7" class="empty">' + (groups.length ? 'No group matches' : 'No DNS groups yet. Add one with the domains that need a foreign address.') + '</td></tr>';
   }
+  // ---- learned domains ----
+  let learned: Learned[] = [];
+  function drawLearned() {
+    $('lrows').innerHTML = learned.length ? learned.map(l => {
+      const src = l.via_group ? '<span class="tag tag--dns">' + esc(gname(l.group_id)) + '</span>' : '<span class="tag" title="No group domain came just before it">repeated</span>';
+      return '<tr><td class="mono" style="direction:ltr;unicode-bidi:embed">' + esc(l.name) + '</td><td>' + src + '</td>'
+        + '<td class="r mono">' + l.clients + '</td><td class="r mono">' + (l.asks || 0) + '</td>'
+        + '<td class="r"><button class="btn btn--ghost" data-lok="' + esc(l.name) + '">Accept</button> <button class="btn btn--ghost" data-lno="' + esc(l.name) + '">Reject</button></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">Nothing proposed yet. Names show up here once several clients ask for them and no group covers them.</td></tr>';
+  }
+  async function loadLearned() {
+    try { learned = await get<Learned[]>('dns/learned'); drawLearned(); } catch (er) { fail(er); }
+  }
+  const gname = (id: number) => (groups.find(g => g.id === id) || { name: 'no group' }).name;
+
   async function load() {
     [groups, nodes] = await Promise.all([get<Group[]>('groups'), get<Node[]>('nodes')]);
     draw();
+    await loadLearned();
   }
   await load();
   get<{ sites: { name: string; rules: number }[] }>('geo/sites').then(r => { sites = r.sites; }).catch(fail);
@@ -213,6 +230,20 @@ start(async () => {
 
   document.addEventListener('click', async e => {
     const t = e.target as HTMLElement;
+    const lok = t.closest('[data-lok]');
+    if (lok) {
+      const name = lok.getAttribute('data-lok')!;
+      try { await post('dns/learned/accept', { name }); toast(name + ' accepted'); await load(); } catch (er) { fail(er); }
+      return;
+    }
+    const lno = t.closest('[data-lno]');
+    if (lno) {
+      const name = lno.getAttribute('data-lno')!;
+      if (await confirmBox('Reject ' + name + '?', 'It is not proposed again, across restarts.')) {
+        try { await post('dns/learned/reject', { name }); toast(name + ' rejected'); await loadLearned(); } catch (er) { fail(er); }
+      }
+      return;
+    }
     const ed = t.closest('[data-edit]'); if (ed) { fill(groups[+ed.getAttribute('data-edit')!]); openModal('m-group'); return; }
     const dl = t.closest('[data-del]');
     if (dl) {

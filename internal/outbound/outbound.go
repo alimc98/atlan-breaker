@@ -369,13 +369,19 @@ func InstallFile(ctx context.Context, log *slog.Logger, src string) (bool, error
 	return installFrom(ctx, log, in)
 }
 
-// InstallURL downloads usque from the panel (checked against sum) and installs it.
-func InstallURL(ctx context.Context, log *slog.Logger, url, sum string, insecure bool) (bool, error) {
+// InstallURL downloads usque from the panel (checked against sum) and installs it. dial, when
+// not nil, carries the request through the node's own outbound, which is how a node that cannot
+// reach the panel directly still installs it.
+func InstallURL(ctx context.Context, log *slog.Logger, url, sum string, insecure bool, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (bool, error) {
 	want, err := hex.DecodeString(sum)
 	if err != nil || len(want) != sha256.Size {
 		return false, errors.New("a sha256 of the file is needed")
 	}
-	hc := &http.Client{Timeout: 3 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}}}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}}
+	if dial != nil {
+		tr.DialContext = dial
+	}
+	hc := &http.Client{Timeout: 3 * time.Minute, Transport: tr}
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return false, err

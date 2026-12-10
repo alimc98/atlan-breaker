@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"net"
+	"strings"
 	"syscall"
 	"time"
 
@@ -46,7 +47,15 @@ func (p *Panel) learnStep() {
 			return
 		}
 		src, err := p.DB.Group(s.GroupID)
-		if err != nil || src.Layer != "L7" {
+		if s.GroupID == 0 {
+			// repeated with no group before it (the blocked-site case): borrow the relay of an
+			// existing L7 group, so the learned name goes out the same exits
+			src, err = p.fallbackGroup()
+			if err != nil {
+				// nothing to attach to: the admin accepts it by hand once a group exists
+				continue
+			}
+		} else if err != nil || src.Layer != "L7" {
 			// a Layer 4 source needs ports and a pool, so the admin accepts those by hand
 			continue
 		}
@@ -89,6 +98,38 @@ func (p *Panel) probeFails(name string) int {
 }
 
 var errLearnedOff = errors.New("the learned group of this group is turned off")
+
+// errNoFallback means no enabled L7 group can carry a repeated name.
+var errNoFallback = errors.New("no enabled Layer 7 group to carry this name")
+
+// fallbackGroup is where a repeated name goes when no group domain came before it: the first
+// enabled L7 group with exits, most recently used first, so a learned name rides the same
+// relay the rest of the blocked traffic already uses.
+func (p *Panel) fallbackGroup() (*store.Group, error) {
+	groups, err := p.DB.Groups()
+	if err != nil {
+		return nil, err
+	}
+	var best *store.Group
+	for _, g := range groups {
+		if !g.Enabled || g.Layer != "L7" {
+			continue
+		}
+		if len(g.ExitIDs) == 0 && g.NodeID == 0 {
+			continue // a plain group with no relay: it would send the name out directly
+		}
+		if strings.HasPrefix(g.Name, learnedGroupPrefix) {
+			continue // never copy a learned group into another
+		}
+		if best == nil || g.Position > best.Position {
+			best = g
+		}
+	}
+	if best == nil {
+		return nil, errNoFallback
+	}
+	return best, nil
+}
 
 // fileLearned adds name to the learned group of src and rebuilds the policy.
 func (p *Panel) fileLearned(src *store.Group, name string) error {

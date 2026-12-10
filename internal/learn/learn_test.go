@@ -32,23 +32,47 @@ func TestTooFewClientsProposesNothing(t *testing.T) {
 	}
 }
 
-func TestNeedsRecentGroupHit(t *testing.T) {
-	l := New(10*time.Second, 2)
-	l.ObserveOther("x.example.net", "a", t0)
-	l.ObserveOther("x.example.net", "b", t0)
+func TestGroupHitMarksSuggestion(t *testing.T) {
+	l := New(10*time.Second, 3)
+	hitAndSee(l, "cdn.example.net", "a", "b", "c")
+	got := l.Suggestions()
+	if len(got) != 1 || !got[0].ViaGroup || got[0].Asks != 3 {
+		t.Fatalf("suggestions = %+v, want a group suggestion with 3 asks", got)
+	}
+}
+
+func TestRepeatedNameIsProposedWithoutGroupHit(t *testing.T) {
+	// the blocked-site case: several clients ask the same name with no group name before it
+	l := New(10*time.Second, 3)
+	for _, c := range []string{"a", "b", "c"} {
+		l.ObserveOther("blocked.example.net", c, t0)
+	}
+	got := l.Suggestions()
+	if len(got) != 1 || got[0].Name != "blocked.example.net" || got[0].ViaGroup || got[0].GroupID != 0 {
+		t.Fatalf("suggestions = %+v, want one repeated name with no group", got)
+	}
+}
+
+func TestOneClientRepeatingIsNotEnough(t *testing.T) {
+	l := New(10*time.Second, 3)
+	for i := 0; i < 50; i++ {
+		l.ObserveOther("one.example.net", "a", t0.Add(time.Duration(i)*time.Second))
+	}
 	if got := l.Suggestions(); len(got) != 0 {
-		t.Fatalf("suggestions = %+v, want none without a group hit", got)
+		t.Fatalf("suggestions = %+v, want none from one client alone", got)
 	}
 }
 
 func TestWindowExpires(t *testing.T) {
+	// a hit that old no longer says the request was triggered by the group's site
 	l := New(10*time.Second, 2)
 	for _, c := range []string{"a", "b"} {
 		l.NoteGroupHit(c, 7, t0)
 		l.ObserveOther("x.example.net", c, t0.Add(11*time.Second))
 	}
-	if got := l.Suggestions(); len(got) != 0 {
-		t.Fatalf("suggestions = %+v, want none after the window", got)
+	got := l.Suggestions()
+	if len(got) != 1 || got[0].GroupID != 0 || got[0].ViaGroup {
+		t.Fatalf("suggestions = %+v, want a repeated proposal with no group after the window", got)
 	}
 }
 
@@ -60,6 +84,20 @@ func TestGroupNamesAreNotCandidates(t *testing.T) {
 	l.NoteGroupHit("b", 7, t0)
 	if got := l.Suggestions(); len(got) != 0 {
 		t.Fatalf("suggestions = %+v, want none from group hits alone", got)
+	}
+}
+
+// TestGroupHitLaterPutsNameInGroup: a name first seen alone, then asked right after a group
+// name, becomes that group's proposal.
+func TestGroupHitLaterPutsNameInGroup(t *testing.T) {
+	l := New(10*time.Second, 2)
+	l.ObserveOther("x.example.net", "a", t0)
+	l.NoteGroupHit("a", 7, t0.Add(time.Second))
+	l.ObserveOther("x.example.net", "a", t0.Add(2*time.Second))
+	l.ObserveOther("x.example.net", "b", t0.Add(2*time.Second))
+	got := l.Suggestions()
+	if len(got) != 1 || got[0].GroupID != 7 || !got[0].ViaGroup {
+		t.Fatalf("suggestions = %+v, want x.example.net for group 7", got)
 	}
 }
 

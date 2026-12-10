@@ -1,7 +1,14 @@
-// Package learn finds names a client needs next to a DNS group domain. A site often loads its
-// CDN, API or image hosts from other names; when only the main name is in a group, the page
-// opens half-way. The learner notices which names a group client asks for just after a group
-// name, and proposes the ones that keep showing up for several different clients.
+// Package learn finds names that need a relay. Two ways earn a proposal:
+//
+//  1. A group client asked for a name outside every group just after a group name. A site often
+//     loads its CDN, API or image hosts from other names; when only the main name is in a group,
+//     the page opens half-way.
+//  2. Many clients asked for the same name outside every group, whether or not a group name came
+//     before. A site that is blocked from here looks exactly like this: every retry of the page
+//     sends the name again, from every client.
+//
+// A proposal is only a proposal. Nothing joins a group until the admin accepts it, or the probe
+// in the panel proves the name fails from here and files it.
 //
 // It keeps only counts and recent client keys, in memory. It never writes to disk and a
 // suggestion does not say which client asked for it.
@@ -23,12 +30,17 @@ const (
 	maxClients    = 100
 )
 
-// Suggestion is a name proposed for a group.
+// Suggestion is a name proposed for a group. GroupID is 0 when the name was proposed by
+// repetition alone, with no group to attach to.
 type Suggestion struct {
 	Name    string `json:"name"`
 	GroupID int64  `json:"group_id"`
 	Clients int    `json:"clients"`
 	Since   int64  `json:"since"` // unix ms of the first sighting
+	// ViaGroup is true when a group client asked the name right after a group name. False means
+	// the name came from repetition: several clients asked it often on their own.
+	ViaGroup bool `json:"via_group"`
+	Asks     int  `json:"asks,omitempty"` // queries of this name seen, for a repeated proposal
 }
 
 type hit struct {
@@ -37,10 +49,11 @@ type hit struct {
 }
 
 type candidate struct {
-	gid     int64
-	first   time.Time
+	gid     int64     // a group to propose for, 0 for none; a later group hit gives it one
+	first   time.Time // when it was first seen
 	last    time.Time
-	clients map[string]time.Time
+	queries int                  // every query of this name, with or without a group hit
+	clients map[string]time.Time // when each client last asked it
 }
 
 // Learner collects candidates. It is safe for concurrent use.
@@ -57,7 +70,8 @@ type Learner struct {
 }
 
 // New returns a learner. A name is proposed once minClients different clients asked for it
-// within window after a group name.
+// within the window after a group name, or minClients clients asked it often with no group
+// hit at all.
 func New(window time.Duration, minClients int) *Learner {
 	l := &Learner{
 		hits:     map[string]hit{},
@@ -108,8 +122,9 @@ func (l *Learner) NoteGroupHit(client string, gid int64, now time.Time) {
 	l.hits[client] = hit{gid: gid, at: now}
 }
 
-// ObserveOther records a name outside every group that a client asked for. It becomes a
-// candidate when the same client asked a group name within the window before it.
+// ObserveOther records a name outside every group that a client asked for. The name is a
+// candidate either because the same client asked a group name within the window before it, or
+// because enough different clients asked it at all.
 func (l *Learner) ObserveOther(name, client string, now time.Time) {
 	name = normalize(name)
 	if client == "" || !plausible(name) {
@@ -123,9 +138,12 @@ func (l *Learner) ObserveOther(name, client string, now time.Time) {
 	if _, ok := l.suggest[name]; ok {
 		return
 	}
-	h, ok := l.hits[client]
-	if !ok || now.Sub(h.at) > l.window {
-		return
+	// the group to propose for, when the client asked a group name just before: a hit that old
+	// says the request was triggered by the group's site, and puts the name where that site's
+	// traffic goes
+	var gid int64
+	if h, ok := l.hits[client]; ok && now.Sub(h.at) <= l.window {
+		gid = h.gid
 	}
 	c := l.cands[name]
 	if c == nil {
@@ -138,13 +156,18 @@ func (l *Learner) ObserveOther(name, client string, now time.Time) {
 				return
 			}
 		}
-		c = &candidate{gid: h.gid, first: now, clients: map[string]time.Time{}}
+		c = &candidate{gid: gid, first: now, clients: map[string]time.Time{}}
 		l.cands[name] = c
 	}
+	if c.gid == 0 && gid != 0 {
+		c.gid = gid
+	}
 	c.last = now
+	c.queries++
 	c.clients[client] = now
 	if len(c.clients) >= l.minClients {
-		l.suggest[name] = Suggestion{Name: name, GroupID: c.gid, Clients: len(c.clients), Since: c.first.UnixMilli()}
+		l.suggest[name] = Suggestion{Name: name, GroupID: c.gid, Clients: len(c.clients),
+			Since: c.first.UnixMilli(), ViaGroup: c.gid != 0, Asks: c.queries}
 		delete(l.cands, name)
 	}
 }

@@ -427,7 +427,8 @@ fi
 # the panel's own binary is checked against its SHA-256; another CPU type comes straight from
 # GitHub with its certificate checked
 if [ "$ARCH" = "$PANEL_ARCH" ]; then
-  URL="${PANEL}dl/dns-ui-linux-${ARCH}"; SUM=$PANEL_SUM; INSECURE=-k
+  # ${PANEL:+...} keeps the line right when the panel is opened on an IP: no trailing slash
+  URL="${PANEL:+${PANEL}/}dl/dns-ui-linux-${ARCH}"; SUM=$PANEL_SUM; INSECURE=-k
 else
   URL="https://github.com/Sir-MmD/dns-ui/releases/download/${VERSION}/dns-ui-linux-${ARCH}"; SUM=""; INSECURE=""
 fi

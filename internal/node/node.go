@@ -312,6 +312,7 @@ func Run(ctx context.Context, dir string, log *slog.Logger) error {
 		go func() { time.Sleep(300 * time.Millisecond); os.Exit(3) }() // systemd starts it again
 	})
 	mux.HandleFunc("POST /v1/update", s.update)
+	mux.HandleFunc("PUT /v1/binary", s.putBinary)
 	mux.HandleFunc("POST /v1/csr", s.newCSR)
 	mux.HandleFunc("PUT /v1/cert", s.putCert)
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", s.state.Port), Handler: mux, TLSConfig: tc, ReadHeaderTimeout: 10 * time.Second}
@@ -553,7 +554,7 @@ func (s *Server) installOutbound(w http.ResponseWriter, r *http.Request) {
 	}
 	url := strings.TrimSuffix(s.state.Panel, "/") + "/dl/usque-linux-amd64"
 	insecure := strings.HasPrefix(url, s.state.Panel) // the panel may have no trusted certificate; the sha256 proves the file
-	registered, err := outbound.InstallURL(r.Context(), s.log, url, req.SHA256, insecure)
+	registered, err := outbound.InstallURL(r.Context(), s.log, url, req.SHA256, insecure, s.out.Dialer())
 	if err != nil {
 		http.Error(w, err.Error(), 502)
 		return
@@ -618,7 +619,13 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// the panel may have no trusted certificate; the SHA-256 is what proves the binary
-	hc := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: strings.HasPrefix(req.URL, s.state.Panel)}}}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: strings.HasPrefix(req.URL, s.state.Panel)}}
+	// a node whose direct route to the panel is cut (a foreign server the Iran entry cannot
+	// reach directly) fetches the binary through its own outbound
+	if d := s.out.Dialer(); d != nil {
+		tr.DialContext = d
+	}
+	hc := &http.Client{Timeout: 5 * time.Minute, Transport: tr}
 	resp, err := hc.Get(req.URL)
 	if err != nil {
 		http.Error(w, err.Error(), 502)
@@ -646,6 +653,63 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 	if !hmac.Equal(h.Sum(nil), want) {
 		os.Remove(tmp)
 		http.Error(w, "the download does not match the SHA-256 the panel sent", 502)
+		return
+	}
+	if out, err := exec.Command(tmp, "version").CombinedOutput(); err != nil {
+		os.Remove(tmp)
+		http.Error(w, "the new binary does not run: "+strings.TrimSpace(string(out)), 502)
+		return
+	}
+	if err := os.Rename(tmp, exe); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+	go func() { time.Sleep(300 * time.Millisecond); os.Exit(3) }()
+}
+
+// putBinary is the update the other way round: the panel sends the binary over the control
+// channel it already reaches the node on, and the node swaps it in. It is the way to update a
+// node whose own route back to the panel is cut (a foreign server the entry cannot reach
+// directly), where the fetch inside update could never complete.
+func (s *Server) putBinary(w http.ResponseWriter, r *http.Request) {
+	want, err := hex.DecodeString(r.Header.Get("X-SHA256"))
+	if err != nil || len(want) != sha256.Size {
+		http.Error(w, "sha256 needed", 400)
+		return
+	}
+	if version.Docker() {
+		http.Error(w, version.DockerUpdate, 409)
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	tmp := exe + ".new"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	h := sha256.New()
+	// the limit is a guard rail, not the size of a real binary
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(r.Body, 256<<20))
+	f.Close()
+	if err != nil {
+		os.Remove(tmp)
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if n < 1<<20 {
+		os.Remove(tmp)
+		http.Error(w, fmt.Sprintf("the body is only %d bytes", n), 400)
+		return
+	}
+	if !hmac.Equal(h.Sum(nil), want) {
+		os.Remove(tmp)
+		http.Error(w, "the body does not match the SHA-256 the panel sent", 400)
 		return
 	}
 	if out, err := exec.Command(tmp, "version").CombinedOutput(); err != nil {
@@ -823,6 +887,30 @@ func (c *Client) Update(ctx context.Context, url, sum string) error {
 	long := *c.hc
 	long.Timeout = 6 * time.Minute // the node downloads the whole binary before it answers
 	return c.doWith(&long, ctx, "POST", "/v1/update", map[string]string{"url": url, "sha256": sum}, nil)
+}
+
+// PushBinary sends the binary over the control channel to a node whose own route to the panel
+// is cut, so it never has to fetch anything. It returns the node's error when the node cannot
+// take it, which the caller uses to fall back to Update.
+func (c *Client) PushBinary(ctx context.Context, body io.Reader, sum string) error {
+	long := *c.hc
+	long.Timeout = 8 * time.Minute // the panel uploads the whole binary before the node answers
+	req, err := http.NewRequestWithContext(ctx, "PUT", "https://"+c.Addr+"/v1/binary", body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-SHA256", sum)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := long.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("the node answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return nil
 }
 
 // NewCSR has the node make a new key for renewing its certificate. It returns the key's
