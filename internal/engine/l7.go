@@ -178,6 +178,15 @@ func (e *Engine) handle(c net.Conn, tlsPort bool) {
 	var up net.Conn
 	if g != nil && len(g.Exits) > 0 && tlsPort {
 		up, err = e.dialExit(cfg, g)
+		if err != nil && cfg.cfg.Egress != "" {
+			// every exit refused: this server's own outbound is the way left
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			dest, derr := e.resolveName(ctx, cfg, name)
+			cancel()
+			if derr == nil {
+				up, err = cfg.dial("tcp", netip.AddrPortFrom(dest, uint16(port)).String())
+			}
+		}
 	} else {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		dest, lerr := e.resolveName(ctx, cfg, name)

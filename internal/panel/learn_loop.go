@@ -81,10 +81,22 @@ var sanctionHosts = []string{
 	"docker.io", "hub.docker.com", "ghcr.io",
 }
 
-// knownSanction reports whether name, or the domain it is under, is one of sanctionHosts.
-func knownSanction(name string) bool {
+// sanctionHostsNow returns the list the admin set in the panel, or the built-in one.
+func (p *Panel) sanctionHostsNow() []string {
+	if h := config.LoadDNS(p.DB).SanctionHosts; len(h) > 0 {
+		return h
+	}
+	return sanctionHosts
+}
+
+// knownSanction reports whether name, or the domain it is under, is a known sanctioned service.
+func (p *Panel) knownSanction(name string) bool {
 	name = strings.ToLower(name)
-	for _, h := range sanctionHosts {
+	for _, h := range p.sanctionHostsNow() {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h == "" {
+			continue
+		}
 		if name == h || strings.HasSuffix(name, "."+h) {
 			return true
 		}
@@ -98,14 +110,14 @@ func knownSanction(name string) bool {
 // name works from abroad without any relay of ours; filing it would send ordinary blocked-social
 // traffic through the exits. Two exceptions: a name in sanctionHosts, where the cut itself is the
 // only sign left, and a Layer 4 group, which has no HTTP answer to read at all.
-func filesHere(res probeResult, layer, name string) bool {
+func (p *Panel) filesHere(res probeResult, layer, name string) bool {
 	if res == probeGeo {
 		return true
 	}
 	if res != probeFilter && res != probeProtocol {
 		return false
 	}
-	return layer == "L4" || knownSanction(name)
+	return layer == "L4" || p.knownSanction(name)
 }
 
 // onlineFromHere reports whether this server still reaches the internet at all. A probe only
@@ -190,7 +202,7 @@ func (p *Panel) learnStep() {
 			p.holdName(s.Name)
 			continue
 		}
-		if !filesHere(res, src.Layer, s.Name) {
+		if !p.filesHere(res, src.Layer, s.Name) {
 			// Iran's filter cuts this name, not a sanction: a social network or another site
 			// filtered here works abroad on its own, so the relay is not for it. Keep it out of
 			// the suggestions for a day and forget the failed probes.
@@ -318,7 +330,7 @@ func (p *Panel) fileLearned(src *store.Group, name string) error {
 			dst.Ports = append([]store.Port(nil), src.Ports...)
 			dst.PoolAuto = true
 			dst.ExitIDs, dst.ExitMode = nil, ""
-		} else if knownSanction(name) {
+		} else if p.knownSanction(name) {
 			if n := p.localRelay(); n != nil {
 				// the service refuses the exits too: dial it from this server's own outbound
 				dst.NodeID = n.ID

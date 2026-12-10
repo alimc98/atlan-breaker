@@ -58,7 +58,7 @@ start(async () => {
       const src = l.via_group ? '<span class="tag tag--dns">' + esc(gname(l.group_id)) + '</span>' : '<span class="tag" title="No group domain came just before it">repeated</span>';
       return '<tr><td class="nm">' + esc(l.name) + '</td><td>' + src + '</td><td>' + probeHtml(l) + '</td>'
         + '<td class="act"><b>' + l.clients + '</b> client' + (l.clients === 1 ? '' : 's') + ' · <b>' + (l.asks || 0) + '</b> ask' + ((l.asks || 0) === 1 ? '' : 's') + '</td>'
-        + '<td class="r"><button class="btn btn--ghost" data-lok="' + esc(l.name) + '">Accept</button> <button class="btn btn--ghost" data-lno="' + esc(l.name) + '">Reject</button></td></tr>';
+        		+ '<td class="r"><button class="btn btn--ghost" data-ltest="' + esc(l.name) + '">Test</button> <button class="btn btn--ghost" data-lok="' + esc(l.name) + '">Accept</button> <button class="btn btn--ghost" data-lno="' + esc(l.name) + '">Reject</button></td></tr>';
     }).join('') : '<tr><td colspan="5" class="empty">Nothing proposed yet. Names show up here once several clients ask for them and no group covers them.</td></tr>';
   }
   async function loadLearned() {
@@ -73,10 +73,19 @@ start(async () => {
   }
   await load();
   // the learner's two switches: off-switches are sent as they stand, so an old install is unchanged
-  get<{ dns: { learn_off: boolean; auto_off: boolean } }>('settings').then(s => {
-    ($<HTMLInputElement>('learn-on')).checked = !s.dns.learn_off;
-    ($<HTMLInputElement>('learn-auto')).checked = !s.dns.auto_off;
-  }).catch(fail);
+  	get<{ dns: { learn_off: boolean; auto_off: boolean; sanction_hosts?: string[] } }>('settings').then(s => {
+		($<HTMLInputElement>('learn-on')).checked = !s.dns.learn_off;
+		($<HTMLInputElement>('learn-auto')).checked = !s.dns.auto_off;
+		($<HTMLTextAreaElement>('sanction-hosts')).value = (s.dns.sanction_hosts || []).join('\n');
+	}).catch(fail);
+	$('sanction-save').addEventListener('click', async () => {
+		const list = ($<HTMLTextAreaElement>('sanction-hosts')).value.split(/[\n,]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+		try {
+			await put('settings/learn', { sanction_hosts: list });
+			$('sanction-state').textContent = list.length ? 'Saved ' + list.length + ' domains' : 'Saved; the built-in list is used';
+			toast('Saved');
+		} catch (er) { fail(er); }
+	});
   const saveLearn = () => put('settings/learn', { learn_off: !$<HTMLInputElement>('learn-on').checked, auto_off: !$<HTMLInputElement>('learn-auto').checked })
     .then(() => toast('Saved')).catch(fail);
   $('learn-on').addEventListener('change', saveLearn);
@@ -251,7 +260,20 @@ start(async () => {
       try { await post('dns/learned/accept', { name }); toast(name + ' accepted'); await load(); } catch (er) { fail(er); }
       return;
     }
-    const lno = t.closest('[data-lno]');
+    		const lt = t.closest('[data-ltest]');
+		if (lt) {
+			const name = lt.getAttribute('data-ltest')!;
+			lt.textContent = 'Testing…';
+			try {
+				const res = await get<{ dns: string[]; doh: string; direct: string; relay: string; group?: string }>('dns/test?name=' + encodeURIComponent(name));
+				const cell = lt.closest('tr')!.querySelectorAll('td')[2];
+				const line = (k: string, v: string) => '<div class="muted mono" style="font-size:calc(11px*var(--fs))">' + k + ': ' + esc(v) + '</div>';
+				cell.insertAdjacentHTML('beforeend', line('relay', res.relay) + line('real IP', res.doh) + line('here', res.direct || '-') + line('DNS', (res.dns || []).join(', ') || '-'));
+			} catch (er) { fail(er); }
+			lt.textContent = 'Test';
+			return;
+		}
+		const lno = t.closest('[data-lno]');
     if (lno) {
       const name = lno.getAttribute('data-lno')!;
       if (await confirmBox('Reject ' + name + '?', 'It is not proposed again, across restarts.')) {

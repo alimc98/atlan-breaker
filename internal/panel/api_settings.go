@@ -317,8 +317,9 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 		// the learner's two switches on their own, so a toggle does not restart the listeners
 		v := config.LoadDNS(w.p.DB)
 		var in struct {
-			LearnOff *bool `json:"learn_off"`
-			AutoOff  *bool `json:"auto_off"`
+			LearnOff      *bool     `json:"learn_off"`
+			AutoOff       *bool     `json:"auto_off"`
+			SanctionHosts *[]string `json:"sanction_hosts"`
 		}
 		if err := json.Unmarshal(body, &in); err != nil {
 			fail(err.Error())
@@ -330,9 +331,27 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 		if in.AutoOff != nil {
 			v.AutoOff = *in.AutoOff
 		}
+		if in.SanctionHosts != nil {
+			var hosts []string
+			for _, h := range *in.SanctionHosts {
+				h = strings.ToLower(strings.TrimSpace(h))
+				if h == "" {
+					continue
+				}
+				if len(h) > 253 || strings.ContainsAny(h, " /\\@:") {
+					fail("not a domain: " + h)
+					return
+				}
+				hosts = append(hosts, h)
+				if len(hosts) >= 500 {
+					break
+				}
+			}
+			v.SanctionHosts = hosts
+		}
 		w.p.DB.PutJSON(config.KeyDNS, v)
 		w.p.Rebuild()
-		w.audit(r, "change", "Settings changed", fmt.Sprintf("DNS learning: learn off %v, auto-file off %v", v.LearnOff, v.AutoOff), "saved")
+		w.audit(r, "change", "Settings changed", fmt.Sprintf("DNS learning: learn off %v, auto-file off %v, sanction hosts %d", v.LearnOff, v.AutoOff, len(v.SanctionHosts)), "saved")
 	case config.KeyUpdate:
 		old := config.LoadUpdate(w.p.DB)
 		var v struct {

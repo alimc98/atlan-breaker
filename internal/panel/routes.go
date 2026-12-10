@@ -139,6 +139,10 @@ func (w *webServer) routes() []route {
 			Desc:   "Drops the proposed name for good: it is not proposed again until the panel restarts.",
 			Params: []param{p("name", "body", "string", true, "the proposed domain")},
 			Body:   `{"name": "cdn.example.net"}`, Returns: okJSON, h: w.learnedReject},
+		{Method: "GET", Path: "/dns/test", Group: "DNS groups", Title: "Test a name", Auth: admin,
+			Desc:    "Reaches one name from this server step by step: the plain DNS answer, the real address through the outbound, the sanction probe, and a TLS handshake through the relay. Use it when a name on the learned list does not open.",
+			Params:  []param{p("name", "query", "string", true, "the domain to test")},
+			Returns: `{"name": "www.binance.com", "dns": ["10.10.34.34"], "doh": "143.204.11.42", "direct": "reset or timeout", "relay": "ok", "group": "Accounting"}`, h: w.learnTest},
 
 		// ---- DNS groups ----
 		{Method: "GET", Path: "/groups", Group: "DNS groups", Title: "List DNS groups", Auth: admin, Desc: "In order: the first group that matches a name wins. queries_24h counts the answers of the last 24 hours.", Returns: "[" + groupJSON + "]", h: w.listGroups},
@@ -285,9 +289,9 @@ func (w *webServer) routes() []route {
 				p("upstreams", "body", "string[]", false, "like 9.9.9.9, tls://8.8.8.8 or https://1.1.1.1/dns-query"),
 				p("cache", "body", "boolean", false, ""), p("ttl", "body", "integer", false, "TTL of forwarded answers in seconds (1 to 86400)"),
 			}, `{"upstreams": ["https://1.1.1.1/dns-query", "tls://8.8.8.8"], "cache": true, "ttl": 60}`),
-		section("learn", "DNS learning", "Whether the passive learner runs (learn_off), and whether a name the filter blocks from here, by a 403/451 answer, a TLS mismatch, a reset or a timeout, is filed into its learned group on its own (auto_off). Only these two switches change.",
-			[]param{p("learn_off", "body", "boolean", false, "true turns the learner off"), p("auto_off", "body", "boolean", false, "true lists sanctioned names and leaves filing them to the admin")},
-			`{"learn_off": false, "auto_off": false}`),
+		section("learn", "DNS learning", "The passive learner's switches and its list of known sanctioned services. `sanction_hosts` replaces the built-in list; send an empty list to go back to it.",
+			[]param{p("learn_off", "body", "boolean", false, "true turns the learner off"), p("auto_off", "body", "boolean", false, "true lists sanctioned names and leaves filing them to the admin"), p("sanction_hosts", "body", "string[]", false, "domains that refuse this country for legal reasons: their cut is filed too")},
+			`{"learn_off": false, "auto_off": false, "sanction_hosts": ["binance.com", "coinbase.com"]}`),
 		section("geo", "Geo file settings", "", []param{p("interval_h", "body", "integer", false, "hours between update checks, 0 for never")}, `{"interval_h": 24}`),
 		section("telegram", "Telegram", "Alerts and backups through a Telegram bot. POST /telegram/test checks them.",
 			[]param{

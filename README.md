@@ -203,6 +203,14 @@ Update the panel from **Settings > Update** or by running the install command ag
 own, one at a time, including any that were offline once they are back. Nodes in
 Docker update by pulling their image.
 
+## If something does not open
+
+The panel checks the relay itself every 10 minutes and warns on Telegram when a
+name stops answering. A **Test** button beside each learned name shows the DNS
+answer, the real address, the probe from this server and the relayed handshake.
+See [docs/troubleshooting.md](docs/troubleshooting.md) for the common cases: a
+`10.10.34.x` answer, an exit the site refuses, and a client with no address.
+
 ## API
 
 Create a token in **Settings > API** and send it as a bearer token:

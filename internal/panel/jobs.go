@@ -46,6 +46,7 @@ func (p *Panel) jobs(ctx context.Context) {
 			p.geoJob(ctx)
 			p.updateJob(ctx)
 			p.backupJob(ctx)
+			p.healthJob(ctx)
 			if now.Sub(lastRenew) >= time.Hour { // short-lived IP certificates last about 6 days
 				lastRenew = now
 				go p.acme.renew(ctx)

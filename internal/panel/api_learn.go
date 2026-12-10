@@ -1,8 +1,11 @@
 package panel
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Sir-MmD/dns-ui/internal/learn"
 )
@@ -84,6 +87,65 @@ func (w *webServer) learnedAccept(rw http.ResponseWriter, r *http.Request) {
 	w.p.Rebuild()
 	w.audit(r, "change", "DNS learned domain added", name+" to "+g.Name, "saved")
 	writeJSON(rw, g)
+}
+
+// nameTest is the answer to GET /dns/test: what each step of the path sees for one name.
+type nameTest struct {
+	Name   string   `json:"name"`
+	DNS    []string `json:"dns"`             // the panel's own resolver, the answer a client gets here
+	DoH    string   `json:"doh"`             // the real address, read through the outbound
+	Direct string   `json:"direct"`          // the probe from this server, as the list shows it
+	Relay  string   `json:"relay"`           // ok, or what failed on the way through the relay
+	Group  string   `json:"group,omitempty"` // the group that covers the name
+}
+
+// learnTest reaches a name from this server step by step: plain DNS, DNS over HTTPS through the
+// outbound, the sanction probe, and a TLS handshake through the outbound as a relayed client
+// does. It shows why a name on the list does or does not open.
+func (w *webServer) learnTest(rw http.ResponseWriter, r *http.Request) {
+	name := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("name")))
+	if name == "" || len(name) > 253 || strings.ContainsAny(name, " /\\@:") || !strings.Contains(name, ".") {
+		writeErr(rw, 400, "enter a domain, like www.example.com")
+		return
+	}
+	out := nameTest{Name: name, DNS: []string{}}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	if addrs, err := net.DefaultResolver.LookupHost(ctx, name); err == nil {
+		out.DNS = addrs
+	}
+	cancel()
+	if groups, err := w.p.DB.Groups(); err == nil {
+		for _, g := range groups {
+			for _, d := range g.Domains {
+				d = strings.ToLower(strings.TrimSpace(d))
+				if d == name || (strings.HasPrefix(d, "*.") && strings.HasSuffix(name, d[1:])) {
+					out.Group = g.Name
+					break
+				}
+			}
+			if out.Group != "" {
+				break
+			}
+		}
+	}
+	dial := w.p.egressDial()
+	if ips, err := dohLookupThrough(dial, name); err == nil && len(ips) > 0 {
+		out.DoH = ips[0].String()
+	} else if err != nil {
+		out.DoH = "failed: " + err.Error()
+	}
+	// the probe takes up to 12 seconds on its own; the relay check runs beside it
+	tctx, tcancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer tcancel()
+	errCh := make(chan error, 1)
+	go func() { errCh <- reachThrough(tctx, dial, name) }()
+	out.Direct = probeDirect(name).String()
+	if err := <-errCh; err != nil {
+		out.Relay = err.Error()
+	} else {
+		out.Relay = "ok"
+	}
+	writeJSON(rw, out)
 }
 
 // learnedReject drops a proposed domain for good.

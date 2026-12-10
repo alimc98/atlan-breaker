@@ -69,6 +69,17 @@ type DNS struct {
 	// accepts it by hand. False by default, so an install without the key keeps the automatic
 	// filing.
 	AutoOff bool `json:"auto_off"`
+	// SanctionHosts is the list of services that refuse this country for legal reasons, one
+	// domain per line. Empty keeps the list built into the panel.
+	SanctionHosts []string `json:"sanction_hosts,omitempty"`
+}
+
+// Health is the panel's own check of the relay: it reaches a group's domains through the
+// outbound now and then, and warns on Telegram when one stops answering.
+type Health struct {
+	IntervalM int  `json:"interval_m"` // minutes between checks, 0 turns them off
+	Alerts    bool `json:"alerts"`
+	QuotaPct  int  `json:"quota_pct"` // warn when a client uses this share of its quota
 }
 
 // Geo is Settings > Geo files.
@@ -145,6 +156,8 @@ func DefaultTelegram() Telegram {
 
 func DefaultAPI() API { return API{Enabled: true} }
 
+func DefaultHealth() Health { return Health{IntervalM: 10, Alerts: true, QuotaPct: 80} }
+
 func DefaultUpdate() Update { return Update{NodesToo: true, CheckDaily: true} }
 
 // Keys of the sections in the settings table.
@@ -156,6 +169,7 @@ const (
 	KeyTelegram = "telegram"
 	KeyAPI      = "api"
 	KeyUpdate   = "update"
+	KeyHealth   = "health"
 )
 
 // Load reads a section with its defaults filled in.
@@ -201,6 +215,12 @@ func LoadAPI(db *store.DB) API {
 func LoadUpdate(db *store.DB) Update {
 	v := DefaultUpdate()
 	db.GetJSON(KeyUpdate, &v)
+	return v
+}
+
+func LoadHealth(db *store.DB) Health {
+	v := DefaultHealth()
+	db.GetJSON(KeyHealth, &v)
 	return v
 }
 

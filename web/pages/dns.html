@@ -101,11 +101,17 @@
         <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
           <label style="display:flex;gap:10px;align-items:center"><span class="switch"><input type="checkbox" id="learn-on" checked><i></i></span> Learn names automatically</label>
           <label style="display:flex;gap:10px;align-items:center"><span class="switch"><input type="checkbox" id="learn-auto" checked><i></i></span> File sanction names (451, or 403 with a sanction notice) into their learned group on their own</label>
+          <label style="display:flex;flex-direction:column;gap:6px">
+            <span>Known sanctioned services (one domain per line)</span>
+            <textarea class="input mono" id="sanction-hosts" rows="5" spellcheck="false" placeholder="binance.com&#10;coinbase.com" style="min-height:96px;resize:vertical"></textarea>
+            <span class="muted" style="font-size:calc(11.5px*var(--fs))">Iran cuts these at the connection level, so the probe only sees a cut. Their names are filed anyway. Leave it empty to use the built-in list.</span>
+            <span><button class="btn btn--ghost" id="sanction-save" type="button">Save list</button> <span class="muted" id="sanction-state" style="font-size:calc(11.5px*var(--fs))"></span></span>
+          </label>
         </div>
       </section>
       <section class="c-card flush">
         <table class="lt lrn">
-          <thead><tr><th>Name</th><th>Source</th><th>Probe</th><th>Activity</th><th style="width:150px"></th></tr></thead>
+          <thead><tr><th>Name</th><th>Source</th><th>Probe</th><th>Activity</th><th style="width:220px"></th></tr></thead>
           <tbody id="lrows"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
         </table>
       </section>

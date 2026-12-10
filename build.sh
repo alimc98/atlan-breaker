@@ -67,8 +67,14 @@ ask_version() {
   else
     def=v0.1.0
   fi
-  msg "Version to build (last tag: ${last:-none})"
-  while :; do
+  	if [ -n "${DNS_UI_VERSION:-}" ]; then
+	  VERSION=$DNS_UI_VERSION
+	  [[ $VERSION == v* ]] || VERSION=v$VERSION
+	  msg "Version to build: $VERSION (from DNS_UI_VERSION)"
+	  return
+	fi
+	msg "Version to build (last tag: ${last:-none})"
+	while :; do
     ask "Enter a version (default=$def): "
     VERSION=${REPLY:-$def}
     [[ $VERSION == v* ]] || VERSION=v$VERSION
