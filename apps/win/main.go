@@ -41,9 +41,12 @@ type credentialsFile struct {
 }
 
 type dnsBackup struct {
-	When      string              `json:"when"`
-	Before    map[string][]string `json:"before,omitempty"`
-	Addresses []string            `json:"addresses,omitempty"`
+	When string `json:"when"`
+	// Before holds the DNS servers of each adapter name before the change.
+	Before map[string][]string `json:"before,omitempty"`
+	// Index holds the interface index of each adapter name, so restore works
+	// even if PowerShell name lookup changes.
+	Index map[string]int `json:"index,omitempty"`
 }
 
 type adapter struct {
@@ -219,11 +222,39 @@ func firstLine(s string) string {
 	return s
 }
 
-func isAdmin() bool {
+// isAdmin reports whether this process runs elevated (the built-in
+// Administrators group has a deny-only SID until elevation). It uses
+// OpenProcessToken + GetTokenInformation(TokenElevation); the old
+// IsUserAnAdmin export is not present on modern Windows and must not be
+// used — a missing lazy proc panics instead of returning false.
+func isAdmin() (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
 	advapi32 := syscall.NewLazyDLL("advapi32.dll")
-	fn := advapi32.NewProc("IsUserAnAdmin")
-	r, _, _ := fn.Call()
-	return r != 0
+	openToken := advapi32.NewProc("OpenProcessToken")
+	getInfo := advapi32.NewProc("GetTokenInformation")
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	getCurrent := kernel32.NewProc("GetCurrentProcess")
+	closeHandle := kernel32.NewProc("CloseHandle")
+
+	proc, _, _ := getCurrent.Call()
+	var token uintptr
+	r1, _, _ := openToken.Call(proc, 0x0008 /* TOKEN_QUERY */, uintptr(unsafe.Pointer(&token)))
+	if r1 == 0 || token == 0 {
+		return false
+	}
+	defer closeHandle.Call(token)
+	// TOKEN_ELEVATION { ULONG TokenIsElevated; } — 1 when elevated.
+	var elevation uint32
+	var size uint32
+	r2, _, _ := getInfo.Call(token, 20 /* TokenElevation */, uintptr(unsafe.Pointer(&elevation)), uintptr(unsafe.Sizeof(elevation)), uintptr(unsafe.Pointer(&size)))
+	if r2 == 0 {
+		return false
+	}
+	return elevation != 0
 }
 
 // elevateMe restarts this program with a UAC prompt. --elevated stops loops.
@@ -260,33 +291,37 @@ func runPS(script string) (string, error) {
 }
 
 func listAdapters() []adapter {
-	out, err := runPS(`Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | ForEach-Object { $_.Name }`)
+	// One PowerShell call returns name, index, DHCP and DNS servers for every
+	// IPv4 interface that is up. The names come from Get-NetIPInterface, so a
+	// name with spaces is safe. A missing index (0) means the lookup failed;
+	// such rows are dropped, never used for Set-DnsClientServerAddress.
+	out, err := runPS(`Get-NetIPInterface -AddressFamily IPv4 | Where-Object {$_.ConnectionState -eq 'Connected'} | ForEach-Object { $c = $null; try { $c = Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue } catch {}; [pscustomobject]@{ Name=$_.InterfaceAlias; Idx=$_.InterfaceIndex; DHCP=[string]$_.Dhcp; Servers=@($c.ServerAddresses) } } | ConvertTo-Json -Compress`)
 	if err != nil {
 		return nil
 	}
-	var list []adapter
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		list = append(list, adapter{Name: line})
+	text := strings.TrimSpace(out)
+	if text == "" {
+		return nil
 	}
-	for i := range list {
-		info, err := runPS(fmt.Sprintf(`$a = Get-NetIPInterface -InterfaceAlias "%s" -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($a) { $c = Get-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue; [pscustomobject]@{Idx=$a.InterfaceIndex; DHCP=$a.Dhcp; Servers=@($c.ServerAddresses)} | ConvertTo-Json -Compress }`, psQuote(list[i].Name)))
-		if err != nil {
+	// ConvertTo-Json emits a single object for one row and an array for many.
+	if strings.HasPrefix(text, "{") {
+		text = "[" + text + "]"
+	}
+	var rows []struct {
+		Name    string
+		Idx     int
+		DHCP    string
+		Servers []string
+	}
+	if json.Unmarshal([]byte(text), &rows) != nil {
+		return nil
+	}
+	var list []adapter
+	for _, r := range rows {
+		if r.Idx == 0 || r.Name == "" || strings.HasPrefix(r.Name, "Loopback") {
 			continue
 		}
-		var parsed struct {
-			Idx     int      `json:"Idx"`
-			DHCP    string   `json:"DHCP"`
-			Servers []string `json:"Servers"`
-		}
-		if json.Unmarshal([]byte(strings.TrimSpace(info)), &parsed) == nil {
-			list[i].IfIdx = parsed.Idx
-			list[i].DHCP = parsed.DHCP == "Enabled"
-			list[i].IP = parsed.Servers
-		}
+		list = append(list, adapter{Name: r.Name, IfIdx: r.Idx, DHCP: r.DHCP == "Enabled", IP: r.Servers})
 	}
 	return list
 }
@@ -330,10 +365,12 @@ func quoted(s []string) []string {
 
 func saveBackup(a []adapter) {
 	before := map[string][]string{}
+	index := map[string]int{}
 	for _, x := range a {
 		before[x.Name] = x.IP
+		index[x.Name] = x.IfIdx
 	}
-	b := dnsBackup{When: time.Now().Format(time.RFC3339), Before: before}
+	b := dnsBackup{When: time.Now().Format(time.RFC3339), Before: before, Index: index}
 	data, _ := json.MarshalIndent(b, "", "  ")
 	os.WriteFile(filepath.Join(exeDir(), backupFile), data, 0o600)
 }
@@ -356,16 +393,26 @@ func restoreFromBackup() {
 		fmt.Println("فایل برگردانی پیدا نشد.")
 		return
 	}
-	byName := map[string][]string{}
-	for n, ips := range b.Before {
-		byName[n] = ips
+	byIndex := map[int][]string{}
+	for name, ips := range b.Before {
+		if idx, seen := b.Index[name]; seen && idx != 0 {
+			byIndex[idx] = ips
+		}
 	}
 	for _, a := range listAdapters() {
-		ips := byName[a.Name]
+		ips, seen := byIndex[a.IfIdx]
+		if !seen {
+			fmt.Printf("برگردانی برای این کارت نیست: %s\n", a.Name)
+			continue
+		}
 		if len(ips) > 0 {
-			runPS(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceIndex %d -ServerAddresses %s -ErrorAction Stop", a.IfIdx, strings.Join(quoted(ips), ",")))
-		} else {
-			runPS(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceIndex %d -ResetServerAddresses -ErrorAction Stop", a.IfIdx))
+			if _, err := runPS(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceIndex %d -ServerAddresses %s -ErrorAction Stop", a.IfIdx, strings.Join(quoted(ips), ","))); err != nil {
+				fmt.Printf("برگردانده نشد: %s (%v)\n", a.Name, err)
+				continue
+			}
+		} else if _, err := runPS(fmt.Sprintf("Set-DnsClientServerAddress -InterfaceIndex %d -ResetServerAddresses -ErrorAction Stop", a.IfIdx)); err != nil {
+			fmt.Printf("برگردانده نشد: %s (%v)\n", a.Name, err)
+			continue
 		}
 		fmt.Printf("برگردانده شد: %s\n", a.Name)
 	}
