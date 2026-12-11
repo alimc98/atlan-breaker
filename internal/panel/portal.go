@@ -213,7 +213,7 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 		reqPct, html.EscapeString(reqLine), html.EscapeString(reqLeft),
 		ipNote, ip, visitorTxt, html.EscapeString(dns), html.EscapeString(token),
 		html.EscapeString(strings.TrimSuffix(gen.PortalBase, "/")), html.EscapeString(token),
-		connectionGuide(w.p.DB, dns, w.p.Cert()),
+		connectionGuide(w.p.DB, dns, w.p.Cert(), token),
 		recentActivity(w.p.DB, c))
 	page(rw, "حساب کاربری", "", b.String(), nav)
 }
@@ -322,25 +322,35 @@ func recentActivity(db *store.DB, c *store.Client) string {
 // Android Private DNS host and the DoH URL are shown only when the listener is on and can work:
 // Private DNS needs DoT on port 853 with a host name (not an IP) and a valid certificate, and DoH
 // needs https.
-func connectionGuide(db *store.DB, dns string, cert *tls.Certificate) string {
+func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token string) string {
 	var b strings.Builder
 	if dns == "" {
 		b.WriteString(`<p class="muted">آدرس DNS هنوز تنظیم نشده است. با پشتیبانی تماس بگیرید.</p>`)
 		return b.String()
 	}
-	b.WriteString(`<p>روی دستگاه، سرور DNS را این آدرس قرار دهید:</p>`)
-	b.WriteString(`<p class="mono">` + html.EscapeString(dns) + `</p>`)
-	b.WriteString(`<p class="muted">ویندوز: تنظیمات شبکه ← ویرایش DNS ← دستی ← آدرس بالا.</p>`)
-
-	https := cert != nil
 	gen := config.LoadGeneral(db)
 	host := strings.TrimSpace(gen.Domain)
 	if host == "" {
 		host = dns
 	}
 	host = guideHost(host, cert)
-	var dot, doh *config.Listener
+
+	copyBtn := func(label, value string) string {
+		return fmt.Sprintf(`<button type="button" class="copy-btn" data-copy="%s">%s</button>`, html.EscapeString(value), html.EscapeString(label))
+	}
+	copyVal := func(tag, value string) string {
+		v := html.EscapeString(value)
+		return `<div class="copy-row"><span class="` + tag + ` mono">` + v + `</span>` + copyBtn("کپی", value) + `</div>`
+	}
+
+	b.WriteString(`<h3>۱) آدرس DNS سرور</h3>`)
+	b.WriteString(copyVal("mono", dns))
+	b.WriteString(`<p class="muted">اگر دستگاه شما فقط یک آدرس DNS ساده می‌خواهد، همین را بگذارید.</p>`)
+	b.WriteString(`<div class="note-ok">قبل از تنظیم، دکمه زیر را بزنید. اگر تست موفق بود، IP شما در پنل شناخته می‌شود.</div><form method="post" action="/my/` + html.EscapeString(token) + `/ip"><button type="submit" class="test-btn">تست و ثبت IP فعلی</button></form>`)
+
+	https := cert != nil
 	dnsCfg := config.LoadDNS(db)
+	var dot, doh *config.Listener
 	for i := range dnsCfg.Listeners {
 		l := &dnsCfg.Listeners[i]
 		if !l.Enabled {
@@ -355,12 +365,20 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate) string {
 	}
 
 	if dot != nil && https && dot.Port == 853 && isHostName(host) {
-		b.WriteString(`<p class="muted">اندروید: تنظیمات ← شبکه ← DNS خصوصی ← نام میزبان زیر را وارد کنید (باید دقیقاً همین نام باشد).</p>`)
-		b.WriteString(`<p class="mono">` + html.EscapeString(host) + `</p>`)
+		b.WriteString(`<h4>اندروید — DNS خصوصی</h4>`)
+		b.WriteString(`<ol class="steps"><li>تنظیمات را باز کنید.</li><li>«شبکه و اینترنت» ← «DNS خصوصی».</li><li>«نام میزبان ارائه‌دهنده DNS خصوصی» را انتخاب کنید.</li><li>نام زیر را دقیقاً بنویسید و ذخیره کنید.</li></ol>`)
+		b.WriteString(copyVal("mono", host))
 		if gen.Domain != "" && host != gen.Domain {
 			b.WriteString(`<p class="muted">این نام از گواهی پنل گرفته شده است، چون گواهی نام ` + html.EscapeString(gen.Domain) + ` را پوشش نمی‌دهد. اندروید گواهی را با همین نام بررسی می‌کند.</p>`)
 		}
+		b.WriteString(`<p class="muted">اگر هشدار «DNS کار نمی‌کند» آمد، اول مطمئن شوید نام دقیقاً همین است و یک فاصله یا نقطه اضافه ندارد.</p>`)
 	}
+
+	b.WriteString(`<h4>آیفون</h4>`)
+	b.WriteString(`<ol class="steps"><li>تنظیمات ← Wi-Fi ← شبکه فعلی ← پیکربندی DNS.</li><li>«دستی» را بزنید و آدرس DNS بالا را اضافه کنید.</li><li>شبکه‌های دیگر را با همان روش تنظیم کنید.</li></ol>`)
+	b.WriteString(`<h4>ویندوز</h4>`)
+	b.WriteString(`<ol class="steps"><li>تنظیمات ← شبکه و اینترنت ← ویرایش DNS.</li><li>آدرس بالا را بگذارید و ذخیره کنید.</li></ol>`)
+
 	if doh != nil && https {
 		port := doh.Port
 		if port == 0 {
@@ -374,8 +392,9 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate) string {
 			u += fmt.Sprintf(":%d", port)
 		}
 		u += dohPath(doh)
-		b.WriteString(`<p class="muted">مرورگرها و برنامه‌های سازگار با DoH: آدرس زیر را وارد کنید.</p>`)
-		b.WriteString(`<p class="mono">` + html.EscapeString(u) + `</p>`)
+		b.WriteString(`<h4>مرورگر یا برنامه سازگار با DoH</h4>`)
+		b.WriteString(`<ol class="steps"><li>آدرس زیر را در بخش DNS امن همان مرورگر یا برنامه بگذارید.</li></ol>`)
+		b.WriteString(copyVal("mono", u))
 	}
 	return b.String()
 }
@@ -466,7 +485,7 @@ func (w *webServer) announceIP(c *store.Client, ip netip.Addr) error {
 // page renders a standalone page. body is trusted markup built above; every value inside it is
 // escaped where it is put in. nav, when not empty, is the account page's sidebar.
 func page(rw http.ResponseWriter, title, msg, body, nav string) {
-	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self'; frame-ancestors 'none'")
+	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; form-action 'self'; frame-ancestors 'none'")
 	rw.Header().Set("X-Content-Type-Options", "nosniff")
 	const css = `@font-face{font-family:'Vazirmatn';src:url(/assets/fonts/Vazirmatn.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 :root{--bg:#070b10;--card:#0f161d;--card2:#131c25;--line:#1d2b38;--line2:#2a4152;--txt:#e8eef4;--dim:#95a5b6;--accent:#2dd4ee;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
@@ -521,7 +540,14 @@ a{color:var(--accent);text-decoration:none}
 .bar{height:7px;background:#16222c;border-radius:6px;overflow:hidden;margin:10px 0 6px}
 .bar span{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),#13a3bd)}
 .guide p{margin:8px 0;font-size:13.5px}
+.guide h3{font-size:14px;margin:14px 0 6px;color:#cfe7f4}
+.guide h4{font-size:13px;margin:14px 0 4px;color:#cfe7f4}
+.guide .steps{margin:4px 0 8px;padding-right:20px;font-size:13px;color:var(--dim)}
+.guide .steps li{margin:2px 0}
 .guide .mono{display:inline-block;background:#0a121a;border:1px solid var(--line2);border-radius:9px;padding:7px 11px;font-size:13px;color:#bfeaf5;max-width:100%}
+.copy-row{display:flex;gap:8px;align-items:center;margin:6px 0 10px;flex-wrap:wrap}
+.copy-btn{width:auto;padding:7px 14px;font-size:12px;border-radius:999px}
+.test-btn{width:auto;padding:9px 18px;font-size:13px}
 .acts{list-style:none;padding:0;margin:0}
 .acts li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #16222c;font-size:13.5px}
 .acts li:last-child{border-bottom:0}
@@ -553,7 +579,7 @@ a{color:var(--accent);text-decoration:none}
 		b.WriteString(`<p class="muted">` + html.EscapeString(msg) + `</p>`)
 	}
 	b.WriteString(body)
-	b.WriteString(`</div></body></html>`)
+	b.WriteString(`</div></body></html><script>document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=b.getAttribute('data-copy');if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){b.textContent='کپی شد';setTimeout(function(){b.textContent='کپی'},1800);});}else{var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');b.textContent='کپی شد';}catch(e){}document.body.removeChild(ta);}});});</script>`)
 	rw.Write([]byte(b.String()))
 }
 

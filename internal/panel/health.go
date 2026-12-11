@@ -119,6 +119,7 @@ func (p *Panel) healthCheck(ctx context.Context, h config.Health) {
 	}
 	p.Log.Info("relay check", "comp", "health", "names", len(targets), "failing", bad)
 	p.healthClients(ctx, h)
+	p.healthService(ctx)
 }
 
 // healthClients warns when a client has no address, or is close to its quota, once a day.

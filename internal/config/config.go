@@ -98,6 +98,9 @@ type Notify struct {
 	FailedLogin bool `json:"failed_login"`
 	NodeDown    bool `json:"node_down"`
 	CertExpiry  bool `json:"cert_expiry"`
+	// ServiceDown alerts when the panel's own DoT/DoH answers stop or the certificate
+	// does not cover the panel host, so the admin hears it before users report it.
+	ServiceDown bool `json:"service_down,omitempty"`
 }
 
 // Telegram is Settings > Telegram.
@@ -155,7 +158,7 @@ func DefaultDNS() DNS {
 func DefaultGeo() Geo { return Geo{IntervalH: 24} }
 
 func DefaultTelegram() Telegram {
-	return Telegram{Notify: Notify{Login: true, FailedLogin: true, NodeDown: true, CertExpiry: true}, Backup: true, BackupIntervalH: 24}
+	return Telegram{Notify: Notify{Login: true, FailedLogin: true, NodeDown: true, CertExpiry: true, ServiceDown: true}, Backup: true, BackupIntervalH: 24}
 }
 
 func DefaultAPI() API { return API{Enabled: true} }
