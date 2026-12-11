@@ -376,9 +376,10 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 
 	b.WriteString(`<h4>آیفون</h4>`)
 	b.WriteString(`<ol class="steps"><li>تنظیمات ← Wi-Fi ← شبکه فعلی ← پیکربندی DNS.</li><li>«دستی» را بزنید و آدرس DNS بالا را اضافه کنید.</li><li>شبکه‌های دیگر را با همان روش تنظیم کنید.</li></ol>`)
-	b.WriteString(`<h4>ویندوز</h4>`)
+	b.WriteString(`<h4>ویندوز — روش ساده</h4>`)
 	b.WriteString(`<ol class="steps"><li>تنظیمات ← شبکه و اینترنت ← ویرایش DNS.</li><li>آدرس بالا را بگذارید و ذخیره کنید.</li></ol>`)
 
+	dohURL := ""
 	if doh != nil && https {
 		port := doh.Port
 		if port == 0 {
@@ -387,14 +388,20 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 				port = gen.PublicPort
 			}
 		}
-		u := "https://" + host
+		dohURL = "https://" + host
 		if port != 443 {
-			u += fmt.Sprintf(":%d", port)
+			dohURL += fmt.Sprintf(":%d", port)
 		}
-		u += dohPath(doh)
+		dohURL += dohPath(doh)
 		b.WriteString(`<h4>مرورگر یا برنامه سازگار با DoH</h4>`)
 		b.WriteString(`<ol class="steps"><li>آدرس زیر را در بخش DNS امن همان مرورگر یا برنامه بگذارید.</li></ol>`)
-		b.WriteString(copyVal("mono", u))
+		b.WriteString(copyVal("mono", dohURL))
+	}
+	if dohURL != "" {
+		b.WriteString(`<h4>ویندوز — روش پیشرفته با YogaDNS</h4>`)
+		b.WriteString(`<p class="muted">YogaDNS یک برنامه آماده ویندوز است. در تنظیمات آن یک سرور جدید با نوع «DNS over HTTPS» بسازید و نشانی زیر را بدهید:</p>`)
+		b.WriteString(copyVal("mono", dohURL))
+		b.WriteString(`<p class="muted">نسخه رایگان YogaDNS برای یک سرور کافی است. نیازی به تغییر تنظیمات ویندوز نیست. <a href="https://yogadns.com/download" target="_blank" rel="noreferrer">دانلود YogaDNS</a></p>`)
 	}
 	return b.String()
 }
