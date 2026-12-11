@@ -5,3 +5,5 @@ app/build/
 atlandns.exe
 atlan-dns.txt
 atlan-dns-backup.json
+*.apk
+*.aab
