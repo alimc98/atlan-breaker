@@ -106,6 +106,10 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 	// The page knows the address this visit comes from. When it is not one of the addresses
 	// the panel has for the client, the client can see that and announce the new one.
 	visitor := clientIP(r)
+	// A loopback or private address is the proxy or the server itself, not the client.
+	if visitor.IsValid() && (!visitor.IsGlobalUnicast() || visitor.IsPrivate()) {
+		visitor = netip.Addr{}
+	}
 	visitorTxt := "نامعلوم"
 	if visitor.IsValid() {
 		visitorTxt = visitor.String()
