@@ -69,15 +69,19 @@ start(async () => {
   async function load() {
     [groups, nodes] = await Promise.all([get<Group[]>('groups'), get<Node[]>('nodes')]);
     draw();
+    drawLearnL4(learnL4);
     await loadLearned();
   }
+  // the chosen Layer 4 group, kept so the picker can be rebuilt after every save or delete
+  let learnL4 = 0;
   await load();
   // the learner's two switches: off-switches are sent as they stand, so an old install is unchanged
   	get<{ dns: { learn_off: boolean; auto_off: boolean; sanction_hosts?: string[]; learn_l4_group?: number } }>('settings').then(s => {
 		($<HTMLInputElement>('learn-on')).checked = !s.dns.learn_off;
 		($<HTMLInputElement>('learn-auto')).checked = !s.dns.auto_off;
 		($<HTMLTextAreaElement>('sanction-hosts')).value = (s.dns.sanction_hosts || []).join('\n');
-		drawLearnL4(s.dns.learn_l4_group || 0);
+		learnL4 = s.dns.learn_l4_group || 0;
+		drawLearnL4(learnL4);
 	}).catch(fail);
 	// names with no group can go to a Layer 4 group: its ports are probed, and the learned group copies them
 	function drawLearnL4(cur: number) {
@@ -88,7 +92,7 @@ start(async () => {
 	}
 	$('learn-l4').addEventListener('change', async () => {
 		const id = +$<HTMLSelectElement>('learn-l4').value;
-		try { await put('settings/learn', { learn_l4_group: id }); toast(id ? 'Names with no group go to Layer 4' : 'Saved'); } catch (er) { fail(er); drawLearnL4(0); }
+		try { await put('settings/learn', { learn_l4_group: id }); learnL4 = id; toast(id ? 'Names with no group go to Layer 4' : 'Saved'); } catch (er) { fail(er); drawLearnL4(learnL4); }
 	});
 	$('sanction-save').addEventListener('click', async () => {
 		const list = ($<HTMLTextAreaElement>('sanction-hosts')).value.split(/[\n,]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
