@@ -466,12 +466,13 @@ func (w *webServer) announceIP(c *store.Client, ip netip.Addr) error {
 // page renders a standalone page. body is trusted markup built above; every value inside it is
 // escaped where it is put in. nav, when not empty, is the account page's sidebar.
 func page(rw http.ResponseWriter, title, msg, body, nav string) {
-	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self'; frame-ancestors 'none'")
 	rw.Header().Set("X-Content-Type-Options", "nosniff")
-	const css = `:root{--bg:#070b10;--card:#0f161d;--card2:#131c25;--line:#1d2b38;--line2:#2a4152;--txt:#e8eef4;--dim:#95a5b6;--accent:#2dd4ee;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
+	const css = `@font-face{font-family:'Vazirmatn';src:url(/assets/fonts/Vazirmatn.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+:root{--bg:#070b10;--card:#0f161d;--card2:#131c25;--line:#1d2b38;--line2:#2a4152;--txt:#e8eef4;--dim:#95a5b6;--accent:#2dd4ee;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{font-family:system-ui,Tahoma,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#14324a 0%,#0b0e13 45%,#07090c 100%);color:var(--txt);margin:0;min-height:100vh;line-height:1.6}
+body{font-family:'Vazirmatn',system-ui,Tahoma,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#14324a 0%,#0b0e13 45%,#07090c 100%);color:var(--txt);margin:0;min-height:100vh;line-height:1.6}
 .wrap{max-width:1100px;margin:0 auto;padding:22px 18px 54px}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:16px}
 .brand b{font-size:16px;letter-spacing:2.5px;color:#cfe7f4}
