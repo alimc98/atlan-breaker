@@ -1,0 +1,7 @@
+local.properties
+.gradle/
+build/
+app/build/
+atlandns.exe
+atlan-dns.txt
+atlan-dns-backup.json
