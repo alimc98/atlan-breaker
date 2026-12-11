@@ -63,13 +63,16 @@ func (a *acmeState) challenge(host, path string) ([]byte, bool) {
 
 // CertInfo describes the certificate in use.
 type CertInfo struct {
-	Domain  string `json:"domain"` // the domain or IP address it is for
-	Issuer  string `json:"issuer"`
-	Expires int64  `json:"expires"`
-	Days    int    `json:"days"`
-	Valid   bool   `json:"valid"`
-	Short   bool   `json:"short"` // lives less than 30 days, like an IP address certificate
-	Error   string `json:"error,omitempty"`
+	Domain  string   `json:"domain"` // the domain or IP address it is for
+	Issuer  string   `json:"issuer"`
+	Expires int64    `json:"expires"`
+	Days    int      `json:"days"`
+	Valid   bool     `json:"valid"`
+	Short   bool     `json:"short"`           // lives less than 30 days, like an IP address certificate
+	Names   []string `json:"names,omitempty"` // every name the certificate is for
+	Host    string   `json:"host,omitempty"`  // the panel's domain
+	HostOK  bool     `json:"host_ok"`         // the certificate covers the panel's domain
+	Error   string   `json:"error,omitempty"`
 }
 
 func (p *Panel) certInfo() CertInfo {
@@ -93,8 +96,10 @@ func (p *Panel) certInfo() CertInfo {
 		is = issuer[0]
 	}
 	days := int(time.Until(x.NotAfter).Hours() / 24)
+	host := strings.TrimSpace(config.LoadGeneral(p.DB).Domain)
 	return CertInfo{Domain: name, Issuer: is, Expires: x.NotAfter.Unix(), Days: days, Valid: time.Now().Before(x.NotAfter),
-		Short: x.NotAfter.Sub(x.NotBefore) < 30*24*time.Hour}
+		Short: x.NotAfter.Sub(x.NotBefore) < 30*24*time.Hour, Names: x.DNSNames, Host: host,
+		HostOK: host == "" || x.VerifyHostname(host) == nil}
 }
 
 // leaf is the parsed first certificate of c, or nil.

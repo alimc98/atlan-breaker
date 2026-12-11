@@ -6,7 +6,7 @@ interface Settings {
   general: { listen_ip: string; port: number; path: string; domain: string; whitelist: boolean; public_limit_gb: number; public_speed_mbps: number; retention: boolean;
     public_scheme: string; public_port: number; portal_base: string; nginx_map: boolean; nginx_map_path: string; nginx_map_target: string; node_proxy: string };
   ssl: { method: string; email: string; http_port: number; cf_token: string; cert_path: string; key_path: string; auto_renew: boolean };
-  cert: { domain: string; issuer: string; expires: number; days: number; valid: boolean; short: boolean };
+  cert: { domain: string; issuer: string; expires: number; days: number; valid: boolean; short: boolean; names?: string[]; host?: string; host_ok?: boolean };
   dns: { listeners: Listener[]; upstreams: string[]; cache: boolean; ttl: number };
   geo: { interval_h: number };
   telegram: { enabled: boolean; token: string; chat_id: string; via: number; notify: { login: boolean; failed_login: boolean; node_down: boolean; cert_expiry: boolean }; backup: boolean; backup_interval_h: number; backup_password: string };
@@ -102,7 +102,8 @@ start(async () => {
     inp('ssl-cf').value = s.cf_token; inp('ssl-cert').value = s.cert_path; inp('ssl-key').value = s.key_path; inp('ssl-renew').checked = s.auto_renew;
     if (c && c.domain) {
       $('cert-name').textContent = c.domain;
-      $('cert-sub').textContent = c.issuer + ' · expires ' + dateOnly(c.expires) + (c.short ? ' · short-lived, renews every few days' : '');
+      $('cert-sub').textContent = c.issuer + ' · expires ' + dateOnly(c.expires) + (c.short ? ' · short-lived, renews every few days' : '')
+        + (c.host && c.host_ok === false ? ' · does not cover ' + c.host + ': Android Private DNS will fail' : '');
       $('cert-pill').className = 'pill ' + (!c.valid ? 'pill--error' : c.days < (c.short ? 1 : 14) ? 'pill--warn' : 'pill--ok');
       $('cert-pill').textContent = c.valid ? 'Valid · ' + (c.days < 1 ? 'under a day' : c.days + (c.days === 1 ? ' day' : ' days')) : 'Expired';
     }

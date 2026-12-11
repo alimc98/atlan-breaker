@@ -404,6 +404,16 @@ func (s *Server) Answer(ctx context.Context, r *dns.Msg, client netip.Addr, prot
 		}
 	}()
 
+	// Android checks a Private DNS server by asking for a random name under dnsotls.lab.ncom and
+	// expects NXDOMAIN. Answer it here, so a hijacking upstream cannot make Android report that
+	// the server does not work while it does.
+	if qname := strings.ToLower(strings.TrimSuffix(q.Name, ".")); qname == "dnsotls.lab.ncom" || strings.HasSuffix(qname, ".dnsotls.lab.ncom") {
+		m := new(dns.Msg)
+		m.SetRcode(r, dns.RcodeNameError)
+		m.RecursionAvailable = true
+		entry.Rcode = dns.RcodeNameError
+		return m
+	}
 	cl, ok := p.Client(client)
 	if !ok {
 		m := new(dns.Msg)

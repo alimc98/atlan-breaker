@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"crypto/tls"
 	"fmt"
 	"html"
 	"net/http"
@@ -97,9 +98,25 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 		reqLeft = fmt.Sprintf("%d درخواست امروز", c.UsedReq)
 	}
 
+	reg := registeredIPs(c)
 	ip := "هنوز ثبت نشده"
-	if c.DDNSIP != "" {
-		ip = html.EscapeString(c.DDNSIP)
+	if len(reg) > 0 {
+		ip = html.EscapeString(strings.Join(reg, " · "))
+	}
+	// The page knows the address this visit comes from. When it is not one of the addresses
+	// the panel has for the client, the client can see that and announce the new one.
+	visitor := clientIP(r)
+	visitorTxt := "نامعلوم"
+	if visitor.IsValid() {
+		visitorTxt = visitor.String()
+	}
+	ipNote := ""
+	if visitor.IsValid() && !ipKnown(c, visitor) {
+		if len(reg) == 0 {
+			ipNote = fmt.Sprintf(`<div class="note-warn">هنوز آی‌پی‌ای برای شما در پنل ثبت نشده است. آی‌پی فعلی شما <span class="mono">%s</span> است. اگر DNS کار نمی‌کند، دکمه زیر را بزنید تا ثبت شود.</div>`, visitor)
+		} else {
+			ipNote = fmt.Sprintf(`<div class="note-warn">آی‌پی شما عوض شده است. آی‌پی فعلی <span class="mono">%s</span> با آی‌پی ثبت‌شده در پنل (<span class="mono">%s</span>) یکی نیست. اگر DNS کار نمی‌کند، دکمه زیر را بزنید.</div>`, visitor, html.EscapeString(strings.Join(reg, " · ")))
+		}
 	}
 	dns := ""
 	if n, err := w.p.DB.LocalNode(); err == nil && n.Addr != "" {
@@ -167,8 +184,10 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
   </section>
   <section class="panel" id="ip">
     <h2><span class="ico"></span>آدرس فعلی و DNS</h2>
+    %s
     <table>
-      <tr><td>IP ثبت‌شده</td><td class="mono">%s</td></tr>
+      <tr><td>IP ثبت‌شده در پنل</td><td class="mono">%s</td></tr>
+      <tr><td>IP فعلی شما</td><td class="mono">%s</td></tr>
       <tr><td>DNS پیشنهادی</td><td class="mono">%s</td></tr>
     </table>
     <form method="post" action="/my/%s/ip">
@@ -188,11 +207,74 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 </div>`, stateCls, state, expires, html.EscapeString(quota),
 		usedPct, usedPct, humanBytes(c.DownBytes), humanBytes(c.UpBytes), left,
 		reqPct, html.EscapeString(reqLine), html.EscapeString(reqLeft),
-		ip, html.EscapeString(dns), html.EscapeString(token),
+		ipNote, ip, visitorTxt, html.EscapeString(dns), html.EscapeString(token),
 		html.EscapeString(strings.TrimSuffix(gen.PortalBase, "/")), html.EscapeString(token),
-		connectionGuide(w.p.DB, dns, w.p.Cert() != nil),
+		connectionGuide(w.p.DB, dns, w.p.Cert()),
 		recentActivity(w.p.DB, c))
 	page(rw, "حساب کاربری", "", b.String(), nav)
+}
+
+// registeredIPs lists the addresses the panel has for a client: its static addresses or ranges,
+// then the address it announced.
+func registeredIPs(c *store.Client) []string {
+	out := append([]string(nil), c.IPs...)
+	if c.DDNSIP != "" {
+		out = append(out, c.DDNSIP)
+	}
+	return out
+}
+
+// ipKnown reports whether ip is one of the client's registered addresses, or inside one of its
+// registered ranges.
+func ipKnown(c *store.Client, ip netip.Addr) bool {
+	for _, s := range registeredIPs(c) {
+		if p, err := netip.ParsePrefix(s); err == nil {
+			if p.Contains(ip) {
+				return true
+			}
+			continue
+		}
+		if a, err := netip.ParseAddr(s); err == nil && a.Unmap() == ip {
+			return true
+		}
+	}
+	return false
+}
+
+// guideHost picks the host the connection guide shows. Android Private DNS and the DoH URL need
+// a certificate for that name, so the panel's own domain is used only when its certificate
+// covers it; otherwise the certificate's first name is used.
+func guideHost(host string, cert *tls.Certificate) string {
+	x := leaf(cert)
+	if x == nil || host == "" {
+		return host
+	}
+	if x.VerifyHostname(host) == nil {
+		return host
+	}
+	var fallback string
+	suffix := ""
+	if parts := strings.Split(host, "."); len(parts) >= 2 {
+		suffix = strings.Join(parts[len(parts)-2:], ".")
+	}
+	for _, n := range x.DNSNames {
+		if strings.Contains(n, "*") {
+			continue
+		}
+		if fallback == "" {
+			fallback = n
+		}
+		if suffix != "" && strings.HasSuffix(n, "."+suffix) {
+			return n
+		}
+	}
+	if fallback != "" {
+		return fallback
+	}
+	if len(x.IPAddresses) > 0 {
+		return x.IPAddresses[0].String()
+	}
+	return host
 }
 
 func max64(a, b int64) int64 {
@@ -236,7 +318,7 @@ func recentActivity(db *store.DB, c *store.Client) string {
 // Android Private DNS host and the DoH URL are shown only when the listener is on and can work:
 // Private DNS needs DoT on port 853 with a host name (not an IP) and a valid certificate, and DoH
 // needs https.
-func connectionGuide(db *store.DB, dns string, https bool) string {
+func connectionGuide(db *store.DB, dns string, cert *tls.Certificate) string {
 	var b strings.Builder
 	if dns == "" {
 		b.WriteString(`<p class="muted">آدرس DNS هنوز تنظیم نشده است. با پشتیبانی تماس بگیرید.</p>`)
@@ -246,11 +328,13 @@ func connectionGuide(db *store.DB, dns string, https bool) string {
 	b.WriteString(`<p class="mono">` + html.EscapeString(dns) + `</p>`)
 	b.WriteString(`<p class="muted">ویندوز: تنظیمات شبکه ← ویرایش DNS ← دستی ← آدرس بالا.</p>`)
 
+	https := cert != nil
 	gen := config.LoadGeneral(db)
 	host := strings.TrimSpace(gen.Domain)
 	if host == "" {
 		host = dns
 	}
+	host = guideHost(host, cert)
 	var dot, doh *config.Listener
 	dnsCfg := config.LoadDNS(db)
 	for i := range dnsCfg.Listeners {
@@ -267,8 +351,11 @@ func connectionGuide(db *store.DB, dns string, https bool) string {
 	}
 
 	if dot != nil && https && dot.Port == 853 && isHostName(host) {
-		b.WriteString(`<p class="muted">اندروید: تنظیمات ← شبکه ← DNS خصوصی ← نام میزبان زیر را وارد کنید.</p>`)
+		b.WriteString(`<p class="muted">اندروید: تنظیمات ← شبکه ← DNS خصوصی ← نام میزبان زیر را وارد کنید (باید دقیقاً همین نام باشد).</p>`)
 		b.WriteString(`<p class="mono">` + html.EscapeString(host) + `</p>`)
+		if gen.Domain != "" && host != gen.Domain {
+			b.WriteString(`<p class="muted">این نام از گواهی پنل گرفته شده است، چون گواهی نام ` + html.EscapeString(gen.Domain) + ` را پوشش نمی‌دهد. اندروید گواهی را با همین نام بررسی می‌کند.</p>`)
+		}
 	}
 	if doh != nil && https {
 		port := doh.Port
@@ -403,6 +490,7 @@ body{font-family:system-ui,Tahoma,sans-serif;background:radial-gradient(1200px 6
 .badge.off i{background:var(--bad)}
 .muted{color:var(--dim);font-size:12.5px;margin:5px 0}
 .note-ok{background:#0c2a22;border:1px solid #1a6b4d;color:#8ff0c8;border-radius:12px;padding:10px 14px;font-size:13px;margin:0 0 14px}
+.note-warn{background:#2a1d07;border:1px solid #7a5514;color:#ffd58a;border-radius:12px;padding:10px 14px;font-size:13px;margin:0 0 14px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 14px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-width:0}
 .stat span{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
