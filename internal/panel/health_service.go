@@ -112,6 +112,12 @@ func probeHosts(panelDomain string, cert *tls.Certificate) []string {
 }
 
 func publicPort(gen config.General, l *config.Listener) int {
+	if l.Proto == "dot" {
+		if l.Port != 0 {
+			return l.Port
+		}
+		return 853
+	}
 	if gen.PublicPort > 0 {
 		return gen.PublicPort
 	}
