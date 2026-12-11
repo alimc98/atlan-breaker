@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -82,40 +83,95 @@ func readToken() (string, error) {
 	return "", fmt.Errorf("فایل %s توکن ندارد", credsFile)
 }
 
-func probePublicIP() (string, error) {
-	// Ask an outside identity service what public address it sees. No data
-	// leaves the machine except the request itself.
-	dialer := &net.Dialer{Timeout: 8 * time.Second}
-	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
-		DialContext:     dialer.DialContext,
-	}
-	client := &http.Client{Transport: tr, Timeout: 10 * time.Second}
-	for _, u := range []string{"https://one.one.one.one/cdn-cgi/trace", "https://api.ipify.org", "https://checkip.amazonaws.com", "https://ifconfig.me/ip"} {
-		resp, err := client.Get(u)
-		if err != nil {
-			continue
-		}
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		text := strings.TrimSpace(string(body))
-		for _, line := range strings.Split(text, "\n") {
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "ip=") {
-				ip := strings.TrimPrefix(line, "ip=")
-				if net.ParseIP(ip) != nil {
-					return ip, nil
-				}
+var ipv4Re = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
+
+// parseIPFromText finds the first public IPv4 address in s. It accepts a bare
+// address, an "ip=..." line (Cloudflare trace), or an address inside a page.
+func parseIPFromText(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "ip=") {
+			if ip := net.ParseIP(strings.TrimPrefix(line, "ip=")); ip != nil && ip.To4() != nil {
+				return ip.String()
 			}
 		}
-		if ip := net.ParseIP(text); ip != nil {
-			return ip.String(), nil
+	}
+	for _, m := range ipv4Re.FindAllString(s, -1) {
+		ip := net.ParseIP(m)
+		if ip == nil || ip.To4() == nil {
+			continue
+		}
+		if ip.IsGlobalUnicast() && !ip.IsPrivate() {
+			return m
 		}
 	}
-	return "", fmt.Errorf("آدرس عمومی فعلی پیدا نشد")
+	return ""
+}
+
+func probePublicIP() (string, error) {
+	// Ask several outside identity services what public address they see and
+	// take the first answer. On many Iranian lines some of these are blocked
+	// or fail, so every source runs at once and each failure is kept for the
+	// report instead of silently trying the next one.
+	tr := &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+		DialContext:     (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+	}
+	client := &http.Client{Transport: tr, Timeout: 6 * time.Second}
+	sources := []string{
+		"https://checkip.amazonaws.com",
+		"https://api64.ipify.org",
+		"https://api.ipify.org",
+		"https://one.one.one.one/cdn-cgi/trace",
+		"https://ident.me",
+		"https://icanhazip.com",
+		"https://ifconfig.me/ip",
+		"http://checkip.amazonaws.com",
+		"http://api64.ipify.org",
+	}
+	type answer struct {
+		ip  string
+		err error
+		url string
+	}
+	ch := make(chan answer, len(sources))
+	for _, u := range sources {
+		go func(u string) {
+			resp, err := client.Get(u)
+			if err != nil {
+				ch <- answer{err: err, url: u}
+				return
+			}
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			resp.Body.Close()
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				ch <- answer{err: fmt.Errorf("status %d", resp.StatusCode), url: u}
+				return
+			}
+			ip := parseIPFromText(string(body))
+			if ip == "" {
+				ch <- answer{err: fmt.Errorf("no IP in answer"), url: u}
+				return
+			}
+			ch <- answer{ip: ip, url: u}
+		}(u)
+	}
+	var fails []string
+	for range sources {
+		a := <-ch
+		if a.ip != "" {
+			return a.ip, nil
+		}
+		fails = append(fails, fmt.Sprintf("%s: %v", strings.TrimPrefix(strings.TrimPrefix(a.url, "https://"), "http://"), a.err))
+	}
+	return "", fmt.Errorf("آدرس عمومی فعلی پیدا نشد (%s)", strings.Join(fails, "؛ "))
 }
 
 func announce(token, shownIP string) error {
+	// The panel sees the address this request comes from and compares it with
+	// shownIP. An empty shownIP still registers: the address the panel sees is
+	// the address of this line, so it is accepted as-is.
 	url := "https://" + panelHost + "/ddns/" + token
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Get(url)
@@ -346,18 +402,27 @@ func main() {
 		return
 	}
 
-	// Test and register the current IP first; no admin needed for this.
+	// Test and register the current IP first; no admin needed for this. If the
+	// outside identity services all fail, ask the panel directly: it sees the
+	// same address from the request, so registration still works.
 	ip, perr := probePublicIP()
 	if perr == nil {
 		fmt.Printf("آدرس عمومی فعلی: %s\n", ip)
-		if aerr := announce(token, ip); aerr != nil {
-			fmt.Printf("ثبت IP نشد: %v\n", aerr)
+	} else {
+		fmt.Printf("آدرس عمومی از منبع بیرونی پیدا نشد: %v\n", perr)
+		fmt.Println("ثبت را مستقیم با پنل امتحان می‌کنم...")
+	}
+	if aerr := announce(token, ip); aerr != nil {
+		fmt.Printf("ثبت IP نشد: %v\n", aerr)
+		if perr != nil {
+			fmt.Println("IP فعلی را با دکمه ۱ دوباره ثبت کن.")
+		}
+	} else {
+		if ip == "" {
+			fmt.Println("IP در پنل ثبت شد (آدرس را از خود درخواست خواند).")
 		} else {
 			fmt.Println("IP در پنل ثبت شد.")
 		}
-	} else {
-		fmt.Printf("نمی‌شود آدرس فعلی را دید: %v\n", perr)
-		fmt.Println("با دکمه ۱ دوباره تلاش کن.")
 	}
 
 	adapters := listAdapters()
@@ -385,11 +450,12 @@ func main() {
 		switch choice {
 		case "1":
 			ip, err := probePublicIP()
-			if err != nil {
-				fmt.Println(err)
-				continue
+			if err == nil {
+				fmt.Printf("آدرس عمومی فعلی: %s\n", ip)
+			} else {
+				fmt.Printf("منبع بیرونی جواب نداد: %v\n", err)
+				fmt.Println("ثبت را مستقیم با پنل امتحان می‌کنم...")
 			}
-			fmt.Printf("آدرس عمومی فعلی: %s\n", ip)
 			if err := announce(token, ip); err != nil {
 				fmt.Println("ثبت نشد:", err)
 			} else {
