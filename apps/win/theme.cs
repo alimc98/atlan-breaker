@@ -260,7 +260,7 @@ static class Theme
 // ------------------------------------------------------------------
 // DWM window rounding (Win11): best-effort, no-op on older Windows.
 // ------------------------------------------------------------------
-static partial class ThemeDwm
+static class ThemeDwm
 {
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -287,8 +287,18 @@ enum FluentButtonVariant { Accent, Standard, Subtle }
 
 class FluentButton : Button
 {
-    public FluentButtonVariant Variant = FluentButtonVariant.Standard;
-    public string IconKind = "";
+    FluentButtonVariant variant = FluentButtonVariant.Standard;
+    string iconKind = "";
+    public FluentButtonVariant Variant
+    {
+        get { return variant; }
+        set { variant = value; Invalidate(); }
+    }
+    public string IconKind
+    {
+        get { return iconKind; }
+        set { iconKind = value ?? ""; Invalidate(); }
+    }
     bool hover, down, focused;
 
     public FluentButton()
@@ -359,14 +369,15 @@ class FluentButton : Button
         }
         if (focused && Enabled)
         {
-            Rectangle fr = new Rectangle(body.X - 3, body.Y - 3, body.Width + 6, body.Height + 6);
-            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 3))
+            // Ring inset inside bounds (was offset -3,-3 -> clipped).
+            Rectangle fr = new Rectangle(1, 1 + (down ? 1 : 0), Width - 2, Height - 2);
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad))
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
         }
         Font f = Font;
         using (SolidBrush b = new SolidBrush(txc))
+        using (StringFormat sf = new StringFormat())
         {
-            StringFormat sf = new StringFormat();
             sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
             sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
             sf.Trimming = StringTrimming.EllipsisCharacter;
@@ -385,11 +396,30 @@ class FluentButton : Button
 
 class FluentCard : Panel
 {
-    public string Title = "";
+    string title = "";
+    public string Title
+    {
+        get { return title; }
+        set
+        {
+            title = value ?? "";
+            ApplyPadding();
+            Invalidate();
+        }
+    }
     public FluentCard()
     {
-        BackColor = Theme.Card;
-        Padding = new Padding(Theme.CardPadding);
+        // Transparent so base paint does not fill square corners outside
+        // the rounded path; parent bg shows through corners.
+        BackColor = Color.Transparent;
+        ApplyPadding();
+    }
+    void ApplyPadding()
+    {
+        // Reserve title band (title y=10..30) so children start below it.
+        Padding = new Padding(Theme.CardPadding,
+                               (title != null && title.Length > 0) ? 36 : Theme.CardPadding,
+                               Theme.CardPadding, Theme.CardPadding);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -406,8 +436,8 @@ class FluentCard : Panel
         {
             using (Font f = Theme.FontFa(11f, FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(Theme.Text))
+            using (StringFormat sf = new StringFormat())
             {
-                StringFormat sf = new StringFormat();
                 sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Near;
                 sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
                 g.DrawString(Title, f, b, new RectangleF(Theme.CardPadding, Theme.SpacingSm + 2, Width - Theme.CardPadding * 2, 20), sf);
@@ -461,8 +491,8 @@ class StatusChip : Control
         using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
         using (Font f = Theme.Font(10.5f, FontStyle.Bold))
         using (SolidBrush b = new SolidBrush(Theme.Text))
+        using (StringFormat sf = new StringFormat())
         {
-            StringFormat sf = new StringFormat();
             sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
             g.DrawString(text, f, b, new RectangleF(28, 0, Width - 36, Height), sf);
@@ -512,16 +542,16 @@ class InfoBar : Panel
         using (Pen pen = new Pen(iconCol, 1.6f)) g.DrawEllipse(pen, cx - 8, cy - 8, 16, 16);
         using (Font f = Theme.Font(10f, FontStyle.Bold))
         using (SolidBrush b = new SolidBrush(iconCol))
+        using (StringFormat sf = new StringFormat())
         {
-            StringFormat sf = new StringFormat();
             sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
             sf.FormatFlags = StringFormatFlags.NoWrap;
             g.DrawString(glyph, f, b, new RectangleF(cx - 10, cy - 10, 20, 20), sf);
         }
         using (Font f = Theme.Font(9.5f, FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(fg))
+        using (StringFormat sf = new StringFormat())
         {
-            StringFormat sf = new StringFormat();
             sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
             g.DrawString(msg, f, b, new RectangleF(38, 0, Width - 46, Height), sf);
@@ -535,10 +565,33 @@ class ProgressRing : Control
     int phase = 0;
     bool spinning;
     System.Windows.Forms.Timer timer;
-    public int Diameter = 40;
-    public Color RingColor = Theme.Accent;
+    int diameter = 40;
+    bool settingSize;
+    Color ringColor = Theme.Accent;
+    public int Diameter
+    {
+        get { return diameter; }
+        set
+        {
+            if (value < 0) value = 0;
+            diameter = value;
+            if (!settingSize && (Size.Width != diameter || Size.Height != diameter))
+            {
+                settingSize = true;
+                try { Size = new Size(diameter, diameter); }
+                finally { settingSize = false; }
+            }
+            Invalidate();
+        }
+    }
+    public Color RingColor
+    {
+        get { return ringColor; }
+        set { ringColor = value; Invalidate(); }
+    }
     public ProgressRing()
     {
+        DoubleBuffered = true;
         Size = new Size(40, 40);
         TabStop = false;
         timer = new System.Windows.Forms.Timer();
@@ -554,9 +607,11 @@ class ProgressRing : Control
     }
     public void Stop()
     {
+        // Contract: Start() shows, Stop() hides (no orphan static track).
         spinning = false;
         timer.Stop();
         phase = 0;
+        Visible = false;
         Invalidate();
     }
     public bool IsSpinning { get { return spinning; } }
@@ -597,13 +652,15 @@ class PowerToggle : Control
 {
     bool isOn;
     bool busy;
-    public bool IsOn { get { return isOn; } set { isOn = value; if (timer != null) EnsureTimer(isOn || busy); Invalidate(); } }
-    public bool Busy { get { return busy; } set { busy = value; if (timer != null) EnsureTimer(isOn || busy); Invalidate(); } }
+    bool pulse = true;
+    public bool IsOn { get { return isOn; } set { isOn = value; UpdateTimerState(); Invalidate(); } }
+    public bool Busy { get { return busy; } set { busy = value; UpdateTimerState(); Invalidate(); } }
     bool hover;
     int phase = 0;
     System.Windows.Forms.Timer timer;
     public PowerToggle()
     {
+        DoubleBuffered = true;
         Size = new Size(120, 120);
         Cursor = Cursors.Hand;
         TabStop = false;
@@ -611,8 +668,23 @@ class PowerToggle : Control
         timer.Interval = 50;
         timer.Tick += delegate { phase = (phase + 1) % 40; Invalidate(); };
     }
-    public void SetPulse(bool on) { EnsureTimer(on || busy); if (!on && !busy) { phase = 0; Invalidate(); } }
-    void EnsureTimer(bool on) { if (on) { if (!timer.Enabled) timer.Start(); } else timer.Stop(); }
+    // Single timer helper. Pulse halo animates only when IsOn && !Busy && pulse
+    // (SetPulse(true) while off/busy no longer spins timer needlessly for halo).
+    // Busy ring is the one other animation sharing phase, so timer also runs
+    // while Busy; halo paint below stays gated to IsOn && pulse && !Busy.
+    public void SetPulse(bool on)
+    {
+        pulse = on;
+        UpdateTimerState();
+        if (!on && !busy) { phase = 0; Invalidate(); }
+    }
+    void UpdateTimerState()
+    {
+        if (timer == null) return;
+        bool shouldRun = Busy || (IsOn && !Busy && pulse);
+        if (shouldRun) { if (!timer.Enabled) timer.Start(); }
+        else timer.Stop();
+    }
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (!Busy) OnClick(EventArgs.Empty); }
@@ -627,7 +699,7 @@ class PowerToggle : Control
         int r = d / 2;
         Rectangle disc = new Rectangle(cx - r, cy - r - lift, d, d);
 
-        if (IsOn && timer.Enabled)
+        if (IsOn && pulse && !Busy && timer.Enabled)
         {
             float t = phase / 40f;
             int rr = r + (int)(8 * t);
@@ -656,8 +728,8 @@ class PowerToggle : Control
         }
         using (Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold))
         using (SolidBrush b = new SolidBrush(glyph))
+        using (StringFormat sf = new StringFormat())
         {
-            StringFormat sf = new StringFormat();
             sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
             sf.FormatFlags = StringFormatFlags.NoWrap;
             g.DrawString(Busy ? "..." : (IsOn ? "ON" : "OFF"), f, b, new RectangleF(0, cy + (int)(30 * s) - lift, Width, 20), sf);
@@ -720,8 +792,8 @@ class NavItemPanel : Panel
         Color txc = selected ? Theme.Text : Theme.Text2;
         using (Font f = Theme.FontFa(10.5f, selected ? FontStyle.Bold : FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(txc))
+        using (StringFormat sf = new StringFormat())
         {
-            StringFormat sf = new StringFormat();
             sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
             g.DrawString(itemText, f, b, new RectangleF(14, 0, Width - 20, Height), sf);
@@ -732,10 +804,43 @@ class NavItemPanel : Panel
 
 class FluentTextBox : TextBox
 {
-    public string Placeholder = "";
+    string placeholder = "";
     bool focused;
     bool syncing;
     bool placeholderShown;
+    public string Placeholder
+    {
+        get { return placeholder; }
+        set
+        {
+            placeholder = value ?? "";
+            // Show immediately on first display (empty + unfocused), not only
+            // after LostFocus. Keeps RealText == "" while shown.
+            if (!focused && !syncing && placeholder.Length > 0 && Text.Trim().Length == 0)
+                ShowPlaceholder();
+            else if (placeholderShown && !syncing)
+                ShowPlaceholder();
+            Invalidate();
+        }
+    }
+    void ShowPlaceholder()
+    {
+        if (syncing || placeholder.Length == 0) return;
+        syncing = true;
+        placeholderShown = true;
+        Text = placeholder;
+        syncing = false;
+        ForeColor = Theme.Text2;
+    }
+    void HidePlaceholder()
+    {
+        if (syncing) return;
+        syncing = true;
+        Text = "";
+        syncing = false;
+        placeholderShown = false;
+        ForeColor = Theme.Text;
+    }
     public FluentTextBox()
     {
         BorderStyle = BorderStyle.FixedSingle;
@@ -746,13 +851,14 @@ class FluentTextBox : TextBox
         GotFocus += delegate
         {
             focused = true;
-            if (!syncing && placeholderShown) { syncing = true; Text = ""; syncing = false; placeholderShown = false; ForeColor = Theme.Text; }
+            if (!syncing && placeholderShown) HidePlaceholder();
             Invalidate();
         };
         LostFocus += delegate
         {
             focused = false;
-            if (!syncing && Text.Trim().Length == 0 && Placeholder.Length > 0) { syncing = true; Text = Placeholder; syncing = false; placeholderShown = true; ForeColor = Theme.Text2; }
+            if (!syncing && !placeholderShown && Text.Trim().Length == 0 && Placeholder.Length > 0)
+                ShowPlaceholder();
             Invalidate();
         };
         TextChanged += delegate { if (!syncing) ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; };
