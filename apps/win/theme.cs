@@ -121,7 +121,7 @@ static class Theme
             Info = C("#2563EB");
             Bar = C("#E6E6E6");
             Violet = C("#9A6BF5");
-            AccentWeak = C("#E8EFFD");
+            AccentWeak = C("#D9E4FC");
         }
     }
 
@@ -191,6 +191,19 @@ static class Theme
         FontFamily ff = FaFamily();
         if (ff != null) return new Font(ff, size, style, GraphicsUnit.Point);
         return Font(size, style);
+    }
+
+    public static bool HasFa(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return false;
+        foreach (char ch in s) { if (ch >= '؀' && ch <= 'ۿ') return true; }
+        return false;
+    }
+
+    // Persian-containing text -> Vazirmatn, otherwise Latin (Segoe).
+    public static Font FontAuto(string text, float size, FontStyle style)
+    {
+        return HasFa(text) ? FontFa(size, style) : Font(size, style);
     }
 
     static FontFamily FaFamily()
@@ -374,7 +387,14 @@ class FluentButton : Button
             using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad))
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
         }
-        Font f = Font;
+        float fsize = Font.Size;
+        using (Font probe = Theme.FontAuto(Text, fsize, Font.Style))
+        {
+            float tw = g.MeasureString(Text ?? "", probe).Width;
+            float avail = Width - 2 - ((IconKind != null && IconKind.Length > 0) ? 34 : 12);
+            if (tw > avail && tw > 0) fsize = Math.Max(7f, fsize * avail / tw);
+        }
+        using (Font f = Theme.FontAuto(Text, fsize, Font.Style))
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
@@ -427,6 +447,15 @@ class FluentCard : Panel
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        if (!Theme.IsDark)
+        {
+            for (int i = 3; i >= 1; i--)
+            {
+                Rectangle s = new Rectangle(r.X - i, r.Y - i + 2, r.Width + i * 2, r.Height + i * 2);
+                using (System.Drawing.Drawing2D.GraphicsPath sp = Theme.RoundRect(s.X, s.Y, s.Width, s.Height, Theme.RadCard + i))
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(15 - i * 3, 0, 0, 0))) g.FillPath(sb, sp);
+            }
+        }
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadCard))
         {
             using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
@@ -434,7 +463,7 @@ class FluentCard : Panel
         }
         if (Title != null && Title.Length > 0)
         {
-            using (Font f = Theme.FontFa(11f, FontStyle.Bold))
+            using (Font f = Theme.FontAuto(Title, 11f, FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(Theme.Text))
             using (StringFormat sf = new StringFormat())
             {
@@ -481,7 +510,7 @@ class StatusChip : Control
         }
         int cx = 16, cy = Height / 2;
         using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
-        using (Font f = Theme.Font(10.5f, FontStyle.Bold))
+        using (Font f = Theme.FontAuto(text, 10.5f, FontStyle.Bold))
         using (SolidBrush b = new SolidBrush(Theme.Text))
         using (StringFormat sf = new StringFormat())
         {
@@ -540,7 +569,7 @@ class InfoBar : Panel
             sf.FormatFlags = StringFormatFlags.NoWrap;
             g.DrawString(glyph, f, b, new RectangleF(cx - 10, cy - 10, 20, 20), sf);
         }
-        using (Font f = Theme.Font(9.5f, FontStyle.Regular))
+        using (Font f = Theme.FontAuto(msg, 9.5f, FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(fg))
         using (StringFormat sf = new StringFormat())
         {
@@ -786,7 +815,7 @@ class NavItemPanel : Panel
                 g.FillRectangle(b, new Rectangle(0, 0, 3, Height));
         }
         Color txc = selected ? Theme.Text : Theme.Text2;
-        using (Font f = Theme.FontFa(10.5f, selected ? FontStyle.Bold : FontStyle.Regular))
+        using (Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
@@ -810,6 +839,7 @@ class FluentTextBox : TextBox
         set
         {
             placeholder = value ?? "";
+            Font = Theme.FontAuto(placeholder, Font.Size, Font.Style);
             // Show immediately on first display (empty + unfocused), not only
             // after LostFocus. Keeps RealText == "" while shown.
             if (!focused && !syncing && placeholder.Length > 0 && Text.Trim().Length == 0)
@@ -857,7 +887,7 @@ class FluentTextBox : TextBox
                 ShowPlaceholder();
             Invalidate();
         };
-        TextChanged += delegate { if (!syncing) ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; };
+        TextChanged += delegate { if (!syncing) { ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; Font = Theme.FontAuto(Text, Font.Size, Font.Style); } };
     }
     public string RealText { get { return placeholderShown ? "" : Text; } }
     protected override void OnPaint(PaintEventArgs e)
