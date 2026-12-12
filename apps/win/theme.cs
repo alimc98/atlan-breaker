@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using System.Windows.Forms;
 
 // Fluent Theme tokens for Atlan Breaker (Windows).
 // Presentation only: palette + fonts. No service logic lives here.
@@ -254,4 +255,517 @@ static class Theme
             return null;
         }
     }
+}
+
+// ------------------------------------------------------------------
+// DWM window rounding (Win11): best-effort, no-op on older Windows.
+// ------------------------------------------------------------------
+static partial class ThemeDwm
+{
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    public static void RoundWindowCorners(Form form)
+    {
+        if (form == null) return;
+        try
+        {
+            if (!form.IsHandleCreated) return;
+            int v = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(form.Handle, 33, ref v, 4);
+        }
+        catch { }
+    }
+}
+
+// ------------------------------------------------------------------
+// Shared Fluent controls. Presentation only; colors from Theme.
+// Flat fills, no gradients (Fluent). Radius: button/input 4, card 8.
+// ------------------------------------------------------------------
+
+enum FluentButtonVariant { Accent, Standard, Subtle }
+
+class FluentButton : Button
+{
+    public FluentButtonVariant Variant = FluentButtonVariant.Standard;
+    public string IconKind = "";
+    bool hover, down, focused;
+
+    public FluentButton()
+    {
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        FlatAppearance.MouseOverBackColor = BackColor;
+        FlatAppearance.MouseDownBackColor = BackColor;
+        BackColor = Color.Transparent;
+        Font = Theme.Font(10.5f, FontStyle.Bold);
+        Cursor = Cursors.Hand;
+        Height = 36;
+        TabStop = true;
+        MouseEnter += delegate { hover = true; Invalidate(); };
+        MouseLeave += delegate { hover = false; down = false; Invalidate(); };
+        MouseDown += delegate { down = true; Invalidate(); };
+        MouseUp += delegate { down = false; Invalidate(); };
+        GotFocus += delegate { focused = true; Invalidate(); };
+        LostFocus += delegate { focused = false; Invalidate(); };
+    }
+
+    static void DrawIcon(Graphics g, string kind, int x, int y, Color c)
+    {
+        if (kind == "add") { using (Pen pen = new Pen(c, 2.2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawLine(pen, x, y + 4, x, y + 16); g.DrawLine(pen, x - 6, y + 10, x + 6, y + 10); } }
+        else if (kind == "link") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawArc(pen, x - 2, y, 12, 12, 180, 180); g.DrawArc(pen, x + 2, y + 8, 12, 12, 180, 180); g.DrawLine(pen, x + 3, y + 10, x + 11, y + 2); } }
+        else if (kind == "test") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(x - 1, y + 12), new Point(x + 3, y + 16), new Point(x + 9, y + 3) }); } using (SolidBrush bb = new SolidBrush(c)) g.FillEllipse(bb, x + 8, y + 1, 5, 5); }
+        else if (kind == "restore") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 1, y + 3, x + 5, y + 3); g.DrawLine(pen, x + 1, y + 3, x + 1, y + 7); } }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int rad = Theme.RadBtn;
+        Rectangle body = new Rectangle(1, 1, Width - 2, Height - 2);
+        if (down && Enabled) body.Y += 1;
+
+        Color fill, edge, txc;
+        if (!Enabled)
+        {
+            if (Variant == FluentButtonVariant.Accent) { fill = Theme.Bar; edge = Theme.Bar; txc = Theme.Text2; }
+            else if (Variant == FluentButtonVariant.Subtle) { fill = Color.Transparent; edge = Color.Transparent; txc = Theme.Text2; }
+            else { fill = Theme.CardAlt; edge = Theme.Stroke; txc = Theme.Text2; }
+        }
+        else if (Variant == FluentButtonVariant.Accent)
+        {
+            fill = down ? Theme.AccentHover : (hover ? Theme.AccentHover : Theme.Accent);
+            edge = Theme.AccentHover;
+            txc = Theme.OnAccent;
+        }
+        else if (Variant == FluentButtonVariant.Subtle)
+        {
+            fill = down ? Theme.CardAlt2 : (hover ? Theme.CardAlt : Color.Transparent);
+            edge = Color.Transparent;
+            txc = Theme.Text;
+        }
+        else
+        {
+            fill = down ? Theme.Card : (hover ? Theme.CardAlt2 : Theme.CardAlt);
+            edge = Theme.StrokeStrong;
+            txc = Theme.Text;
+        }
+
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(body.X, body.Y, body.Width, body.Height, rad))
+        {
+            if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p); }
+            if (edge.A > 0) { using (Pen pen = new Pen(edge)) g.DrawPath(pen, p); }
+        }
+        if (focused && Enabled)
+        {
+            Rectangle fr = new Rectangle(body.X - 3, body.Y - 3, body.Width + 6, body.Height + 6);
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 3))
+            using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
+        }
+        Font f = Font;
+        using (SolidBrush b = new SolidBrush(txc))
+        {
+            StringFormat sf = new StringFormat();
+            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+            sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+            sf.Trimming = StringTrimming.EllipsisCharacter;
+            Rectangle tr = body;
+            if (IconKind != null && IconKind.Length > 0 && Text != null && Text.Length > 0)
+            {
+                int tw = (int)g.MeasureString(Text, f).Width;
+                DrawIcon(g, IconKind, body.X + (body.Width - tw) / 2 - 15, body.Y + (body.Height - 20) / 2 + (down ? 1 : 0), txc);
+            }
+            g.DrawString(Text, f, b, tr, sf);
+        }
+    }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+class FluentCard : Panel
+{
+    public string Title = "";
+    public FluentCard()
+    {
+        BackColor = Theme.Card;
+        Padding = new Padding(Theme.CardPadding);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadCard))
+        {
+            using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
+            using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+        }
+        if (Title != null && Title.Length > 0)
+        {
+            using (Font f = Theme.FontFa(11f, FontStyle.Bold))
+            using (SolidBrush b = new SolidBrush(Theme.Text))
+            {
+                StringFormat sf = new StringFormat();
+                sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Near;
+                sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString(Title, f, b, new RectangleF(Theme.CardPadding, Theme.SpacingSm + 2, Width - Theme.CardPadding * 2, 20), sf);
+            }
+        }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+class StatusChip : Control
+{
+    bool on, any, has;
+    string text = "";
+    public StatusChip()
+    {
+        Size = new Size(170, 30);
+        TabStop = false;
+        SetState(false, false, false);
+    }
+    // Local until Task 3 adds global UiText; T3 replaces body call.
+    static string StatusFull(bool on, bool any, bool has)
+    {
+        if (!has) return "No adapter";
+        if (on) return "Connected";
+        if (any) return "Partially on";
+        return "Disconnected";
+    }
+    public void SetState(bool onState, bool anyState, bool hasAdapters)
+    {
+        on = onState; any = anyState; has = hasAdapters;
+        text = StatusFull(on, any, has);
+        Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Color dot;
+        if (!has) dot = Theme.Err;
+        else if (on) dot = Theme.Ok;
+        else if (any) dot = Theme.Warn;
+        else dot = Theme.Text2;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        int rad = Math.Min(Theme.RadChip, Height / 2);
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, rad))
+        {
+            using (SolidBrush b = new SolidBrush(Theme.CardAlt)) g.FillPath(b, p);
+            using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+        }
+        int cx = 16, cy = Height / 2;
+        using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
+        using (Font f = Theme.Font(10.5f, FontStyle.Bold))
+        using (SolidBrush b = new SolidBrush(Theme.Text))
+        {
+            StringFormat sf = new StringFormat();
+            sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
+            sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(text, f, b, new RectangleF(28, 0, Width - 36, Height), sf);
+        }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+class InfoBar : Panel
+{
+    enum BarKind { None, Error, Warn, Ok }
+    BarKind kind = BarKind.None;
+    string msg = "";
+    public InfoBar()
+    {
+        Height = 36;
+        Visible = false;
+        TabStop = false;
+    }
+    void Set(BarKind k, string m)
+    {
+        kind = k; msg = m ?? "";
+        Visible = msg.Length > 0;
+        Invalidate();
+    }
+    public void ShowError(string m) { Set(BarKind.Error, m); }
+    public void ShowWarn(string m) { Set(BarKind.Warn, m); }
+    public void ShowOk(string m) { Set(BarKind.Ok, m); }
+    public void Clear() { kind = BarKind.None; msg = ""; Visible = false; Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (kind == BarKind.None) return;
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Color bg, fg, iconCol;
+        string glyph;
+        if (kind == BarKind.Error) { bg = Theme.ErrWeak; fg = Theme.Err; iconCol = Theme.Err; glyph = "!"; }
+        else if (kind == BarKind.Warn) { bg = Theme.WarnWeak; fg = Theme.Warn; iconCol = Theme.Warn; glyph = "!"; }
+        else { bg = Theme.OkWeak; fg = Theme.Text; iconCol = Theme.Ok; glyph = "i"; }
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadBtn))
+        {
+            using (SolidBrush b = new SolidBrush(bg)) g.FillPath(b, p);
+            using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+        }
+        int cx = 18, cy = Height / 2;
+        using (Pen pen = new Pen(iconCol, 1.6f)) g.DrawEllipse(pen, cx - 8, cy - 8, 16, 16);
+        using (Font f = Theme.Font(10f, FontStyle.Bold))
+        using (SolidBrush b = new SolidBrush(iconCol))
+        {
+            StringFormat sf = new StringFormat();
+            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+            sf.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(glyph, f, b, new RectangleF(cx - 10, cy - 10, 20, 20), sf);
+        }
+        using (Font f = Theme.Font(9.5f, FontStyle.Regular))
+        using (SolidBrush b = new SolidBrush(fg))
+        {
+            StringFormat sf = new StringFormat();
+            sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
+            sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
+            g.DrawString(msg, f, b, new RectangleF(38, 0, Width - 46, Height), sf);
+        }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+class ProgressRing : Control
+{
+    int phase = 0;
+    bool spinning;
+    System.Windows.Forms.Timer timer;
+    public int Diameter = 40;
+    public Color RingColor = Theme.Accent;
+    public ProgressRing()
+    {
+        Size = new Size(40, 40);
+        TabStop = false;
+        timer = new System.Windows.Forms.Timer();
+        timer.Interval = 50;
+        timer.Tick += delegate { phase = (phase + 6) % 360; Invalidate(); };
+    }
+    public void Start()
+    {
+        spinning = true;
+        Visible = true;
+        if (!timer.Enabled) timer.Start();
+        Invalidate();
+    }
+    public void Stop()
+    {
+        spinning = false;
+        timer.Stop();
+        phase = 0;
+        Invalidate();
+    }
+    public bool IsSpinning { get { return spinning; } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int d = Diameter;
+        if (d > Width) d = Width;
+        if (d > Height) d = Height;
+        if (d < 8) return;
+        int x = (Width - d) / 2, y = (Height - d) / 2;
+        float w = Math.Max(2f, d / 10f);
+        using (Pen pen = new Pen(Theme.Bar, w))
+        {
+            pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+            g.DrawArc(pen, x, y, d, d, 0, 360);
+        }
+        if (spinning)
+        {
+            using (Pen pen = new Pen(RingColor, w))
+            {
+                pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawArc(pen, x, y, d, d, phase, 280);
+            }
+        }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+    protected override void Dispose(bool d)
+    {
+        if (d && timer != null) timer.Dispose();
+        base.Dispose(d);
+    }
+}
+
+class PowerToggle : Control
+{
+    bool isOn;
+    bool busy;
+    public bool IsOn { get { return isOn; } set { isOn = value; if (timer != null) EnsureTimer(isOn || busy); Invalidate(); } }
+    public bool Busy { get { return busy; } set { busy = value; if (timer != null) EnsureTimer(isOn || busy); Invalidate(); } }
+    bool hover;
+    int phase = 0;
+    System.Windows.Forms.Timer timer;
+    public PowerToggle()
+    {
+        Size = new Size(120, 120);
+        Cursor = Cursors.Hand;
+        TabStop = false;
+        timer = new System.Windows.Forms.Timer();
+        timer.Interval = 50;
+        timer.Tick += delegate { phase = (phase + 1) % 40; Invalidate(); };
+    }
+    public void SetPulse(bool on) { EnsureTimer(on || busy); if (!on && !busy) { phase = 0; Invalidate(); } }
+    void EnsureTimer(bool on) { if (on) { if (!timer.Enabled) timer.Start(); } else timer.Stop(); }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (!Busy) OnClick(EventArgs.Empty); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int cx = Width / 2, cy = Height / 2;
+        int lift = hover && !Busy ? 1 : 0;
+        int d = Math.Min(Width, Height);
+        if (d > 120) d = 120;
+        int r = d / 2;
+        Rectangle disc = new Rectangle(cx - r, cy - r - lift, d, d);
+
+        if (IsOn && timer.Enabled)
+        {
+            float t = phase / 40f;
+            int rr = r + (int)(8 * t);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(50 * (1 - t)), Theme.Accent)))
+                g.FillEllipse(b, cx - rr, cy - rr - lift, rr * 2, rr * 2);
+        }
+        Color fill = IsOn ? Theme.Accent : Theme.CardAlt;
+        Color edge = IsOn ? Theme.AccentHover : Theme.StrokeStrong;
+        Color glyph = IsOn ? Theme.OnAccent : Theme.Text2;
+        using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+        {
+            p.AddEllipse(disc);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
+            using (Pen pen = new Pen(edge)) g.DrawPath(pen, p);
+        }
+        // power glyph
+        float s = d / 120f;
+        using (Pen pen = new Pen(glyph, Math.Max(2f, 4f * s)))
+        {
+            pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+            pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+            pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            int gw = (int)(44 * s), gh = (int)(44 * s);
+            g.DrawArc(pen, cx - gw / 2, cy - gh / 2 - lift, gw, gh, -55, 250);
+            g.DrawLine(pen, cx, cy - (int)(30 * s) - lift, cx, cy - (int)(6 * s) - lift);
+        }
+        using (Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold))
+        using (SolidBrush b = new SolidBrush(glyph))
+        {
+            StringFormat sf = new StringFormat();
+            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+            sf.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(Busy ? "..." : (IsOn ? "ON" : "OFF"), f, b, new RectangleF(0, cy + (int)(30 * s) - lift, Width, 20), sf);
+        }
+        if (Busy)
+        {
+            int bd = d + 10;
+            Rectangle ring = new Rectangle(cx - bd / 2, cy - bd / 2 - lift, bd, bd);
+            using (Pen pen = new Pen(Theme.Accent, 3f))
+            {
+                pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawArc(pen, ring, phase * 9, 200);
+            }
+        }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+    protected override void Dispose(bool d) { if (d && timer != null) timer.Dispose(); base.Dispose(d); }
+}
+
+class NavItemPanel : Panel
+{
+    string itemText = "";
+    bool selected;
+    bool hover;
+    public NavItemPanel()
+    {
+        Height = 36;
+        Cursor = Cursors.Hand;
+        TabStop = false;
+        MouseEnter += delegate { hover = true; Invalidate(); };
+        MouseLeave += delegate { hover = false; Invalidate(); };
+    }
+    public new string Text
+    {
+        get { return itemText; }
+        set { itemText = value ?? ""; Invalidate(); }
+    }
+    public bool Selected
+    {
+        get { return selected; }
+        set { selected = value; Invalidate(); }
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Color fill = selected ? Theme.CardAlt : (hover ? Theme.CardAlt : Color.Transparent);
+        if (fill.A > 0)
+        {
+            Rectangle r = new Rectangle(0, 0, Width, Height);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
+        }
+        if (selected)
+        {
+            using (SolidBrush b = new SolidBrush(Theme.Accent))
+                g.FillRectangle(b, new Rectangle(0, 0, 3, Height));
+        }
+        Color txc = selected ? Theme.Text : Theme.Text2;
+        using (Font f = Theme.FontFa(10.5f, selected ? FontStyle.Bold : FontStyle.Regular))
+        using (SolidBrush b = new SolidBrush(txc))
+        {
+            StringFormat sf = new StringFormat();
+            sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
+            sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(itemText, f, b, new RectangleF(14, 0, Width - 20, Height), sf);
+        }
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+class FluentTextBox : TextBox
+{
+    public string Placeholder = "";
+    bool focused;
+    bool syncing;
+    bool placeholderShown;
+    public FluentTextBox()
+    {
+        BorderStyle = BorderStyle.FixedSingle;
+        BackColor = Theme.CardAlt;
+        ForeColor = Theme.Text;
+        Font = Theme.Font(10.5f, FontStyle.Regular);
+        Height = 36;
+        GotFocus += delegate
+        {
+            focused = true;
+            if (!syncing && placeholderShown) { syncing = true; Text = ""; syncing = false; placeholderShown = false; ForeColor = Theme.Text; }
+            Invalidate();
+        };
+        LostFocus += delegate
+        {
+            focused = false;
+            if (!syncing && Text.Trim().Length == 0 && Placeholder.Length > 0) { syncing = true; Text = Placeholder; syncing = false; placeholderShown = true; ForeColor = Theme.Text2; }
+            Invalidate();
+        };
+        TextChanged += delegate { if (!syncing) ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; };
+    }
+    public string RealText { get { return placeholderShown ? "" : Text; } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadInput))
+        using (Pen pen = new Pen(focused ? Theme.Accent : Theme.StrokeStrong, focused ? 2f : 1f)) g.DrawPath(pen, p);
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }

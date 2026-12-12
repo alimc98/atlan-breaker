@@ -17,33 +17,36 @@ using System.Web.Script.Serialization;
 // register public IP by token, set/restore adapter DNS (94.184.37.126),
 // backup before change, UAC elevation when not admin.
 
+// Migration shim: legacy Ink tokens delegate to Theme so untouched
+// paint code keeps compiling/running during the Fluent reskin.
+// Removed in Task 6 when every Ink. reference is gone.
 static class Ink
 {
-    public static readonly Color Bg = ColorTranslator.FromHtml("#060B16");
-    public static readonly Color Bg2 = ColorTranslator.FromHtml("#0C1626");
-    public static readonly Color Card = ColorTranslator.FromHtml("#121E33");
-    public static readonly Color Elev = ColorTranslator.FromHtml("#1D3355");
-    public static readonly Color Line = ColorTranslator.FromHtml("#263A5E");
-    public static readonly Color Blue = ColorTranslator.FromHtml("#2BB3F0");
-    public static readonly Color Cyan = ColorTranslator.FromHtml("#19D6D0");
-    public static readonly Color Violet = ColorTranslator.FromHtml("#9A6BF5");
-    public static readonly Color Ok = ColorTranslator.FromHtml("#1ED29A");
-    public static readonly Color Warn = ColorTranslator.FromHtml("#F2B84B");
-    public static readonly Color Err = ColorTranslator.FromHtml("#FB7185");
-    public static readonly Color Tx = ColorTranslator.FromHtml("#EFF6FF");
-    public static readonly Color Tx2 = ColorTranslator.FromHtml("#9FB3C8");
-    public static readonly Color OkWeak = ColorTranslator.FromHtml("#0B2E45");
-    public static readonly Color AccentDeep = ColorTranslator.FromHtml("#0369A1");
-    public static readonly Color AccentLight = ColorTranslator.FromHtml("#38BDF8");
-    public static readonly Color BgTop = ColorTranslator.FromHtml("#0A1428");
-    public static readonly Color Surface1 = ColorTranslator.FromHtml("#16263F");
-    public static readonly Color Surface2 = ColorTranslator.FromHtml("#1D3355");
-    public static readonly Color Surface3 = ColorTranslator.FromHtml("#27426B");
-    public static readonly Color HiTop = ColorTranslator.FromHtml("#3B5B8C");
-    public static readonly Color HiEdge = ColorTranslator.FromHtml("#4A6FA5");
-    public static readonly Color GlowBlue = Color.FromArgb(110, 56, 189, 248);
-    public static readonly Color Shadow = Color.FromArgb(150, 2, 6, 14);
-    public static readonly Color WhiteBtn = ColorTranslator.FromHtml("#EFF6FF");
+    public static Color Bg { get { return Theme.Bg; } }
+    public static Color Bg2 { get { return Theme.CardAlt; } }
+    public static Color Card { get { return Theme.Card; } }
+    public static Color Elev { get { return Theme.CardAlt2; } }
+    public static Color Line { get { return Theme.Stroke; } }
+    public static Color Blue { get { return Theme.Info; } }
+    public static Color Cyan { get { return Theme.Info; } }
+    public static Color Violet { get { return Theme.Violet; } }
+    public static Color Ok { get { return Theme.Ok; } }
+    public static Color Warn { get { return Theme.Warn; } }
+    public static Color Err { get { return Theme.Err; } }
+    public static Color Tx { get { return Theme.Text; } }
+    public static Color Tx2 { get { return Theme.Text2; } }
+    public static Color OkWeak { get { return Theme.OkWeak; } }
+    public static Color AccentDeep { get { return Theme.AccentHover; } }
+    public static Color AccentLight { get { return Theme.Info; } }
+    public static Color BgTop { get { return Theme.Bg; } }
+    public static Color Surface1 { get { return Theme.Card; } }
+    public static Color Surface2 { get { return Theme.CardAlt; } }
+    public static Color Surface3 { get { return Theme.CardAlt2; } }
+    public static Color HiTop { get { return Theme.StrokeStrong; } }
+    public static Color HiEdge { get { return Theme.StrokeStrong; } }
+    public static Color GlowBlue { get { return Color.FromArgb(150, Theme.Accent); } }
+    public static Color Shadow { get { return Color.FromArgb(51, Color.Black); } }
+    public static Color WhiteBtn { get { return Theme.Card; } }
 }
 
 class AdapterInfo2
@@ -1267,6 +1270,7 @@ class CompactForm : Form
         };
         Shown += delegate
         {
+            ThemeDwm.RoundWindowCorners(this);
             if (startDash) ShowDashboard();
             else if (startMini) ShowMini();
         };
@@ -1663,6 +1667,8 @@ class MiniForm : Form
         Label capS = new Label(); capS.Text = "Server"; capS.Font = Paint2.F(8.5f, FontStyle.Regular); capS.ForeColor = Ink.Tx2;
         capS.Location = new Point(204, 52); capS.AutoSize = true; Controls.Add(capS);
 
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
+
         // drag by background areas
         MouseDown += Mini_DragDown;
         foreach (Control c in Controls) { c.MouseDown += Mini_DragDown; }
@@ -2030,6 +2036,7 @@ class DashboardForm : Form
         uiT.Start();
 
         UiFix.Fix(this);
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
         KeyPreview = true;
         KeyDown += delegate(object s, KeyEventArgs e)
         {
@@ -2264,6 +2271,7 @@ class Program2
         ServicePointManager.DefaultConnectionLimit = 20;
         try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
 
+        Theme.Load();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new CompactForm(elevated, mini, dash));
