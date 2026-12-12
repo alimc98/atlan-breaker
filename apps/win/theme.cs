@@ -914,6 +914,7 @@ static class UiText
     public const string ServerReplying = "سرور پاسخ می‌دهد · Server is replying";
     public const string ServerNoReply = "سرور پاسخی نداد · Server did not reply";
     public const string Tagline = "اتلس بریکر · Break the Barriers";
+    public const string AppTitle = "اتلس بریکر · Atlan Breaker";
     public const string Exit = "خروج · Exit";
     public const string ChartMax = "بیشترین · max";
     public const string ElevateYesNo = "در پنجرهٔ ویندوز روی Yes بزنید · Click Yes in the Windows prompt.";

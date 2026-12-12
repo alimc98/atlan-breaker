@@ -1130,7 +1130,8 @@ class CompactForm : Form
         mark.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle mr = new Rectangle(0, 4, mark.Width, mark.Width - 8);
+            int mw = Math.Min(mark.Width, mark.Height);
+            Rectangle mr = new Rectangle((mark.Width - mw) / 2, (mark.Height - mw) / 2, mw, mw);
             using (GraphicsPath pp = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, 8))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp);
@@ -1145,7 +1146,7 @@ class CompactForm : Form
             }
         };
         header.Controls.Add(mark);
-        Label name = new Label(); name.Text = "اتلس بریکر · Atlan Breaker"; name.Font = Theme.FontFa(14, FontStyle.Bold); name.ForeColor = Theme.Text;
+        Label name = new Label(); name.Text = UiText.AppTitle; name.Font = Theme.FontFa(14, FontStyle.Bold); name.ForeColor = Theme.Text;
         name.Location = new Point(60, 8); name.AutoSize = true; header.Controls.Add(name);
         Label tag = new Label(); tag.Text = AtlanCore.DnsHost; tag.Font = Theme.Font(9, FontStyle.Regular); tag.ForeColor = Theme.Text2;
         tag.Location = new Point(60, 34); tag.AutoSize = true; header.Controls.Add(tag);
@@ -1170,9 +1171,8 @@ class CompactForm : Form
 
         // stats row
         FluentCard stats = new FluentCard(); stats.Location = new Point(20, y + 234); stats.Size = new Size(380, 78);
-        stats.Paint += delegate(object ss, PaintEventArgs e) {
-            using (Pen pen = new Pen(Theme.Stroke)) e.Graphics.DrawLine(pen, 134, 12, 134, stats.Height - 12);
-            using (Pen pen = new Pen(Theme.Stroke)) e.Graphics.DrawLine(pen, 256, 12, 256, stats.Height - 12); };
+        Panel div1 = new Panel(); div1.Location = new Point(134, 12); div1.Size = new Size(1, 54); div1.BackColor = Theme.StrokeStrong; stats.Controls.Add(div1);
+        Panel div2 = new Panel(); div2.Location = new Point(256, 12); div2.Size = new Size(1, 54); div2.BackColor = Theme.StrokeStrong; stats.Controls.Add(div2);
         lblDown = StatCol(stats, 18, UiText.Download, Theme.Accent);
         lblUp = StatCol(stats, 140, UiText.Upload, Theme.Violet);
         lblPing = StatCol(stats, 262, UiText.Latency, Theme.Ok);
@@ -1198,9 +1198,9 @@ class CompactForm : Form
         noteBar = new InfoBar(); noteBar.Location = new Point(20, y + 292); noteBar.Size = new Size(380, 36); Controls.Add(noteBar);
         y = y + 328;
         Label capIP = new Label(); capIP.Text = UiText.PublicIP; capIP.Font = Theme.FontFa(10, FontStyle.Bold); capIP.ForeColor = Theme.Text2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
-        lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(15, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.AutoSize = true; Controls.Add(lblIP);
+        lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(15, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(168, 24); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Theme.FontFa(9.5f, FontStyle.Regular); lblReg.ForeColor = Theme.Text2; lblReg.Location = new Point(20, y + 46); lblReg.AutoSize = true; Controls.Add(lblReg);
-        btnRecheck = new FluentButton(); btnRecheck.Text = UiText.ReRegister; btnRecheck.Variant = FluentButtonVariant.Standard; btnRecheck.Font = Theme.Font(9f, FontStyle.Bold); btnRecheck.Location = new Point(204, y + 22); btnRecheck.Size = new Size(196, 36);
+        btnRecheck = new FluentButton(); btnRecheck.Text = UiText.ReRegister; btnRecheck.Variant = FluentButtonVariant.Standard; btnRecheck.Font = Theme.Font(9f, FontStyle.Bold); btnRecheck.Location = new Point(208, y + 22); btnRecheck.Size = new Size(192, 36);
         btnRecheck.Click += delegate { QueueRefresh(true); }; Controls.Add(btnRecheck);
 
         lblSession = new Label(); lblSession.Text = UiText.Session + ": -"; lblSession.Font = Theme.FontFa(9.5f, FontStyle.Regular); lblSession.ForeColor = Theme.Text2;
@@ -1432,7 +1432,7 @@ class CompactForm : Form
         ThreadPool.QueueUserWorkItem(delegate
         {
             bool ok = svc.RunConnectionTest();
-            BeginInvoke(new Action(delegate { btnTestLink.Enabled = true; UpdateUi(); if (ok) noteBar.ShowOk(UiText.TestConn); else noteBar.ShowError(UiText.TestConn); }));
+            BeginInvoke(new Action(delegate { btnTestLink.Enabled = true; UpdateUi(); string tm = UiText.MapServiceMessage(S.TestMsg ?? "").Replace("\n", "  ·  "); if (ok) noteBar.ShowOk(tm); else noteBar.ShowError(tm); }));
         });
     }
 
