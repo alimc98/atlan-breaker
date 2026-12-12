@@ -2122,7 +2122,7 @@ class DashboardForm : Form
         btnConnectD.Primary = !S.IsOn;
         btnConnectD.Enabled = !host.IsBusy;
         btnConnectD.Invalidate();
-        lblAccD.Text = S.AccountLabel;
+        lblAccD.Text = S.AccountLabel.Replace("  ·  ", "\n");
         SyncDashCombo();
         lblTestD.Text = S.TestMsg;
         double mx = 0;
@@ -2138,16 +2138,16 @@ class DashboardForm : Form
     void BuildSidebarAccounts(Panel side)
     {
         Lab(side, 16, 232, "Accounts", 11, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        lblAccD = Lab(side, 16, 254, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
-        accListD = new Panel(); accListD.Location = new Point(12, 276); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; accListD.AutoScroll = true; side.Controls.Add(accListD);
-        Lab(side, 16, 382, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 402); txtLinkD.Size = new Size(108, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(132, 402); bAddD.Size = new Size(66, 40);
+        lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
+        accListD = new Panel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; accListD.AutoScroll = true; side.Controls.Add(accListD);
+        Lab(side, 16, 398, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(108, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(132, 418); bAddD.Size = new Size(66, 40);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        Lab(side, 16, 446, "You get this link from your panel.", 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
-        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 466); bTestD.Size = new Size(176, 36);
+        Lab(side, 16, 462, "You get this link from your panel.", 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 482); bTestD.Size = new Size(176, 36);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 508, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
+        lblTestD = LabW(side, 16, 524, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
     }
 
     void SyncDashCombo()
