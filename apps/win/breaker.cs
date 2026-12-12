@@ -19,20 +19,22 @@ using System.Web.Script.Serialization;
 
 static class Ink
 {
-    public static readonly Color Bg = ColorTranslator.FromHtml("#080D17");
-    public static readonly Color Bg2 = ColorTranslator.FromHtml("#0D1523");
-    public static readonly Color Card = ColorTranslator.FromHtml("#111C2D");
-    public static readonly Color Elev = ColorTranslator.FromHtml("#18263B");
-    public static readonly Color Line = ColorTranslator.FromHtml("#1E2E47");
-    public static readonly Color Blue = ColorTranslator.FromHtml("#20B9F5");
+    public static readonly Color Bg = ColorTranslator.FromHtml("#060B16");
+    public static readonly Color Bg2 = ColorTranslator.FromHtml("#0C1626");
+    public static readonly Color Card = ColorTranslator.FromHtml("#121E33");
+    public static readonly Color Elev = ColorTranslator.FromHtml("#1A2A44");
+    public static readonly Color Line = ColorTranslator.FromHtml("#263A5E");
+    public static readonly Color Blue = ColorTranslator.FromHtml("#2BB3F0");
     public static readonly Color Cyan = ColorTranslator.FromHtml("#19D6D0");
-    public static readonly Color Violet = ColorTranslator.FromHtml("#9365F5");
-    public static readonly Color Ok = ColorTranslator.FromHtml("#19C995");
-    public static readonly Color Warn = ColorTranslator.FromHtml("#E9AA47");
-    public static readonly Color Err = ColorTranslator.FromHtml("#EA5C70");
-    public static readonly Color Tx = ColorTranslator.FromHtml("#EDF4FF");
-    public static readonly Color Tx2 = ColorTranslator.FromHtml("#91A1B8");
-    public static readonly Color OkWeak = ColorTranslator.FromHtml("#0D2B22");
+    public static readonly Color Violet = ColorTranslator.FromHtml("#9A6BF5");
+    public static readonly Color Ok = ColorTranslator.FromHtml("#1ED29A");
+    public static readonly Color Warn = ColorTranslator.FromHtml("#F2B84B");
+    public static readonly Color Err = ColorTranslator.FromHtml("#FB7185");
+    public static readonly Color Tx = ColorTranslator.FromHtml("#EFF6FF");
+    public static readonly Color Tx2 = ColorTranslator.FromHtml("#9FB3C8");
+    public static readonly Color OkWeak = ColorTranslator.FromHtml("#0B2E25");
+    public static readonly Color AccentDeep = ColorTranslator.FromHtml("#0369A1");
+    public static readonly Color AccentLight = ColorTranslator.FromHtml("#38BDF8");
 }
 
 class AdapterInfo2
@@ -383,6 +385,124 @@ static class AtlanCore
     {
         object v; if (s != null && s.TryGetValue(k, out v) && v != null) return v.ToString(); return def;
     }
+
+    // --- accounts: user pastes the DDNS link (or portal link / bare token);
+    //     stored in atlan-breaker.json next to the exe, no text file any more.
+    public static string ParseToken(string input)
+    {
+        if (input == null) return null;
+        string s = input.Trim();
+        if (s.Length == 0) return null;
+        foreach (string raw in s.Split(new char[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (raw.IndexOf("/ddns/", StringComparison.OrdinalIgnoreCase) >= 0 || raw.IndexOf("/my/", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Uri u;
+                if (Uri.TryCreate(raw, UriKind.Absolute, out u))
+                {
+                    string p = u.AbsolutePath;
+                    int i = p.IndexOf("/ddns/", StringComparison.OrdinalIgnoreCase);
+                    if (i < 0) i = p.IndexOf("/my/", StringComparison.OrdinalIgnoreCase);
+                    if (i >= 0)
+                    {
+                        string rest = p.Substring(i + (p.Substring(i).StartsWith("/ddns/") ? 6 : 4));
+                        string tok = rest.Split('/')[0].Trim();
+                        if (tok.Length >= 4) return tok;
+                    }
+                }
+            }
+        }
+        string[] parts = s.Split(new char[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (string t in parts)
+        {
+            string tok = t.Trim().Trim('"', '\'');
+            if (tok.Length >= 8 && tok.Length <= 64 && tok.IndexOf(' ') < 0 && tok.IndexOf('/') < 0) return tok;
+        }
+        return null;
+    }
+
+    public static string ShortToken(string tok)
+    {
+        if (tok == null || tok.Length <= 8) return tok ?? "";
+        return tok.Substring(0, 4) + "…" + tok.Substring(tok.Length - 4);
+    }
+
+    public static List<string> LoadAccounts()
+    {
+        List<string> list = new List<string>();
+        // tolerant reader: settings file may be written with escaped quotes
+        // or a plain list; fall back to scanning the raw text for tokens.
+        string raw = null;
+        try { string p = Path.Combine(ExeDir, SettingsFile); if (File.Exists(p)) raw = File.ReadAllText(p); } catch { }
+        Dictionary<string, object> s;
+        try { s = LoadSettings(); } catch { s = null; }
+        object v;
+        if (s != null && s.TryGetValue("accounts", out v) && v != null)
+        {
+            if (v is System.Collections.ICollection && !(v is string))
+                foreach (object x in (System.Collections.ICollection)v) { string t = ParseToken(x.ToString()); if (t != null && !list.Contains(t)) list.Add(t); }
+            else { string t = ParseToken(v.ToString()); if (t != null) list.Add(t); }
+        }
+        if (list.Count == 0 && raw != null)
+        {
+            string cleaned = raw.Replace("\\\"", "\"");
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(cleaned, "([A-Za-z0-9_-]{8,64})"))
+            {
+                string t = ParseToken(m.Groups[1].Value);
+                if (t != null && !list.Contains(t)) list.Add(t);
+            }
+        }
+        if (list.Count == 0)
+        {
+            string legacy = ReadToken();
+            if (legacy != null) { legacy = ParseToken(legacy); if (legacy != null) list.Add(legacy); }
+        }
+        return list;
+    }
+
+    public static int LoadActiveAccount(List<string> accounts)
+    {
+        if (accounts == null || accounts.Count == 0) return -1;
+        int i = GetInt(LoadSettings(), "active_account", 0);
+        if (i < 0 || i >= accounts.Count) i = 0;
+        return i;
+    }
+
+    public static void SaveAccounts(List<string> accounts, int active)
+    {
+        try
+        {
+            Dictionary<string, object> s = LoadSettings();
+            s["accounts"] = accounts.ToArray();
+            s["active_account"] = active;
+            SaveSettings(s);
+        }
+        catch { }
+    }
+
+    // Real connection test: 1) public IP, 2) announce to panel,
+    // 3) DNS reachability (ping to the DNS server + HTTPS to the panel host).
+    public static bool TestConnection(string token, out string detail)
+    {
+        detail = "";
+        if (string.IsNullOrEmpty(token)) { detail = "No account linked yet."; return false; }
+        string ipErr;
+        string ip = ProbePublicIP(out ipErr);
+        if (ip == null) { detail = "Public IP: FAILED - " + (ipErr ?? "not found"); return false; }
+        detail = "Public IP: " + ip + "  OK";
+        string aErr;
+        if (!Announce(token, ip, out aErr)) { detail += "\r\nPanel register: FAILED - " + (aErr ?? "unknown"); return false; }
+        detail += "\r\nPanel register: OK";
+        int ms = PingMs();
+        detail += "\r\nDNS server " + ServerIP + ": " + (ms >= 0 ? ms + " ms OK" : "no reply");
+        if (ms < 0)
+        {
+            detail += "\r\nResult: FAILED";
+            return false;
+        }
+        detail += "\r\nResult: OK";
+        return true;
+    }
 }
 
 // One shared state for Compact + Mini (+ future Dashboard).
@@ -399,6 +519,8 @@ class AppState
     public readonly List<double> HistUp = new List<double>();
     public readonly List<double> HistPing = new List<double>();
     public string PublicIP;
+    public string AccountLabel = "No account";
+    public string TestMsg = "";
     public string RegMsg = "";
     public string Detail = "";
     public string Error = "";
@@ -425,12 +547,72 @@ class StateService
     public readonly AppState S = new AppState();
     Dictionary<string, long[]> prevCounters;
     DateTime prevAt;
-    string token;
+    public readonly List<string> Accounts = new List<string>();
+    public int ActiveAccount = -1;
     public StateService()
     {
-        token = AtlanCore.ReadToken();
         prevCounters = new Dictionary<string, long[]>();
         prevAt = DateTime.MinValue;
+        try
+        {
+            Accounts.AddRange(AtlanCore.LoadAccounts());
+            ActiveAccount = AtlanCore.LoadActiveAccount(Accounts);
+        }
+        catch { }
+        UpdateAccountLabel();
+    }
+
+    public string ActiveToken { get { return ActiveAccount >= 0 && ActiveAccount < Accounts.Count ? Accounts[ActiveAccount] : null; } }
+
+    void UpdateAccountLabel()
+    {
+        if (Accounts.Count == 0) S.AccountLabel = "No account linked";
+        else S.AccountLabel = "Account " + (ActiveAccount + 1) + " of " + Accounts.Count + "  ·  " + AtlanCore.ShortToken(ActiveToken);
+    }
+
+    // Add by pasted link; never breaks the current account on a bad paste.
+    public bool AddAccountByLink(string input, out string msg)
+    {
+        string tok = AtlanCore.ParseToken(input);
+        if (tok == null) { msg = "Link not recognized. Paste the DDNS link or your token."; return false; }
+        bool isNew = !Accounts.Contains(tok);
+        if (isNew) Accounts.Add(tok);
+        ActiveAccount = Accounts.IndexOf(tok);
+        AtlanCore.SaveAccounts(Accounts, ActiveAccount);
+        UpdateAccountLabel();
+        S.Raise();
+        msg = isNew ? "Account added and selected." : "That account is already saved. Selected it.";
+        return true;
+    }
+
+    public bool SwitchAccount(int idx)
+    {
+        if (idx < 0 || idx >= Accounts.Count || idx == ActiveAccount) return false;
+        ActiveAccount = idx;
+        AtlanCore.SaveAccounts(Accounts, ActiveAccount);
+        UpdateAccountLabel();
+        S.Raise();
+        return true;
+    }
+
+    public bool RemoveActiveAccount()
+    {
+        if (ActiveAccount < 0) return false;
+        Accounts.RemoveAt(ActiveAccount);
+        if (ActiveAccount >= Accounts.Count) ActiveAccount = Accounts.Count - 1;
+        AtlanCore.SaveAccounts(Accounts, ActiveAccount);
+        UpdateAccountLabel();
+        S.Raise();
+        return true;
+    }
+
+    public bool RunConnectionTest()
+    {
+        string d;
+        bool ok = AtlanCore.TestConnection(ActiveToken, out d);
+        S.TestMsg = d;
+        S.Raise();
+        return ok;
     }
 
     public void RefreshAll(bool announceIP)
@@ -481,7 +663,8 @@ class StateService
 
         if (announceIP)
         {
-            if (token == null) { S.RegMsg = "Token file not found next to the app."; S.PublicIP = null; }
+            string token = ActiveToken;
+            if (token == null) { S.RegMsg = "No account linked. Paste your link in the app."; S.PublicIP = null; }
             else
             {
                 string err; string ip = AtlanCore.ProbePublicIP(out err);
@@ -597,29 +780,50 @@ class PulseDot : Control
     protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
 }
 
-// Flat dark button
+// Flat dark button: soft gradient fill on primary, hover lift, disabled dim.
 class DarkBtn : Button
 {
     public bool Primary;
+    bool hover;
     public DarkBtn()
     {
-        FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 1;
-        FlatAppearance.BorderColor = Ink.Line; FlatAppearance.MouseOverBackColor = Ink.Elev;
+        FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
         BackColor = Ink.Card; ForeColor = Ink.Tx; Font = Paint2.F(11, FontStyle.Regular);
         Cursor = Cursors.Hand; Height = 38;
+        MouseEnter += delegate { hover = true; Invalidate(); };
+        MouseLeave += delegate { hover = false; Invalidate(); };
     }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (GraphicsPath p = Paint2.Rounded(ClientRectangle, 10))
+        Rectangle r = new Rectangle(0, hover && Enabled ? -1 : 0, Width, Height);
+        using (GraphicsPath p = Paint2.Rounded(r, 12))
         {
-            using (SolidBrush b = new SolidBrush(Primary ? (Enabled ? ColorTranslator.FromHtml("#0D7FB8") : Ink.Elev) : BackColor)) g.FillPath(b, p);
-            using (Pen pen = new Pen(Primary ? ColorTranslator.FromHtml("#2EA8E8") : Ink.Line)) g.DrawPath(pen, p);
+            Color c1, c2;
+            if (!Enabled) { c1 = Ink.Elev; c2 = Ink.Card; }
+            else if (Primary) { c1 = hover ? Ink.AccentLight : ColorTranslator.FromHtml("#0EA5E9"); c2 = hover ? ColorTranslator.FromHtml("#0EA5E9") : Ink.AccentDeep; }
+            else { c1 = hover ? ColorTranslator.FromHtml("#24385C") : ColorTranslator.FromHtml("#182740"); c2 = hover ? ColorTranslator.FromHtml("#1C2F4E") : ColorTranslator.FromHtml("#101B2F"); }
+            using (LinearGradientBrush br = new LinearGradientBrush(r, c1, c2, 90f)) g.FillPath(br, p);
+            using (Pen pen = new Pen(Primary ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, p);
+            using (SolidBrush b = new SolidBrush(Enabled ? ForeColor : Ink.Tx2))
+            {
+                StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                g.DrawString(Text, Font, b, r, sf);
+            }
         }
-        StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-        g.DrawString(Text, Font, new SolidBrush(ForeColor), ClientRectangle, sf);
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+// Text field for pasting an account link (modern dark look, no system chrome).
+class LinkTextBox : TextBox
+{
+    public LinkTextBox()
+    {
+        BorderStyle = BorderStyle.FixedSingle;
+        BackColor = Ink.Bg2; ForeColor = Ink.Tx;
+        Font = Paint2.F(10.5f, FontStyle.Regular);
+    }
 }
 
 // Compact form: host window. Owns Mini form, tray icon, timers, AppState.
@@ -636,9 +840,12 @@ class CompactForm : Form
     bool refreshQueued;
 
     PulseDot dot;
-    Label lblStatus, lblTimer, lblServer, lblDown, lblUp, lblPing, lblIP, lblReg, lblDetail, lblErr, lblSession;
+    Label lblStatus, lblTimer, lblServer, lblDown, lblUp, lblPing, lblIP, lblReg, lblDetail, lblErr, lblSession, lblAccount, lblNoteMsg;
     PowerBtn power;
-    DarkBtn btnRestore, btnRecheck;
+    DarkBtn btnRestore, btnRecheck, btnAddLink, btnTestLink, btnRemoveAcc;
+    LinkTextBox txtLink;
+    ComboBox cboAccounts;
+    bool syncingAccounts;
     Panel modeDashboard, modeCompact, modeMini;
     Dictionary<string, object> settings;
 
@@ -651,8 +858,8 @@ class CompactForm : Form
         StartPosition = FormStartPosition.Manual;
         int sx = AtlanCore.GetInt(settings, "compact_x", -1), sy = AtlanCore.GetInt(settings, "compact_y", -1);
         if (sx >= 0) Location = new Point(sx, sy); else StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 640);
-        MinimumSize = new Size(400, 600);
+        ClientSize = new Size(420, 830);
+        MinimumSize = new Size(400, 790);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         BackColor = Ink.Bg;
@@ -710,6 +917,24 @@ class CompactForm : Form
 
         // IP row
         y = y + 326;
+        // account row: active account selector + remove
+        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9, FontStyle.Bold); lblAccount.ForeColor = Ink.Cyan; lblAccount.Location = new Point(20, y); lblAccount.AutoSize = true; Controls.Add(lblAccount);
+        cboAccounts = new ComboBox(); cboAccounts.Location = new Point(20, y + 20); cboAccounts.Size = new Size(270, 24); cboAccounts.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboAccounts.BackColor = Ink.Bg2; cboAccounts.ForeColor = Ink.Tx; cboAccounts.Font = Paint2.F(10, FontStyle.Regular);
+        cboAccounts.SelectedIndexChanged += delegate { if (syncingAccounts) return; if (svc.SwitchAccount(cboAccounts.SelectedIndex)) { lblNoteMsg.Text = "Account switched."; QueueRefresh(true); } };
+        Controls.Add(cboAccounts);
+        btnRemoveAcc = new DarkBtn(); btnRemoveAcc.Text = "Remove"; btnRemoveAcc.Location = new Point(298, y + 18); btnRemoveAcc.Size = new Size(102, 28);
+        btnRemoveAcc.Click += delegate { if (svc.RemoveActiveAccount()) { lblNoteMsg.Text = "Account removed."; QueueRefresh(true); } };
+        Controls.Add(btnRemoveAcc);
+        // paste-link row
+        Label capLink = new Label(); capLink.Text = "Paste your link"; capLink.Font = Paint2.F(9, FontStyle.Regular); capLink.ForeColor = Ink.Tx2; capLink.Location = new Point(20, y + 52); capLink.AutoSize = true; Controls.Add(capLink);
+        txtLink = new LinkTextBox(); txtLink.Location = new Point(20, y + 68); txtLink.Size = new Size(270, 24); Controls.Add(txtLink);
+        btnAddLink = new DarkBtn(); btnAddLink.Text = "Add"; btnAddLink.Primary = true; btnAddLink.Location = new Point(298, y + 66); btnAddLink.Size = new Size(102, 28);
+        btnAddLink.Click += delegate { AddLinkFromBox(); }; Controls.Add(btnAddLink);
+        btnTestLink = new DarkBtn(); btnTestLink.Text = "Test connection"; btnTestLink.Location = new Point(20, y + 102); btnTestLink.Size = new Size(380, 32);
+        btnTestLink.Click += delegate { RunTestUi(); }; Controls.Add(btnTestLink);
+        lblNoteMsg = new Label(); lblNoteMsg.Text = ""; lblNoteMsg.Font = Paint2.F(9, FontStyle.Regular); lblNoteMsg.ForeColor = Ink.Tx2; lblNoteMsg.Location = new Point(20, y + 140); lblNoteMsg.Size = new Size(380, 16); lblNoteMsg.AutoSize = false; Controls.Add(lblNoteMsg);
+        y = y + 162;
         Label capIP = new Label(); capIP.Text = "Public IP (this line)"; capIP.Font = Paint2.F(10, FontStyle.Bold); capIP.ForeColor = Ink.Tx2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
         lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Paint2.F(15, FontStyle.Bold); lblIP.ForeColor = Ink.Tx; lblIP.Location = new Point(20, y + 22); lblIP.AutoSize = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Paint2.F(9.5f, FontStyle.Regular); lblReg.ForeColor = Ink.Tx2; lblReg.Location = new Point(20, y + 50); lblReg.AutoSize = true; Controls.Add(lblReg);
@@ -724,9 +949,9 @@ class CompactForm : Form
         btnRestore.Click += delegate { RestoreDns(); }; Controls.Add(btnRestore);
 
         lblDetail = new Label(); lblDetail.Font = Paint2.F(9, FontStyle.Regular); lblDetail.ForeColor = Ink.Tx2;
-        lblDetail.Location = new Point(20, y + 144); lblDetail.Size = new Size(380, 18); lblDetail.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(lblDetail);
+        lblDetail.Location = new Point(20, y + 146); lblDetail.Size = new Size(380, 18); lblDetail.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(lblDetail);
         lblErr = new Label(); lblErr.Font = Paint2.F(9.5f, FontStyle.Regular); lblErr.ForeColor = Ink.Err;
-        lblErr.Location = new Point(20, y + 164); lblErr.Size = new Size(380, 18); Controls.Add(lblErr);
+        lblErr.Location = new Point(20, y + 166); lblErr.Size = new Size(380, 18); Controls.Add(lblErr);
 
         // mode bar: Dashboard, Compact and Mini share one AppState
         Panel modes = new Panel(); modes.Location = new Point(20, ClientSize.Height - 54); modes.Size = new Size(380, 38); modes.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
@@ -852,6 +1077,9 @@ class CompactForm : Form
         lblDetail.Text = S.Detail;
         lblErr.Text = S.Error ?? "";
         lblSession.Text = "Session traffic: " + FormatBytes(S.SessionBytes) + (S.Since.HasValue ? "  -  since " + S.Since.Value.ToString("HH:mm") : "");
+        lblAccount.Text = S.AccountLabel;
+        if (!string.IsNullOrEmpty(S.TestMsg) && lblNoteMsg.Text != S.TestMsg.Replace("\r\n", "  ·  ")) lblNoteMsg.Text = S.TestMsg.Replace("\r\n", "  ·  ");
+        SyncAccountCombo();
         btnRestore.Enabled = !busy;
         btnRecheck.Enabled = !busy;
         tray.Text = "Atlan Breaker - " + S.StatusText;
@@ -885,6 +1113,53 @@ class CompactForm : Form
         power.Busy = b; power.Invalidate();
         btnRestore.Enabled = !b; btnRecheck.Enabled = !b;
         Cursor = b ? Cursors.WaitCursor : Cursors.Default;
+    }
+
+    void SyncAccountCombo()
+    {
+        if (cboAccounts == null) return;
+        syncingAccounts = true;
+        try
+        {
+            cboAccounts.Items.Clear();
+            for (int i = 0; i < svc.Accounts.Count; i++)
+                cboAccounts.Items.Add("Account " + (i + 1) + "  ·  " + AtlanCore.ShortToken(svc.Accounts[i]));
+            if (svc.Accounts.Count == 0) cboAccounts.Items.Add("No account linked");
+            cboAccounts.SelectedIndex = svc.Accounts.Count == 0 ? 0 : svc.ActiveAccount;
+            btnRemoveAcc.Enabled = svc.Accounts.Count > 0;
+        }
+        finally { syncingAccounts = false; }
+    }
+
+    void AddLinkFromBox()
+    {
+        string msg;
+        if (svc.AddAccountByLink(txtLink.Text, out msg))
+        {
+            txtLink.Clear();
+            lblNoteMsg.Text = msg;
+            lblNoteMsg.ForeColor = Ink.Ok;
+            QueueRefresh(true);
+        }
+        else
+        {
+            lblNoteMsg.Text = msg;
+            lblNoteMsg.ForeColor = Ink.Err;
+        }
+        UpdateUi();
+    }
+
+    void RunTestUi()
+    {
+        if (busy) return;
+        btnTestLink.Enabled = false;
+        lblNoteMsg.Text = "Testing…";
+        lblNoteMsg.ForeColor = Ink.Tx2;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            bool ok = svc.RunConnectionTest();
+            BeginInvoke(new Action(delegate { btnTestLink.Enabled = true; UpdateUi(); lblNoteMsg.ForeColor = ok ? Ink.Ok : Ink.Err; }));
+        });
     }
 
     // Shared power logic used by Compact power button, Mini power button, tray menu.
@@ -1008,6 +1283,29 @@ class CompactForm : Form
 
     public AppState State { get { return S; } }
     public bool IsBusy { get { return busy; } }
+
+    public bool SwitchAccountFrom(int idx)
+    {
+        if (svc.SwitchAccount(idx)) { UpdateUi(); return true; }
+        return false;
+    }
+
+    public bool AddAccountFrom(string link, out string msg)
+    {
+        bool ok = svc.AddAccountByLink(link, out msg);
+        if (ok) UpdateUi();
+        return ok;
+    }
+
+    public void RunTestFromDashboard()
+    {
+        if (busy) return;
+        ThreadPool.QueueUserWorkItem(delegate { svc.RunConnectionTest(); });
+    }
+
+    public int AccountCount() { return svc.Accounts.Count; }
+    public string AccountToken(int i) { return (i >= 0 && i < svc.Accounts.Count) ? svc.Accounts[i] : null; }
+    public int ActiveAccountIndex() { return svc.ActiveAccount; }
 }
 
 // Mini floating widget form. Reads the same AppState via host.
@@ -1264,8 +1562,11 @@ class DashboardForm : Form
     PulseDot dotD;
     Label lblStatusD, lblTimerD, lblCardSub, lblDCard, lblUpCard, lblPingCard, lblSrvSub;
     Label lblSessBig, lblSessSub, lblIPD, lblRegD, lblMapSub, lblTip2, lblSrvMs, lblSrvState, lblDetailD;
-    Label lblSessBig2, lblSessSince, lblDurD, lblErrD, lblElevD, lblSideStatus, lblChartMax;
+    Label lblSessBig2, lblSessSince, lblDurD, lblErrD, lblElevD, lblSideStatus, lblChartMax, lblAccD, lblTestD;
     DarkBtn btnConnectD;
+    LinkTextBox txtLinkD;
+    ComboBox cboAccD;
+    bool syncingD;
     SparkCtrl sparkD, sparkU, sparkP;
     ChartCtrl chart;
     System.Windows.Forms.Timer uiT;
@@ -1299,6 +1600,8 @@ class DashboardForm : Form
         NavItem(side, 92, "Dashboard", true, null);
         NavItem(side, 136, "Compact", false, delegate { host.FocusCompact(); });
         NavItem(side, 180, "Mini", false, delegate { host.ShowMini(); });
+        NavItem(side, 224, "Accounts", false, delegate { });
+        BuildSidebarAccounts(side);
         lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Ink.Tx2); lblSideStatus.BackColor = Ink.Bg2;
 
         // ---- topbar ----
@@ -1557,12 +1860,55 @@ class DashboardForm : Form
         btnConnectD.Primary = !S.IsOn;
         btnConnectD.Enabled = !host.IsBusy;
         btnConnectD.Invalidate();
+        lblAccD.Text = S.AccountLabel;
+        SyncDashCombo();
+        lblTestD.Text = S.TestMsg;
         double mx = 0;
         foreach (double v in S.HistDown) if (v > mx) mx = v;
         foreach (double v in S.HistUp) if (v > mx) mx = v;
         lblChartMax.Text = mx > 0 ? "max " + mx.ToString("0.0") + " Mbps" : "";
         lblChartMax.Location = new Point(cChartWidth() - lblChartMax.Width - 16, 34);
         sparkD.Invalidate(); sparkU.Invalidate(); sparkP.Invalidate(); chart.Invalidate();
+    }
+
+    // Account controls live in the sidebar (shared service, same as Compact).
+    void BuildSidebarAccounts(Panel side)
+    {
+        Lab(side, 16, 232, "Account", 10, FontStyle.Bold, Ink.Tx2).BackColor = Ink.Bg2;
+        lblAccD = Lab(side, 16, 254, "", 9, FontStyle.Bold, Ink.Cyan); lblAccD.BackColor = Ink.Bg2;
+        cboAccD = new ComboBox(); cboAccD.Location = new Point(16, 278); cboAccD.Size = new Size(176, 24); cboAccD.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboAccD.BackColor = Ink.Bg2; cboAccD.ForeColor = Ink.Tx; cboAccD.Font = Paint2.F(10, FontStyle.Regular);
+        cboAccD.SelectedIndexChanged += delegate { if (syncingD) return; if (host.SwitchAccountFrom(cboAccD.SelectedIndex)) host.QueueRefresh(true); };
+        side.Controls.Add(cboAccD);
+        Lab(side, 16, 310, "Paste your link", 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        txtLinkD = new LinkTextBox(); txtLinkD.Location = new Point(16, 330); txtLinkD.Size = new Size(118, 24); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.Location = new Point(140, 328); bAddD.Size = new Size(52, 28);
+        bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
+        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.Location = new Point(16, 364); bTestD.Size = new Size(176, 32);
+        bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
+        lblTestD = LabW(side, 16, 402, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
+    }
+
+    void SyncDashCombo()
+    {
+        if (cboAccD == null) return;
+        syncingD = true;
+        try
+        {
+            cboAccD.Items.Clear();
+            for (int i = 0; i < host.AccountCount(); i++)
+                cboAccD.Items.Add("Account " + (i + 1) + "  ·  " + AtlanCore.ShortToken(host.AccountToken(i)));
+            if (host.AccountCount() == 0) cboAccD.Items.Add("No account linked");
+            cboAccD.SelectedIndex = host.AccountCount() == 0 ? 0 : host.ActiveAccountIndex();
+        }
+        finally { syncingD = false; }
+    }
+
+    void AddDashLink()
+    {
+        string msg;
+        if (host.AddAccountFrom(txtLinkD.Text, out msg)) { txtLinkD.Clear(); lblTestD.Text = msg; host.QueueRefresh(true); }
+        else lblTestD.Text = msg;
     }
 
     int cChartWidth() { return 412; }
