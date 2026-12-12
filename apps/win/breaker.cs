@@ -815,14 +815,99 @@ class DarkBtn : Button
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
-// Text field for pasting an account link (modern dark look, no system chrome).
+// Rounded text field for pasting an account link. Own paint = modern look,
+// focus ring, and a placeholder drawn by the text itself (cleared on focus).
 class LinkTextBox : TextBox
 {
+    public string Placeholder = "https://…/ddns/…";
+    bool focused;
     public LinkTextBox()
     {
         BorderStyle = BorderStyle.FixedSingle;
         BackColor = Ink.Bg2; ForeColor = Ink.Tx;
         Font = Paint2.F(10.5f, FontStyle.Regular);
+        Height = 36;
+        GotFocus += delegate { focused = true; if (Text == Placeholder) { Text = ""; ForeColor = Ink.Tx; } };
+        LostFocus += delegate { focused = false; if (Text.Trim().Length == 0) { Text = Placeholder; ForeColor = Ink.Tx2; } };
+        TextChanged += delegate { ForeColor = Text == Placeholder ? Ink.Tx2 : Ink.Tx; };
+        Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Color edge = focused ? Ink.AccentLight : Ink.Line;
+            using (GraphicsPath p = Paint2.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 10))
+            {
+                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, p);
+                using (Pen pen = new Pen(edge, focused ? 2f : 1f)) g.DrawPath(pen, p);
+            }
+        };
+    }
+    public string RealText { get { return Text == Placeholder ? "" : Text; } }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+// One account row: avatar initial, label, masked token, selected check,
+// trash icon. Whole row clickable = switch account (no system dropdown).
+class AccountRow : Control
+{
+    public string LabelText = "";
+    public string SubText = "";
+    public bool Selected;
+    public int Index = -1;
+    bool hover, hoverDel;
+    public event EventHandler Pick;
+    public event EventHandler Delete;
+    public AccountRow()
+    {
+        Height = 44; Cursor = Cursors.Hand; TabStop = false;
+        MouseEnter += delegate { hover = true; Invalidate(); };
+        MouseLeave += delegate { hover = false; hoverDel = false; Invalidate(); };
+        MouseMove += delegate(object s, MouseEventArgs e) { bool d = e.X >= Width - 38; if (d != hoverDel) { hoverDel = d; Cursor = d ? Cursors.Hand : Cursors.Hand; Invalidate(); } };
+        MouseDown += delegate(object s, MouseEventArgs e)
+        {
+            if (e.X >= Width - 38) { EventHandler h = Delete; if (h != null) h(this, EventArgs.Empty); }
+            else { EventHandler h = Pick; if (h != null) h(this, EventArgs.Empty); }
+        };
+    }
+    string Initial { get { return LabelText.Length > 0 ? LabelText.Substring(0, 1).ToUpperInvariant() : "A"; } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 1, Width - 1, Height - 2);
+        using (GraphicsPath p = Paint2.Rounded(r, 12))
+        {
+            Color fill = Selected ? ColorTranslator.FromHtml("#12324A") : (hover ? Ink.Elev : Ink.Bg2);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
+            using (Pen pen = new Pen(Selected ? Ink.AccentLight : Ink.Line)) g.DrawPath(pen, p);
+        }
+        // avatar bubble
+        Rectangle av = new Rectangle(10, 8, 28, 28);
+        using (GraphicsPath p = new GraphicsPath()) { p.AddEllipse(av); using (SolidBrush b = new SolidBrush(Selected ? Ink.AccentDeep : Ink.Elev)) g.FillPath(b, p); }
+        using (Font f = Paint2.F(11, FontStyle.Bold))
+        using (SolidBrush b = new SolidBrush(Color.White))
+        {
+            StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+            g.DrawString(Initial, f, b, av, sf);
+        }
+        using (Font f = Paint2.F(10.5f, Selected ? FontStyle.Bold : FontStyle.Regular))
+        using (SolidBrush b = new SolidBrush(Ink.Tx))
+            g.DrawString(LabelText, f, b, new RectangleF(46, 5, Width - 150, 18), new StringFormat());
+        using (Font f = Paint2.F(9, FontStyle.Regular))
+        using (SolidBrush b = new SolidBrush(Ink.Tx2))
+            g.DrawString(SubText, f, b, new RectangleF(46, 24, Width - 150, 16), new StringFormat());
+        if (Selected)
+        {
+            using (Pen pen = new Pen(Ink.Ok, 2.5f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; g.DrawLines(pen, new Point[] { new Point(Width - 78, 24), new Point(Width - 70, 32), new Point(Width - 54, 14) }); }
+        }
+        // trash (vector, no emoji)
+        int tx = Width - 30, ty = 13;
+        Color tc = hoverDel ? Ink.Err : Ink.Tx2;
+        using (Pen pen = new Pen(tc, 1.8f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
+            g.DrawLine(pen, tx - 7, ty, tx + 7, ty);
+            g.DrawLine(pen, tx - 2, ty - 5, tx + 2, ty - 5);
+            g.DrawRectangle(pen, tx - 6, ty + 2, 12, 14);
+            g.DrawLine(pen, tx - 2, ty + 6, tx - 2, ty + 12);
+            g.DrawLine(pen, tx + 2, ty + 6, tx + 2, ty + 12);
+        }
     }
 }
 
@@ -842,9 +927,9 @@ class CompactForm : Form
     PulseDot dot;
     Label lblStatus, lblTimer, lblServer, lblDown, lblUp, lblPing, lblIP, lblReg, lblDetail, lblErr, lblSession, lblAccount, lblNoteMsg;
     PowerBtn power;
-    DarkBtn btnRestore, btnRecheck, btnAddLink, btnTestLink, btnRemoveAcc;
+    DarkBtn btnRestore, btnRecheck, btnAddLink, btnTestLink, btnPasteLink;
     LinkTextBox txtLink;
-    ComboBox cboAccounts;
+    Panel accList;
     bool syncingAccounts;
     Panel modeDashboard, modeCompact, modeMini;
     Dictionary<string, object> settings;
@@ -858,8 +943,8 @@ class CompactForm : Form
         StartPosition = FormStartPosition.Manual;
         int sx = AtlanCore.GetInt(settings, "compact_x", -1), sy = AtlanCore.GetInt(settings, "compact_y", -1);
         if (sx >= 0) Location = new Point(sx, sy); else StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 830);
-        MinimumSize = new Size(400, 790);
+        ClientSize = new Size(420, 980);
+        MinimumSize = new Size(400, 940);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         BackColor = Ink.Bg;
@@ -917,24 +1002,29 @@ class CompactForm : Form
 
         // IP row
         y = y + 326;
-        // account row: active account selector + remove
-        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9, FontStyle.Bold); lblAccount.ForeColor = Ink.Cyan; lblAccount.Location = new Point(20, y); lblAccount.AutoSize = true; Controls.Add(lblAccount);
-        cboAccounts = new ComboBox(); cboAccounts.Location = new Point(20, y + 20); cboAccounts.Size = new Size(270, 24); cboAccounts.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboAccounts.BackColor = Ink.Bg2; cboAccounts.ForeColor = Ink.Tx; cboAccounts.Font = Paint2.F(10, FontStyle.Regular);
-        cboAccounts.SelectedIndexChanged += delegate { if (syncingAccounts) return; if (svc.SwitchAccount(cboAccounts.SelectedIndex)) { lblNoteMsg.Text = "Account switched."; QueueRefresh(true); } };
-        Controls.Add(cboAccounts);
-        btnRemoveAcc = new DarkBtn(); btnRemoveAcc.Text = "Remove"; btnRemoveAcc.Location = new Point(298, y + 18); btnRemoveAcc.Size = new Size(102, 28);
-        btnRemoveAcc.Click += delegate { if (svc.RemoveActiveAccount()) { lblNoteMsg.Text = "Account removed."; QueueRefresh(true); } };
-        Controls.Add(btnRemoveAcc);
-        // paste-link row
-        Label capLink = new Label(); capLink.Text = "Paste your link"; capLink.Font = Paint2.F(9, FontStyle.Regular); capLink.ForeColor = Ink.Tx2; capLink.Location = new Point(20, y + 52); capLink.AutoSize = true; Controls.Add(capLink);
-        txtLink = new LinkTextBox(); txtLink.Location = new Point(20, y + 68); txtLink.Size = new Size(270, 24); Controls.Add(txtLink);
-        btnAddLink = new DarkBtn(); btnAddLink.Text = "Add"; btnAddLink.Primary = true; btnAddLink.Location = new Point(298, y + 66); btnAddLink.Size = new Size(102, 28);
-        btnAddLink.Click += delegate { AddLinkFromBox(); }; Controls.Add(btnAddLink);
-        btnTestLink = new DarkBtn(); btnTestLink.Text = "Test connection"; btnTestLink.Location = new Point(20, y + 102); btnTestLink.Size = new Size(380, 32);
-        btnTestLink.Click += delegate { RunTestUi(); }; Controls.Add(btnTestLink);
-        lblNoteMsg = new Label(); lblNoteMsg.Text = ""; lblNoteMsg.Font = Paint2.F(9, FontStyle.Regular); lblNoteMsg.ForeColor = Ink.Tx2; lblNoteMsg.Location = new Point(20, y + 140); lblNoteMsg.Size = new Size(380, 16); lblNoteMsg.AutoSize = false; Controls.Add(lblNoteMsg);
-        y = y + 162;
+        // account card (ui-ux-pro-max forms: heading, labeled field, helper text,
+        // inline feedback; accounts as selectable rows, not a system dropdown)
+        Panel accCard = new Panel(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 284); accCard.BackColor = Ink.Card;
+        accCard.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath pp = Paint2.Rounded(accCard.ClientRectangle, 16)) { using (SolidBrush b = new SolidBrush(Ink.Card)) g.FillPath(b, pp); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, pp); }
+        };
+        Controls.Add(accCard);
+        Label capAcc = new Label(); capAcc.Text = "Accounts"; capAcc.Font = Paint2.F(12, FontStyle.Bold); capAcc.ForeColor = Ink.Tx; capAcc.Location = new Point(16, 12); capAcc.AutoSize = true; capAcc.BackColor = Ink.Card; accCard.Controls.Add(capAcc);
+        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9.5f, FontStyle.Regular); lblAccount.ForeColor = Ink.Tx2; lblAccount.Location = new Point(16, 34); lblAccount.AutoSize = true; lblAccount.BackColor = Ink.Card; accCard.Controls.Add(lblAccount);
+        accList = new Panel(); accList.Location = new Point(14, 56); accList.Size = new Size(352, 94); accList.BackColor = Ink.Card; accList.AutoScroll = true; accCard.Controls.Add(accList);
+        Label capLink = new Label(); capLink.Text = "Account link"; capLink.Font = Paint2.F(9.5f, FontStyle.Bold); capLink.ForeColor = Ink.Tx; capLink.Location = new Point(16, 158); capLink.AutoSize = true; capLink.BackColor = Ink.Card; accCard.Controls.Add(capLink);
+        txtLink = new LinkTextBox(); txtLink.Placeholder = "Paste link from the panel"; txtLink.Location = new Point(16, 178); txtLink.Size = new Size(196, 36); accCard.Controls.Add(txtLink);
+        btnPasteLink = new DarkBtn(); btnPasteLink.Text = "Paste"; btnPasteLink.Location = new Point(218, 178); btnPasteLink.Size = new Size(66, 36);
+        btnPasteLink.Click += delegate { try { txtLink.Text = Clipboard.GetText(); txtLink.ForeColor = Ink.Tx; txtLink.Focus(); } catch { } }; accCard.Controls.Add(btnPasteLink);
+        btnAddLink = new DarkBtn(); btnAddLink.Text = "Add"; btnAddLink.Primary = true; btnAddLink.Location = new Point(290, 178); btnAddLink.Size = new Size(74, 36);
+        btnAddLink.Click += delegate { AddLinkFromBox(); }; accCard.Controls.Add(btnAddLink);
+        Label helpLink = new Label(); helpLink.Text = "You get this link from your panel. Paste it here."; helpLink.Font = Paint2.F(8.5f, FontStyle.Regular); helpLink.ForeColor = Ink.Tx2; helpLink.Location = new Point(16, 218); helpLink.AutoSize = true; helpLink.BackColor = Ink.Card; accCard.Controls.Add(helpLink);
+        btnTestLink = new DarkBtn(); btnTestLink.Text = "Test connection"; btnTestLink.Location = new Point(16, 236); btnTestLink.Size = new Size(348, 36);
+        btnTestLink.Click += delegate { RunTestUi(); }; accCard.Controls.Add(btnTestLink);
+        lblNoteMsg = new Label(); lblNoteMsg.Text = ""; lblNoteMsg.Font = Paint2.F(9, FontStyle.Regular); lblNoteMsg.ForeColor = Ink.Tx2; lblNoteMsg.Location = new Point(20, y + 290); lblNoteMsg.Size = new Size(380, 16); lblNoteMsg.AutoSize = false; Controls.Add(lblNoteMsg);
+        y = y + 312;
         Label capIP = new Label(); capIP.Text = "Public IP (this line)"; capIP.Font = Paint2.F(10, FontStyle.Bold); capIP.ForeColor = Ink.Tx2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
         lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Paint2.F(15, FontStyle.Bold); lblIP.ForeColor = Ink.Tx; lblIP.Location = new Point(20, y + 22); lblIP.AutoSize = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Paint2.F(9.5f, FontStyle.Regular); lblReg.ForeColor = Ink.Tx2; lblReg.Location = new Point(20, y + 50); lblReg.AutoSize = true; Controls.Add(lblReg);
@@ -1117,16 +1207,33 @@ class CompactForm : Form
 
     void SyncAccountCombo()
     {
-        if (cboAccounts == null) return;
+        if (accList == null) return;
         syncingAccounts = true;
         try
         {
-            cboAccounts.Items.Clear();
-            for (int i = 0; i < svc.Accounts.Count; i++)
-                cboAccounts.Items.Add("Account " + (i + 1) + "  ·  " + AtlanCore.ShortToken(svc.Accounts[i]));
-            if (svc.Accounts.Count == 0) cboAccounts.Items.Add("No account linked");
-            cboAccounts.SelectedIndex = svc.Accounts.Count == 0 ? 0 : svc.ActiveAccount;
-            btnRemoveAcc.Enabled = svc.Accounts.Count > 0;
+            accList.Controls.Clear();
+            if (svc.Accounts.Count == 0)
+            {
+                Label none = new Label(); none.Text = "No account yet. Paste your link below."; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Card; accList.Controls.Add(none);
+            }
+            else
+            {
+                int top = 0;
+                for (int i = 0; i < svc.Accounts.Count; i++)
+                {
+                    int idx = i;
+                    AccountRow row = new AccountRow();
+                    row.Index = idx;
+                    row.LabelText = "Account " + (idx + 1);
+                    row.SubText = AtlanCore.ShortToken(svc.Accounts[idx]);
+                    row.Selected = idx == svc.ActiveAccount;
+                    row.Location = new Point(0, top); row.Size = new Size(332, 44);
+                    row.Pick += delegate { if (svc.SwitchAccount(idx)) { lblNoteMsg.Text = "Account switched."; lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); } };
+                    row.Delete += delegate { if (svc.ActiveAccount != idx) { int cur = svc.ActiveAccount; if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); } } else svc.RemoveActiveAccount(); lblNoteMsg.Text = "Account removed."; lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); };
+                    accList.Controls.Add(row);
+                    top += 50;
+                }
+            }
         }
         finally { syncingAccounts = false; }
     }
@@ -1134,7 +1241,8 @@ class CompactForm : Form
     void AddLinkFromBox()
     {
         string msg;
-        if (svc.AddAccountByLink(txtLink.Text, out msg))
+        string raw = txtLink.RealText;
+        if (svc.AddAccountByLink(raw, out msg))
         {
             txtLink.Clear();
             lblNoteMsg.Text = msg;
@@ -1145,6 +1253,7 @@ class CompactForm : Form
         {
             lblNoteMsg.Text = msg;
             lblNoteMsg.ForeColor = Ink.Err;
+            txtLink.Focus();
         }
         UpdateUi();
     }
@@ -1880,13 +1989,14 @@ class DashboardForm : Form
         cboAccD.BackColor = Ink.Bg2; cboAccD.ForeColor = Ink.Tx; cboAccD.Font = Paint2.F(10, FontStyle.Regular);
         cboAccD.SelectedIndexChanged += delegate { if (syncingD) return; if (host.SwitchAccountFrom(cboAccD.SelectedIndex)) host.QueueRefresh(true); };
         side.Controls.Add(cboAccD);
-        Lab(side, 16, 310, "Paste your link", 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
-        txtLinkD = new LinkTextBox(); txtLinkD.Location = new Point(16, 330); txtLinkD.Size = new Size(118, 24); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.Location = new Point(140, 328); bAddD.Size = new Size(52, 28);
+        Lab(side, 16, 310, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 330); txtLinkD.Size = new Size(118, 36); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.Location = new Point(140, 330); bAddD.Size = new Size(52, 36);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.Location = new Point(16, 364); bTestD.Size = new Size(176, 32);
+        Lab(side, 16, 370, "You get this link from your panel.", 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.Location = new Point(16, 390); bTestD.Size = new Size(176, 32);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 402, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
+        lblTestD = LabW(side, 16, 428, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
     }
 
     void SyncDashCombo()
@@ -1907,7 +2017,7 @@ class DashboardForm : Form
     void AddDashLink()
     {
         string msg;
-        if (host.AddAccountFrom(txtLinkD.Text, out msg)) { txtLinkD.Clear(); lblTestD.Text = msg; host.QueueRefresh(true); }
+        if (host.AddAccountFrom(txtLinkD.RealText, out msg)) { txtLinkD.Clear(); lblTestD.Text = msg; host.QueueRefresh(true); }
         else lblTestD.Text = msg;
     }
 
