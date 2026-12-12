@@ -913,9 +913,9 @@ class CompactForm : Form
         FluentCard stats = new FluentCard(); stats.Location = new Point(20, y + 234); stats.Size = new Size(380, 78);
         Panel div1 = new Panel(); div1.Location = new Point(134, 16); div1.Size = new Size(1, 46); div1.BackColor = Theme.Stroke; stats.Controls.Add(div1);
         Panel div2 = new Panel(); div2.Location = new Point(256, 16); div2.Size = new Size(1, 46); div2.BackColor = Theme.Stroke; stats.Controls.Add(div2);
-        lblDown = StatCol(stats, 18, UiText.Download, Theme.Accent);
-        lblUp = StatCol(stats, 140, UiText.Upload, Theme.Violet);
-        lblPing = StatCol(stats, 262, UiText.Latency, Theme.Ok);
+        lblDown = StatCol(stats, 18, UiText.Download, Theme.Accent, "download");
+        lblUp = StatCol(stats, 140, UiText.Upload, Theme.Violet, "upload");
+        lblPing = StatCol(stats, 262, UiText.Latency, Theme.Ok, "latency");
         Controls.Add(stats);
 
         // IP row
@@ -940,7 +940,7 @@ class CompactForm : Form
         Label capIP = new Label(); capIP.Text = UiText.PublicIP; capIP.Font = Theme.FontAuto(capIP.Text, 10, FontStyle.Bold); capIP.ForeColor = Theme.Text2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
         lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(15, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(168, 24); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblReg.ForeColor = Theme.Text2; lblReg.Location = new Point(20, y + 46); lblReg.AutoSize = true; Controls.Add(lblReg);
-        btnRecheck = new FluentButton(); btnRecheck.Text = UiText.ReRegister; btnRecheck.Variant = FluentButtonVariant.Standard; btnRecheck.Location = new Point(208, y + 22); btnRecheck.Size = new Size(192, 36);
+        btnRecheck = new FluentButton(); btnRecheck.Text = UiText.ReRegister; btnRecheck.IconKind = "refresh"; btnRecheck.Variant = FluentButtonVariant.Standard; btnRecheck.Location = new Point(208, y + 22); btnRecheck.Size = new Size(192, 36);
         btnRecheck.Click += delegate { QueueRefresh(true); }; Controls.Add(btnRecheck);
 
         lblSession = new Label(); lblSession.Text = UiText.Session + ": -"; lblSession.Font = Theme.FontAuto(lblSession.Text, 9.5f, FontStyle.Regular); lblSession.ForeColor = Theme.Text2;
@@ -1043,10 +1043,17 @@ class CompactForm : Form
         return p;
     }
 
-    Label StatCol(Panel parent, int x, string cap, Color col)
+    Label StatCol(Panel parent, int x, string cap, Color col, string iconKind)
     {
-        Label c = new Label(); c.Text = cap; c.Font = Theme.FontAuto(c.Text, 9.5f, FontStyle.Regular); c.ForeColor = Theme.Text2; c.Location = new Point(x, 10); c.AutoSize = true; c.BackColor = Theme.Card; parent.Controls.Add(c);
-        Label v = new Label(); v.Text = "-"; v.Font = Theme.Font(16, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(x, 28); v.AutoSize = true; v.BackColor = Theme.Card; parent.Controls.Add(v);
+        string glyph = Theme.IconGlyph(iconKind);
+        int tx = x;
+        if (glyph != null)
+        {
+            Label ic = new Label(); ic.Text = glyph; ic.Font = Theme.IconFont(13f); ic.ForeColor = Theme.Text2; ic.Location = new Point(x, 10); ic.AutoSize = true; ic.BackColor = Theme.Card; parent.Controls.Add(ic);
+            tx = x + 22;
+        }
+        Label c = new Label(); c.Text = cap; c.Font = Theme.FontAuto(c.Text, 9.5f, FontStyle.Regular); c.ForeColor = Theme.Text2; c.Location = new Point(tx, 10); c.AutoSize = true; c.BackColor = Theme.Card; parent.Controls.Add(c);
+        Label v = new Label(); v.Text = "-"; v.Font = Theme.Font(16, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(tx, 28); v.AutoSize = true; v.BackColor = Theme.Card; parent.Controls.Add(v);
         return v;
     }
 
@@ -1628,10 +1635,10 @@ class DashboardForm : Form
         side.Controls.Add(mark);
         Lab(side, 54, 23, UiText.AppTitle, 9, FontStyle.Bold, Theme.Text).BackColor = Theme.CardAlt;
         Lab(side, 54, 42, UiText.Tagline, 7.5f, FontStyle.Regular, Theme.Text2).BackColor = Theme.CardAlt;
-        NavItem(side, 92, UiText.Dashboard, true, null);
-        NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); });
-        NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); });
-        NavItem(side, 224, UiText.Accounts, false, delegate { });
+        NavItem(side, 92, UiText.Dashboard, true, null, "home");
+        NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); }, "compact");
+        NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); }, "mini");
+        NavItem(side, 224, UiText.Accounts, false, delegate { }, "accounts");
         BuildSidebarAccounts(side);
         lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Theme.Text2); lblSideStatus.BackColor = Theme.CardAlt;
 
@@ -1658,23 +1665,27 @@ class DashboardForm : Form
         lblCardSub = LabW(cConn, 74, 52, 150, 44, "-", 9f, FontStyle.Regular, Theme.Text2);
 
         FluentCard cDown = Card(480, 70, 168, 104);
-        Lab(cDown, 16, 12, UiText.Download, 10, FontStyle.Regular, Theme.Text2);
-        lblDCard = Lab(cDown, 16, 30, "-", 20, FontStyle.Bold, Theme.Text);
+        int gxDown = CardGlyph(cDown, 16, 12, "download");
+        Lab(cDown, gxDown, 12, UiText.Download, 10, FontStyle.Regular, Theme.Text2);
+        lblDCard = Lab(cDown, gxDown, 30, "-", 20, FontStyle.Bold, Theme.Text);
         sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 66); sparkD.Size = new Size(136, 26); sparkD.LineCol = Theme.Accent; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
 
         FluentCard cUp = Card(660, 70, 168, 104);
-        Lab(cUp, 16, 12, UiText.Upload, 10, FontStyle.Regular, Theme.Text2);
-        lblUpCard = Lab(cUp, 16, 30, "-", 20, FontStyle.Bold, Theme.Text);
+        int gxUp = CardGlyph(cUp, 16, 12, "upload");
+        Lab(cUp, gxUp, 12, UiText.Upload, 10, FontStyle.Regular, Theme.Text2);
+        lblUpCard = Lab(cUp, gxUp, 30, "-", 20, FontStyle.Bold, Theme.Text);
         sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 66); sparkU.Size = new Size(136, 26); sparkU.LineCol = Theme.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
 
         FluentCard cPing = Card(840, 70, 168, 104);
-        Lab(cPing, 16, 12, UiText.Latency, 10, FontStyle.Regular, Theme.Text2);
-        lblPingCard = Lab(cPing, 16, 30, "-", 20, FontStyle.Bold, Theme.Text);
+        int gxPing = CardGlyph(cPing, 16, 12, "latency");
+        Lab(cPing, gxPing, 12, UiText.Latency, 10, FontStyle.Regular, Theme.Text2);
+        lblPingCard = Lab(cPing, gxPing, 30, "-", 20, FontStyle.Bold, Theme.Text);
         sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 66); sparkP.Size = new Size(136, 26); sparkP.LineCol = Theme.Info; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
 
         FluentCard cSrv = Card(1020, 70, 160, 104);
-        Lab(cSrv, 16, 12, UiText.Server, 10, FontStyle.Regular, Theme.Text2);
-        Lab(cSrv, 16, 32, "Atlan DNS", 15, FontStyle.Bold, Theme.Text);
+        int gxSrv = CardGlyph(cSrv, 16, 12, "globe");
+        Lab(cSrv, gxSrv, 12, UiText.Server, 10, FontStyle.Regular, Theme.Text2);
+        Lab(cSrv, gxSrv, 32, "Atlan DNS", 15, FontStyle.Bold, Theme.Text);
         lblSrvSub = LabW(cSrv, 16, 52, 136, 50, "-", 8.5f, FontStyle.Regular, Theme.Text2); lblSrvSub.AutoEllipsis = true;
 
         // ---- middle row ----
@@ -1703,7 +1714,7 @@ class DashboardForm : Form
         btnConnectD.Click += delegate { host.TogglePower(); }; cAct.Controls.Add(btnConnectD);
         FluentButton bRestore = new FluentButton(); bRestore.Text = UiText.Restore; bRestore.Variant = FluentButtonVariant.Standard; bRestore.IconKind = "restore";         bRestore.Location = new Point(16, 94); bRestore.Size = new Size(244, 44);
         bRestore.Click += delegate { host.RestoreDns(); }; cAct.Controls.Add(bRestore);
-        FluentButton bReg = new FluentButton(); bReg.Text = UiText.ReRegister; bReg.Variant = FluentButtonVariant.Standard; bReg.IconKind = "test";         bReg.Location = new Point(16, 146); bReg.Size = new Size(244, 44);
+        FluentButton bReg = new FluentButton(); bReg.Text = UiText.ReRegister; bReg.Variant = FluentButtonVariant.Standard; bReg.IconKind = "refresh";         bReg.Location = new Point(16, 146); bReg.Size = new Size(244, 44);
         bReg.Click += delegate { host.QueueRefresh(true); }; cAct.Controls.Add(bReg);
 
         // ---- bottom row ----
@@ -1773,6 +1784,17 @@ class DashboardForm : Form
         return p;
     }
 
+    // Small Fluent glyph left of a metric caption; returns caption x (shifted right when glyph present).
+    int CardGlyph(Control parent, int x, int y, string kind)
+    {
+        string glyph = Theme.IconGlyph(kind);
+        if (glyph == null) return x;
+        Label ic = new Label(); ic.Text = glyph; ic.Font = Theme.IconFont(14f); ic.ForeColor = Theme.Text2;
+        ic.Location = new Point(x, y); ic.AutoSize = true; ic.BackColor = Color.Transparent;
+        parent.Controls.Add(ic);
+        return x + 24;
+    }
+
     Label Lab(Control parent, int x, int y, string text, float size, FontStyle st, Color col)
     {
         Label l = new Label(); l.Text = text; l.Font = Theme.FontAuto(text, size, st); l.ForeColor = col;
@@ -1788,10 +1810,11 @@ class DashboardForm : Form
         return l;
     }
 
-    void NavItem(Panel parent, int y, string text, bool on, EventHandler click)
+    void NavItem(Panel parent, int y, string text, bool on, EventHandler click, string iconKind)
     {
         NavItemPanel ni = new NavItemPanel(); ni.Location = new Point(14, y); ni.Size = new Size(180, 36);
         ni.Text = text;
+        ni.IconKind = iconKind;
         ni.Selected = on;
         ni.BackColor = Theme.CardAlt;
         if (click != null) ni.Click += click;

@@ -53,6 +53,8 @@ static class Theme
     static PrivateFontCollection _fontPfc;
     static readonly object _fontLock = new object();
     static FontFamily _fontLatin;
+    static FontFamily _fontIcon;
+    static bool _fontIconTried;
 
     public static void Load()
     {
@@ -176,6 +178,73 @@ static class Theme
             _fontLatin = resolved;
             return _fontLatin;
         }
+    }
+
+    // Icon font family: Segoe Fluent Icons -> Segoe MDL2 Assets -> null
+    // (null = caller falls back to hand-drawn vector paint). Resolved
+    // once and cached for process lifetime, same pattern as LatinFamily.
+    // Probe = construct + instantiate; unknown family constructs as a
+    // generic fallback in GDI+, so a disposed-instance check is needed:
+    // a missing family reports Name != requested name.
+    static FontFamily IconFamily()
+    {
+        if (_fontIconTried) return _fontIcon;
+        lock (_fontLock)
+        {
+            if (_fontIconTried) return _fontIcon;
+            _fontIconTried = true;
+            foreach (string name in new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
+            {
+                try
+                {
+                    FontFamily f = new FontFamily(name);
+                    if (!string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        f.Dispose();
+                        continue;
+                    }
+                    using (Font probe = new Font(f, 10f)) { GC.KeepAlive(probe); }
+                    _fontIcon = f;
+                    return _fontIcon;
+                }
+                catch { }
+            }
+            _fontIcon = null;
+            return null;
+        }
+    }
+
+    // Fluent glyph for an icon kind, or null when kind unknown / no icon font.
+    public static string IconGlyph(string kind)
+    {
+        if (IconFamily() == null || string.IsNullOrEmpty(kind)) return null;
+        char cp;
+        switch (kind)
+        {
+            case "add": cp = '\uE710'; break;
+            case "link": cp = '\uE71B'; break;
+            case "test": cp = '\uE73E'; break;
+            case "refresh": cp = '\uE72C'; break;
+            case "restore": cp = '\uE7A7'; break;
+            case "download": cp = '\uE896'; break;
+            case "upload": cp = '\uE898'; break;
+            case "latency": cp = '\uE9D9'; break;
+            case "globe": cp = '\uE774'; break;
+            case "home": cp = '\uE80F'; break;
+            case "compact": cp = '\uE9E9'; break;
+            case "mini": cp = '\uE8A7'; break;
+            case "accounts": cp = '\uE77B'; break;
+            default: return null;
+        }
+        return cp.ToString();
+    }
+
+    // Small icon font for glyphs (callers own/dispose the Font).
+    public static Font IconFont(float size)
+    {
+        FontFamily ff = IconFamily();
+        if (ff == null) return null;
+        return new Font(ff, size, FontStyle.Regular, GraphicsUnit.Point);
     }
 
     // Latin/UI font: Segoe UI Variable Text -> Segoe UI.
@@ -339,6 +408,7 @@ class FluentButton : Button
         else if (kind == "link") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawArc(pen, x - 2, y, 12, 12, 180, 180); g.DrawArc(pen, x + 2, y + 8, 12, 12, 180, 180); g.DrawLine(pen, x + 3, y + 10, x + 11, y + 2); } }
         else if (kind == "test") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(x - 1, y + 12), new Point(x + 3, y + 16), new Point(x + 9, y + 3) }); } using (SolidBrush bb = new SolidBrush(c)) g.FillEllipse(bb, x + 8, y + 1, 5, 5); }
         else if (kind == "restore") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 1, y + 3, x + 5, y + 3); g.DrawLine(pen, x + 1, y + 3, x + 1, y + 7); } }
+        else if (kind == "refresh") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 2, y + 2, x + 7, y + 2); g.DrawLine(pen, x + 7, y + 2, x + 7, y + 7); } }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -405,7 +475,38 @@ class FluentButton : Button
             if (IconKind != null && IconKind.Length > 0 && Text != null && Text.Length > 0)
             {
                 int tw = (int)g.MeasureString(Text, f).Width;
-                DrawIcon(g, IconKind, body.X + (body.Width - tw) / 2 - 15, body.Y + (body.Height - 20) / 2 + (down ? 1 : 0), txc);
+                // Icon at text-leading edge: left for LTR, right for FA (RTL) —
+                // bilingual strings start with Persian, so RTL puts the
+                // leading edge on the right. Text block shifts opposite by
+                // half the icon slot so the icon+text group stays centered
+                // (icon alone would clip on wide buttons).
+                bool rtl = Theme.HasFa(Text);
+                int ix = rtl
+                    ? body.X + (body.Width + tw) / 2 + 2
+                    : body.X + (body.Width - tw) / 2 - 15;
+                if (Theme.IconGlyph(IconKind) != null)
+                {
+                    // Group-center: shift text half-slot opposite the icon,
+                    // clamp icon inside body (fixed amounts: dynamic shift
+                    // clipped text on the narrowest sidebar button).
+                    tr = new Rectangle(body.X + (rtl ? -13 : 13), body.Y, body.Width, body.Height);
+                    ix = Math.Max(body.X + 2, Math.Min(ix, body.X + body.Width - (rtl ? 28 : 24)));
+                }
+                int iy = body.Y + (body.Height - 20) / 2 + (down ? 1 : 0) + 2;
+                string glyph = Theme.IconGlyph(IconKind);
+                using (Font iconFont = glyph != null ? Theme.IconFont(15f) : null)
+                {
+                    if (iconFont != null)
+                    {
+                        using (StringFormat isf = new StringFormat())
+                        {
+                            isf.Alignment = StringAlignment.Near; isf.LineAlignment = StringAlignment.Near;
+                            isf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+                            g.DrawString(glyph, iconFont, b, new RectangleF(ix, iy, 20, 20), isf);
+                        }
+                    }
+                    else DrawIcon(g, IconKind, ix, iy - 2, txc);
+                }
             }
             g.DrawString(Text, f, b, tr, sf);
         }
@@ -778,6 +879,7 @@ class PowerToggle : Control
 class NavItemPanel : Panel
 {
     string itemText = "";
+    string iconKind = "";
     bool selected;
     bool hover;
     public NavItemPanel()
@@ -798,6 +900,11 @@ class NavItemPanel : Panel
         get { return selected; }
         set { selected = value; Invalidate(); }
     }
+    public string IconKind
+    {
+        get { return iconKind; }
+        set { iconKind = value ?? ""; Invalidate(); }
+    }
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -815,13 +922,27 @@ class NavItemPanel : Panel
                 g.FillRectangle(b, new Rectangle(0, 0, 3, Height));
         }
         Color txc = selected ? Theme.Text : Theme.Text2;
+        string glyph = Theme.IconGlyph(iconKind);
+        int textX = 14;
+        if (glyph != null)
+        {
+            using (Font iconFont = Theme.IconFont(14f))
+            using (SolidBrush b = new SolidBrush(txc))
+            using (StringFormat isf = new StringFormat())
+            {
+                isf.Alignment = StringAlignment.Near; isf.LineAlignment = StringAlignment.Center;
+                isf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
+                g.DrawString(glyph, iconFont, b, new RectangleF(14, 0, 22, Height), isf);
+            }
+            textX = 42;
+        }
         using (Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
             sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
-            g.DrawString(itemText, f, b, new RectangleF(14, 0, Width - 20, Height), sf);
+            g.DrawString(itemText, f, b, new RectangleF(textX, 0, Width - textX - 6, Height), sf);
         }
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
