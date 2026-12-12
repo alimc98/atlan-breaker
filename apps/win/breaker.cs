@@ -35,6 +35,14 @@ static class Ink
     public static readonly Color OkWeak = ColorTranslator.FromHtml("#0B2E25");
     public static readonly Color AccentDeep = ColorTranslator.FromHtml("#0369A1");
     public static readonly Color AccentLight = ColorTranslator.FromHtml("#38BDF8");
+    public static readonly Color BgTop = ColorTranslator.FromHtml("#0A1428");
+    public static readonly Color Surface1 = ColorTranslator.FromHtml("#16263F");
+    public static readonly Color Surface2 = ColorTranslator.FromHtml("#1D3355");
+    public static readonly Color Surface3 = ColorTranslator.FromHtml("#27426B");
+    public static readonly Color HiTop = ColorTranslator.FromHtml("#3B5B8C");
+    public static readonly Color HiEdge = ColorTranslator.FromHtml("#4A6FA5");
+    public static readonly Color GlowBlue = Color.FromArgb(110, 56, 189, 248);
+    public static readonly Color Shadow = Color.FromArgb(150, 2, 6, 14);
 }
 
 class AdapterInfo2
@@ -685,12 +693,53 @@ static class Paint2
 {
     public static GraphicsPath Rounded(Rectangle r, int rad)
     {
-        GraphicsPath p = new GraphicsPath(); int d = rad * 2;
+        GraphicsPath p = new GraphicsPath();
+        int maxRad = Math.Min(r.Width, r.Height) / 2;
+        if (rad > maxRad) rad = maxRad;
+        if (rad < 0) rad = 0;
+        int d = rad * 2;
+        if (d <= 0) { p.AddRectangle(r); return p; }
         p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
         p.CloseFigure(); return p;
     }
     public static Font F(float s, FontStyle st) { return new Font("Segoe UI", s, st, GraphicsUnit.Point); }
+    public static void SoftShadow(Graphics g, Rectangle r, int rad)
+    {
+        for (int i = 4; i >= 1; i--)
+        {
+            Rectangle s = new Rectangle(r.X - i, r.Y + 2, r.Width + i * 2, r.Height + i * 2);
+            using (GraphicsPath p = Rounded(s, rad + i))
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(26 - i * 4, Ink.Shadow))) g.FillPath(b, p);
+        }
+    }
+    public static void Sheen(Graphics g, Rectangle r, int rad)
+    {
+        Rectangle t = new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height / 2);
+        using (GraphicsPath p = Rounded(t, rad))
+        using (LinearGradientBrush br = new LinearGradientBrush(t, Color.FromArgb(34, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f)) g.FillPath(br, p);
+    }
+    public static void GlowRect(Graphics g, Rectangle r, int rad, Color c)
+    {
+        for (int i = 4; i >= 1; i--)
+        {
+            Rectangle s = new Rectangle(r.X - i * 2, r.Y - i * 2, r.Width + i * 4, r.Height + i * 4);
+            using (GraphicsPath p = Rounded(s, rad + i * 2))
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(c.A / 5, c))) g.FillPath(b, p);
+        }
+    }
+    public static void CardPaint(Graphics g, Rectangle r, int rad, bool selected)
+    {
+        SoftShadow(g, r, rad);
+        using (GraphicsPath p = Rounded(r, rad))
+        {
+            using (LinearGradientBrush br = new LinearGradientBrush(r, selected ? ColorTranslator.FromHtml("#1D4A6B") : Ink.Surface2, selected ? ColorTranslator.FromHtml("#12324A") : Ink.Surface1, 90f)) g.FillPath(br, p);
+            using (Pen pen = new Pen(selected ? Ink.AccentLight : Ink.HiEdge, selected ? 1.6f : 1f)) g.DrawPath(pen, p);
+            Rectangle hl = new Rectangle(r.X + 10, r.Y + 1, r.Width - 20, 1);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(80, Color.White))) g.FillRectangle(b, hl);
+        }
+        Sheen(g, r, rad);
+    }
 }
 
 // Big circular power button (Compact)
@@ -722,6 +771,7 @@ class PowerBtn : Control
             using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(70 * (1 - t)), Ink.Cyan)))
                 g.FillEllipse(b, cx - rr, cy - rr, rr * 2, rr * 2);
         }
+        using (SolidBrush sb = new SolidBrush(Color.FromArgb(90, 2, 6, 14))) g.FillEllipse(sb, cx - 74, cy - 66, 148, 148);
         using (GraphicsPath p = new GraphicsPath())
         {
             p.AddEllipse(outer);
@@ -780,64 +830,117 @@ class PulseDot : Control
     protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
 }
 
-// Flat dark button: soft gradient fill on primary, hover lift, disabled dim.
+// Modern dark button: layered gradient, soft shadow, press + focus feedback.
 class DarkBtn : Button
 {
     public bool Primary;
-    bool hover;
+    public string IconKind = "";
+    bool hover, down, focused;
     public DarkBtn()
     {
-        FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
-        BackColor = Ink.Card; ForeColor = Ink.Tx; Font = Paint2.F(11, FontStyle.Regular);
-        Cursor = Cursors.Hand; Height = 38;
+        FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; FlatAppearance.MouseOverBackColor = BackColor; FlatAppearance.MouseDownBackColor = BackColor;
+        BackColor = Color.Transparent; ForeColor = Ink.Tx; Font = Paint2.F(10.5f, FontStyle.Bold);
+        Cursor = Cursors.Hand; Height = 40; TabStop = true;
         MouseEnter += delegate { hover = true; Invalidate(); };
-        MouseLeave += delegate { hover = false; Invalidate(); };
+        MouseLeave += delegate { hover = false; down = false; Invalidate(); };
+        MouseDown += delegate { down = true; Invalidate(); };
+        MouseUp += delegate { down = false; Invalidate(); };
+        GotFocus += delegate { focused = true; Invalidate(); };
+        LostFocus += delegate { focused = false; Invalidate(); };
+    }
+    static void DrawIcon(Graphics g, string kind, int x, int y, Color c)
+    {
+        if (kind == "add") { using (Pen pen = new Pen(c, 2.2f)) { pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawLine(pen, x, y + 4, x, y + 16); g.DrawLine(pen, x - 6, y + 10, x + 6, y + 10); } }
+        else if (kind == "link") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = LineJoin.Round; g.DrawArc(pen, x - 2, y, 12, 12, 180, 180); g.DrawArc(pen, x + 2, y + 8, 12, 12, 180, 180); g.DrawLine(pen, x + 3, y + 10, x + 11, y + 2); } }
+        else if (kind == "test") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(x - 1, y + 12), new Point(x + 3, y + 16), new Point(x + 9, y + 3) }); } using (SolidBrush bb = new SolidBrush(c)) g.FillEllipse(bb, x + 8, y + 1, 5, 5); }
+        else if (kind == "restore") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 1, y + 3, x + 5, y + 3); g.DrawLine(pen, x + 1, y + 3, x + 1, y + 7); } }
     }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        Rectangle r = new Rectangle(0, hover && Enabled ? -1 : 0, Width, Height);
-        using (GraphicsPath p = Paint2.Rounded(r, 12))
+        int rad = 13;
+        Rectangle r = new Rectangle(2, 2, Width - 4, Height - 4);
+        if (Enabled) Paint2.SoftShadow(g, r, rad);
+        Rectangle body = new Rectangle(r.X, r.Y + (down ? 1 : 0), r.Width, r.Height);
+        Color top, bot, edge;
+        if (!Enabled) { top = Ink.Surface1; bot = Ink.Bg2; edge = Ink.Line; }
+        else if (Primary)
         {
-            Color c1, c2;
-            if (!Enabled) { c1 = Ink.Elev; c2 = Ink.Card; }
-            else if (Primary) { c1 = hover ? Ink.AccentLight : ColorTranslator.FromHtml("#0EA5E9"); c2 = hover ? ColorTranslator.FromHtml("#0EA5E9") : Ink.AccentDeep; }
-            else { c1 = hover ? ColorTranslator.FromHtml("#24385C") : ColorTranslator.FromHtml("#182740"); c2 = hover ? ColorTranslator.FromHtml("#1C2F4E") : ColorTranslator.FromHtml("#101B2F"); }
-            using (LinearGradientBrush br = new LinearGradientBrush(r, c1, c2, 90f)) g.FillPath(br, p);
-            using (Pen pen = new Pen(Primary ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, p);
-            using (SolidBrush b = new SolidBrush(Enabled ? ForeColor : Ink.Tx2))
+            if (hover) { top = ColorTranslator.FromHtml("#4CC3FF"); bot = ColorTranslator.FromHtml("#1B9FEF"); }
+            else { top = ColorTranslator.FromHtml("#2BB3F0"); bot = ColorTranslator.FromHtml("#0B7BC0"); }
+            edge = ColorTranslator.FromHtml("#7DD3FC");
+        }
+        else
+        {
+            if (hover) { top = Ink.Surface3; bot = Ink.Surface2; } else { top = Ink.Surface2; bot = Ink.Surface1; }
+            edge = Ink.HiEdge;
+        }
+        using (GraphicsPath pp = Paint2.Rounded(body, rad))
+        {
+            using (LinearGradientBrush br = new LinearGradientBrush(body, top, bot, 90f)) g.FillPath(br, pp);
+            using (Pen pen = new Pen(edge)) g.DrawPath(pen, pp);
+            Rectangle hl = new Rectangle(body.X + 8, body.Y + 1, body.Width - 16, 1);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(90, Color.White))) g.FillRectangle(b, hl);
+        }
+        Paint2.Sheen(g, body, rad);
+        if (focused && Enabled)
+        {
+            Rectangle fr = new Rectangle(body.X - 3, body.Y - 3, body.Width + 6, body.Height + 6);
+            using (GraphicsPath pp = Paint2.Rounded(fr, rad + 3))
+            using (Pen pen = new Pen(Color.FromArgb(210, Ink.AccentLight), 2f)) g.DrawPath(pen, pp);
+        }
+        Color txc = Enabled ? (Primary ? Color.White : Ink.Tx) : Ink.Tx2;
+        Font f = Font;
+        using (SolidBrush b = new SolidBrush(txc))
+        {
+            StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center; sf.FormatFlags = StringFormatFlags.NoClip;
+            Rectangle tr = body;
+            if (IconKind.Length > 0)
             {
-                StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                g.DrawString(Text, Font, b, r, sf);
+                int tw = (int)g.MeasureString(Text, f).Width;
+                DrawIcon(g, IconKind, body.X + (body.Width - tw) / 2 - 15, body.Y + (body.Height - 20) / 2 + (down ? 1 : 0), txc);
+                tr = new Rectangle(body.X + 12, body.Y, body.Width - 24, body.Height);
             }
+            g.DrawString(Text, f, b, tr, sf);
         }
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
-// Rounded text field for pasting an account link. Own paint = modern look,
-// focus ring, and a placeholder drawn by the text itself (cleared on focus).
+// Rounded inset text field: dark well, glow focus ring, link icon, placeholder.
 class LinkTextBox : TextBox
 {
-    public string Placeholder = "https://…/ddns/…";
+    public string Placeholder = "https://.../ddns/...";
     bool focused;
     public LinkTextBox()
     {
         BorderStyle = BorderStyle.FixedSingle;
-        BackColor = Ink.Bg2; ForeColor = Ink.Tx;
+        BackColor = ColorTranslator.FromHtml("#0A1428"); ForeColor = Ink.Tx;
         Font = Paint2.F(10.5f, FontStyle.Regular);
-        Height = 36;
-        GotFocus += delegate { focused = true; if (Text == Placeholder) { Text = ""; ForeColor = Ink.Tx; } };
-        LostFocus += delegate { focused = false; if (Text.Trim().Length == 0) { Text = Placeholder; ForeColor = Ink.Tx2; } };
+        Height = 40;
+        GotFocus += delegate { focused = true; if (Text == Placeholder) { Text = ""; ForeColor = Ink.Tx; } Invalidate(); };
+        LostFocus += delegate { focused = false; if (Text.Trim().Length == 0) { Text = Placeholder; ForeColor = Ink.Tx2; } Invalidate(); };
         TextChanged += delegate { ForeColor = Text == Placeholder ? Ink.Tx2 : Ink.Tx; };
-        Paint += delegate(object s, PaintEventArgs e)
+        Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color edge = focused ? Ink.AccentLight : Ink.Line;
-            using (GraphicsPath p = Paint2.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 10))
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            if (focused) Paint2.GlowRect(g, r, 12, Ink.GlowBlue);
+            using (GraphicsPath pp = Paint2.Rounded(r, 12))
             {
-                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, p);
-                using (Pen pen = new Pen(edge, focused ? 2f : 1f)) g.DrawPath(pen, p);
+                Rectangle inner = new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2);
+                using (LinearGradientBrush br = new LinearGradientBrush(inner, ColorTranslator.FromHtml("#0D1B33"), ColorTranslator.FromHtml("#091224"), 90f)) g.FillPath(br, pp);
+                using (Pen pen = new Pen(focused ? Ink.AccentLight : Ink.Line, focused ? 2f : 1f)) g.DrawPath(pen, pp);
+                Rectangle bl = new Rectangle(r.X + 12, r.Bottom - 2, r.Width - 24, 1);
+                using (SolidBrush bb = new SolidBrush(Color.FromArgb(28, Color.White))) g.FillRectangle(bb, bl);
+            }
+            int ix = 12, iy = (Height - 16) / 2;
+            using (Pen pen = new Pen(focused ? Ink.AccentLight : Ink.Tx2, 1.8f))
+            {
+                pen.LineJoin = LineJoin.Round;
+                g.DrawArc(pen, ix - 1, iy + 1, 11, 11, 180, 180);
+                g.DrawArc(pen, ix + 3, iy + 5, 11, 11, 180, 180);
+                g.DrawLine(pen, ix + 4, iy + 9, ix + 9, iy + 4);
             }
         };
     }
@@ -845,26 +948,30 @@ class LinkTextBox : TextBox
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
-// One account row: avatar initial, label, masked token, selected check,
-// trash icon. Whole row clickable = switch account (no system dropdown).
+// Raised account card row: gradient avatar, filled check badge, trash hit zone.
 class AccountRow : Control
 {
     public string LabelText = "";
     public string SubText = "";
     public bool Selected;
     public int Index = -1;
-    bool hover, hoverDel;
+    bool hover, hoverDel, down, focused;
     public event EventHandler Pick;
     public event EventHandler Delete;
     public AccountRow()
     {
-        Height = 44; Cursor = Cursors.Hand; TabStop = false;
+        Height = 48; Cursor = Cursors.Hand; TabStop = true;
         MouseEnter += delegate { hover = true; Invalidate(); };
-        MouseLeave += delegate { hover = false; hoverDel = false; Invalidate(); };
-        MouseMove += delegate(object s, MouseEventArgs e) { bool d = e.X >= Width - 38; if (d != hoverDel) { hoverDel = d; Cursor = d ? Cursors.Hand : Cursors.Hand; Invalidate(); } };
-        MouseDown += delegate(object s, MouseEventArgs e)
+        MouseLeave += delegate { hover = false; hoverDel = false; down = false; Invalidate(); };
+        MouseMove += delegate(object ss, MouseEventArgs e) { bool d = e.X >= Width - 44; if (d != hoverDel) { hoverDel = d; Invalidate(); } };
+        MouseDown += delegate(object ss, MouseEventArgs e) { down = true; Invalidate(); };
+        MouseUp += delegate(object ss, MouseEventArgs e) { down = false; Invalidate(); };
+        GotFocus += delegate { focused = true; Invalidate(); };
+        LostFocus += delegate { focused = false; Invalidate(); };
+        KeyDown += delegate(object ss, KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { EventHandler h = Pick; if (h != null) h(this, EventArgs.Empty); e.Handled = true; } };
+        MouseDown += delegate(object ss, MouseEventArgs e)
         {
-            if (e.X >= Width - 38) { EventHandler h = Delete; if (h != null) h(this, EventArgs.Empty); }
+            if (e.X >= Width - 44) { EventHandler h = Delete; if (h != null) h(this, EventArgs.Empty); }
             else { EventHandler h = Pick; if (h != null) h(this, EventArgs.Empty); }
         };
     }
@@ -872,41 +979,64 @@ class AccountRow : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        Rectangle r = new Rectangle(0, 1, Width - 1, Height - 2);
-        using (GraphicsPath p = Paint2.Rounded(r, 12))
+        Rectangle r = new Rectangle(3, 3, Width - 6, Height - 6);
+        Paint2.SoftShadow(g, r, 14);
+        Rectangle body = new Rectangle(r.X, r.Y + (down ? 1 : 0), r.Width, r.Height);
+        Color top, bot, edge;
+        if (Selected) { top = ColorTranslator.FromHtml("#1D4A6B"); bot = ColorTranslator.FromHtml("#12324A"); edge = Ink.AccentLight; }
+        else if (hover) { top = Ink.Surface2; bot = Ink.Surface1; edge = Ink.HiEdge; }
+        else { top = Ink.Surface1; bot = ColorTranslator.FromHtml("#101E36"); edge = Ink.Line; }
+        using (GraphicsPath pp = Paint2.Rounded(body, 14))
         {
-            Color fill = Selected ? ColorTranslator.FromHtml("#12324A") : (hover ? Ink.Elev : Ink.Bg2);
-            using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
-            using (Pen pen = new Pen(Selected ? Ink.AccentLight : Ink.Line)) g.DrawPath(pen, p);
+            using (LinearGradientBrush br = new LinearGradientBrush(body, top, bot, 90f)) g.FillPath(br, pp);
+            using (Pen pen = new Pen(edge, Selected ? 1.6f : 1f)) g.DrawPath(pen, pp);
+            Rectangle hl = new Rectangle(body.X + 8, body.Y + 1, body.Width - 16, 1);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(70, Color.White))) g.FillRectangle(b, hl);
         }
-        // avatar bubble
-        Rectangle av = new Rectangle(10, 8, 28, 28);
-        using (GraphicsPath p = new GraphicsPath()) { p.AddEllipse(av); using (SolidBrush b = new SolidBrush(Selected ? Ink.AccentDeep : Ink.Elev)) g.FillPath(b, p); }
-        using (Font f = Paint2.F(11, FontStyle.Bold))
-        using (SolidBrush b = new SolidBrush(Color.White))
+        Paint2.Sheen(g, body, 14);
+        if (focused)
+        {
+            Rectangle fr = new Rectangle(body.X - 2, body.Y - 2, body.Width + 4, body.Height + 4);
+            using (GraphicsPath pp = Paint2.Rounded(fr, 16))
+            using (Pen pen = new Pen(Color.FromArgb(200, Ink.AccentLight), 2f)) g.DrawPath(pen, pp);
+        }
+        Rectangle av = new Rectangle(body.X + 10, body.Y + 9, 30, 30);
+        using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(av); using (LinearGradientBrush br = new LinearGradientBrush(av, Selected ? Ink.Cyan : Ink.Surface3, Selected ? Ink.AccentDeep : Ink.Surface2, 60f)) g.FillPath(br, pp); using (Pen pen = new Pen(Color.FromArgb(110, Color.White))) g.DrawPath(pen, pp); }
+        using (Font f = Paint2.F(11.5f, FontStyle.Bold))
+        using (SolidBrush b = new SolidBrush(Selected ? Color.White : Ink.Tx2))
         {
             StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
             g.DrawString(Initial, f, b, av, sf);
         }
-        using (Font f = Paint2.F(10.5f, Selected ? FontStyle.Bold : FontStyle.Regular))
+        bool narrow = Width < 220;
+        int textW = Math.Max(24, Width - (body.X + 48) - (narrow ? 44 : (Selected ? 96 : 48)));
+        StringFormat tf = new StringFormat(); tf.Trimming = StringTrimming.EllipsisCharacter; tf.FormatFlags = StringFormatFlags.NoWrap;
+        using (Font f = Paint2.F(11, Selected ? FontStyle.Bold : FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(Ink.Tx))
-            g.DrawString(LabelText, f, b, new RectangleF(46, 5, Width - 150, 18), new StringFormat());
+            g.DrawString(LabelText, f, b, new RectangleF(body.X + 48, body.Y + 6, textW, 19), tf);
         using (Font f = Paint2.F(9, FontStyle.Regular))
         using (SolidBrush b = new SolidBrush(Ink.Tx2))
-            g.DrawString(SubText, f, b, new RectangleF(46, 24, Width - 150, 16), new StringFormat());
-        if (Selected)
+            g.DrawString(SubText, f, b, new RectangleF(body.X + 48, body.Y + 27, textW, 16), tf);
+        if (Selected && !narrow)
         {
-            using (Pen pen = new Pen(Ink.Ok, 2.5f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; g.DrawLines(pen, new Point[] { new Point(Width - 78, 24), new Point(Width - 70, 32), new Point(Width - 54, 14) }); }
+            Rectangle ck = new Rectangle(Width - 88, body.Y + 12, 24, 24);
+            using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(ck); using (LinearGradientBrush br = new LinearGradientBrush(ck, ColorTranslator.FromHtml("#34D399"), ColorTranslator.FromHtml("#0E9F6E"), 60f)) g.FillPath(br, pp); }
+            using (Pen pen = new Pen(Color.White, 2.4f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawLines(pen, new Point[] { new Point(Width - 81, body.Y + 24), new Point(Width - 75, body.Y + 30), new Point(Width - 68, body.Y + 18) }); }
         }
-        // trash (vector, no emoji)
-        int tx = Width - 30, ty = 13;
+        Rectangle tb = new Rectangle(Width - 44, body.Y + 2, 40, body.Height - 4);
+        if (hoverDel)
+        {
+            using (GraphicsPath pp = Paint2.Rounded(tb, 10))
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(46, Ink.Err))) g.FillPath(b, pp);
+        }
+        int tx = Width - 24, ty = body.Y + 14;
         Color tc = hoverDel ? Ink.Err : Ink.Tx2;
-        using (Pen pen = new Pen(tc, 1.8f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
-            g.DrawLine(pen, tx - 7, ty, tx + 7, ty);
-            g.DrawLine(pen, tx - 2, ty - 5, tx + 2, ty - 5);
-            g.DrawRectangle(pen, tx - 6, ty + 2, 12, 14);
-            g.DrawLine(pen, tx - 2, ty + 6, tx - 2, ty + 12);
-            g.DrawLine(pen, tx + 2, ty + 6, tx + 2, ty + 12);
+        using (Pen pen = new Pen(tc, 1.9f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
+            g.DrawLine(pen, tx - 7, ty + 2, tx + 7, ty + 2);
+            g.DrawLine(pen, tx - 2, ty - 2, tx + 2, ty - 2);
+            g.DrawRectangle(pen, tx - 6, ty + 4, 12, 14);
+            g.DrawLine(pen, tx - 2, ty + 8, tx - 2, ty + 14);
+            g.DrawLine(pen, tx + 2, ty + 8, tx + 2, ty + 14);
         }
     }
 }
@@ -949,12 +1079,17 @@ class CompactForm : Form
         MaximizeBox = false;
         BackColor = Ink.Bg;
         Font = Paint2.F(11, FontStyle.Regular);
+        Paint += delegate(object ss, PaintEventArgs e) { using (LinearGradientBrush br = new LinearGradientBrush(ClientRectangle, Ink.BgTop, Ink.Bg, 90f)) e.Graphics.FillRectangle(br, ClientRectangle); };
 
         // header
         Panel header = new Panel(); header.Dock = DockStyle.Top; header.Height = 58; header.BackColor = Ink.Bg2;
-        header.Paint += delegate(object s, PaintEventArgs e)
+        header.Paint += delegate(object ss, PaintEventArgs e)
         {
-            using (Pen pen = new Pen(Ink.Line)) e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (LinearGradientBrush br = new LinearGradientBrush(header.ClientRectangle, Ink.Surface2, Ink.Bg2, 90f)) g.FillRectangle(br, header.ClientRectangle);
+            Rectangle hl = new Rectangle(0, 0, header.Width, 1);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(70, Color.White))) g.FillRectangle(b, hl);
+            using (Pen pen = new Pen(Ink.Line)) g.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
         };
         Label mark = new Label(); mark.Text = "AB"; mark.Font = Paint2.F(13, FontStyle.Bold); mark.ForeColor = Ink.Cyan;
         mark.Location = new Point(16, 15); mark.Size = new Size(38, 26); header.Controls.Add(mark);
@@ -967,10 +1102,12 @@ class CompactForm : Form
         int y = 74;
         // status chip + timer
         Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(20, y); chip.Size = new Size(150, 30);
-        chip.Paint += delegate(object s, PaintEventArgs e)
+        chip.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(chip.ClientRectangle, 15)) { using (SolidBrush b = new SolidBrush(chip.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#14532D"))) g.DrawPath(pen, p); }
+            Rectangle r = new Rectangle(1, 1, chip.Width - 2, chip.Height - 2);
+            Paint2.SoftShadow(g, r, 15);
+            using (GraphicsPath pp = Paint2.Rounded(r, 15)) { using (LinearGradientBrush br = new LinearGradientBrush(r, ColorTranslator.FromHtml("#14532D"), Ink.OkWeak, 90f)) g.FillPath(br, pp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#1D7A4C"))) g.DrawPath(pen, pp); }
         };
         dot = new PulseDot(); dot.Location = new Point(12, 9); chip.Controls.Add(dot);
         lblStatus = new Label(); lblStatus.Text = "Checking"; lblStatus.Font = Paint2.F(10.5f, FontStyle.Bold); lblStatus.ForeColor = Ink.Tx;
@@ -990,11 +1127,9 @@ class CompactForm : Form
 
         // stats row
         Panel stats = new Panel(); stats.Location = new Point(20, y + 234); stats.Size = new Size(380, 78); stats.BackColor = Ink.Card;
-        stats.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(stats.ClientRectangle, 12)) { using (SolidBrush b = new SolidBrush(Ink.Card)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, p); }
-        };
+        stats.Paint += delegate(object ss, PaintEventArgs e) { Paint2.CardPaint(e.Graphics, stats.ClientRectangle, 16, false);
+            using (Pen pen = new Pen(Color.FromArgb(70, Ink.Line))) e.Graphics.DrawLine(pen, 134, 12, 134, stats.Height - 12);
+            using (Pen pen = new Pen(Color.FromArgb(70, Ink.Line))) e.Graphics.DrawLine(pen, 256, 12, 256, stats.Height - 12); };
         lblDown = StatCol(stats, 18, "Download", Ink.Cyan);
         lblUp = StatCol(stats, 140, "Upload", Ink.Violet);
         lblPing = StatCol(stats, 262, "Ping", Ink.Blue);
@@ -1005,36 +1140,32 @@ class CompactForm : Form
         // account card (ui-ux-pro-max forms: heading, labeled field, helper text,
         // inline feedback; accounts as selectable rows, not a system dropdown)
         Panel accCard = new Panel(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 284); accCard.BackColor = Ink.Card;
-        accCard.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath pp = Paint2.Rounded(accCard.ClientRectangle, 16)) { using (SolidBrush b = new SolidBrush(Ink.Card)) g.FillPath(b, pp); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, pp); }
-        };
+        accCard.Paint += delegate(object ss, PaintEventArgs e) { Paint2.CardPaint(e.Graphics, accCard.ClientRectangle, 18, false); };
         Controls.Add(accCard);
-        Label capAcc = new Label(); capAcc.Text = "Accounts"; capAcc.Font = Paint2.F(12, FontStyle.Bold); capAcc.ForeColor = Ink.Tx; capAcc.Location = new Point(16, 12); capAcc.AutoSize = true; capAcc.BackColor = Ink.Card; accCard.Controls.Add(capAcc);
-        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9.5f, FontStyle.Regular); lblAccount.ForeColor = Ink.Tx2; lblAccount.Location = new Point(16, 34); lblAccount.AutoSize = true; lblAccount.BackColor = Ink.Card; accCard.Controls.Add(lblAccount);
-        accList = new Panel(); accList.Location = new Point(14, 56); accList.Size = new Size(352, 94); accList.BackColor = Ink.Card; accList.AutoScroll = true; accCard.Controls.Add(accList);
-        Label capLink = new Label(); capLink.Text = "Account link"; capLink.Font = Paint2.F(9.5f, FontStyle.Bold); capLink.ForeColor = Ink.Tx; capLink.Location = new Point(16, 158); capLink.AutoSize = true; capLink.BackColor = Ink.Card; accCard.Controls.Add(capLink);
-        txtLink = new LinkTextBox(); txtLink.Placeholder = "Paste link from the panel"; txtLink.Location = new Point(16, 178); txtLink.Size = new Size(196, 36); accCard.Controls.Add(txtLink);
-        btnPasteLink = new DarkBtn(); btnPasteLink.Text = "Paste"; btnPasteLink.Location = new Point(218, 178); btnPasteLink.Size = new Size(66, 36);
+        Label capAcc = new Label(); capAcc.Text = "Accounts"; capAcc.Font = Paint2.F(12, FontStyle.Bold); capAcc.ForeColor = Ink.Tx; capAcc.Location = new Point(16, 12); capAcc.AutoSize = true; capAcc.BackColor = Ink.Surface1; accCard.Controls.Add(capAcc);
+        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9.5f, FontStyle.Regular); lblAccount.ForeColor = Ink.Tx2; lblAccount.Location = new Point(16, 34); lblAccount.AutoSize = true; lblAccount.BackColor = Ink.Surface1; accCard.Controls.Add(lblAccount);
+        accList = new Panel(); accList.Location = new Point(14, 56); accList.Size = new Size(352, 104); accList.BackColor = Ink.Surface1; accList.AutoScroll = true; accCard.Controls.Add(accList);
+        Label capLink = new Label(); capLink.Text = "Account link"; capLink.Font = Paint2.F(9.5f, FontStyle.Bold); capLink.ForeColor = Ink.Tx; capLink.Location = new Point(16, 158); capLink.AutoSize = true; capLink.BackColor = Ink.Surface1; accCard.Controls.Add(capLink);
+        txtLink = new LinkTextBox(); txtLink.Placeholder = "Paste link from the panel"; txtLink.Location = new Point(16, 178); txtLink.Size = new Size(196, 40); accCard.Controls.Add(txtLink);
+        btnPasteLink = new DarkBtn(); btnPasteLink.Text = "Paste"; btnPasteLink.IconKind = "link"; btnPasteLink.Location = new Point(218, 178); btnPasteLink.Size = new Size(66, 40);
         btnPasteLink.Click += delegate { try { txtLink.Text = Clipboard.GetText(); txtLink.ForeColor = Ink.Tx; txtLink.Focus(); } catch { } }; accCard.Controls.Add(btnPasteLink);
-        btnAddLink = new DarkBtn(); btnAddLink.Text = "Add"; btnAddLink.Primary = true; btnAddLink.Location = new Point(290, 178); btnAddLink.Size = new Size(74, 36);
+        btnAddLink = new DarkBtn(); btnAddLink.Text = "Add"; btnAddLink.Primary = true; btnAddLink.IconKind = "add"; btnAddLink.Location = new Point(290, 178); btnAddLink.Size = new Size(74, 40);
         btnAddLink.Click += delegate { AddLinkFromBox(); }; accCard.Controls.Add(btnAddLink);
-        Label helpLink = new Label(); helpLink.Text = "You get this link from your panel. Paste it here."; helpLink.Font = Paint2.F(8.5f, FontStyle.Regular); helpLink.ForeColor = Ink.Tx2; helpLink.Location = new Point(16, 218); helpLink.AutoSize = true; helpLink.BackColor = Ink.Card; accCard.Controls.Add(helpLink);
-        btnTestLink = new DarkBtn(); btnTestLink.Text = "Test connection"; btnTestLink.Location = new Point(16, 236); btnTestLink.Size = new Size(348, 36);
+        Label helpLink = new Label(); helpLink.Text = "You get this link from your panel. Paste it here."; helpLink.Font = Paint2.F(8.5f, FontStyle.Regular); helpLink.ForeColor = Ink.Tx2; helpLink.Location = new Point(16, 218); helpLink.AutoSize = true; helpLink.BackColor = Ink.Surface1; accCard.Controls.Add(helpLink);
+        btnTestLink = new DarkBtn(); btnTestLink.Text = "Test connection"; btnTestLink.IconKind = "test"; btnTestLink.Location = new Point(16, 232); btnTestLink.Size = new Size(348, 44);
         btnTestLink.Click += delegate { RunTestUi(); }; accCard.Controls.Add(btnTestLink);
         lblNoteMsg = new Label(); lblNoteMsg.Text = ""; lblNoteMsg.Font = Paint2.F(9, FontStyle.Regular); lblNoteMsg.ForeColor = Ink.Tx2; lblNoteMsg.Location = new Point(20, y + 290); lblNoteMsg.Size = new Size(380, 16); lblNoteMsg.AutoSize = false; Controls.Add(lblNoteMsg);
         y = y + 312;
         Label capIP = new Label(); capIP.Text = "Public IP (this line)"; capIP.Font = Paint2.F(10, FontStyle.Bold); capIP.ForeColor = Ink.Tx2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
         lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Paint2.F(15, FontStyle.Bold); lblIP.ForeColor = Ink.Tx; lblIP.Location = new Point(20, y + 22); lblIP.AutoSize = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Paint2.F(9.5f, FontStyle.Regular); lblReg.ForeColor = Ink.Tx2; lblReg.Location = new Point(20, y + 50); lblReg.AutoSize = true; Controls.Add(lblReg);
-        btnRecheck = new DarkBtn(); btnRecheck.Text = "Register IP again"; btnRecheck.Location = new Point(244, y + 26); btnRecheck.Size = new Size(156, 36);
+        btnRecheck = new DarkBtn(); btnRecheck.Text = "Register IP again"; btnRecheck.IconKind = "test"; btnRecheck.Location = new Point(244, y + 24); btnRecheck.Size = new Size(156, 40);
         btnRecheck.Click += delegate { QueueRefresh(true); }; Controls.Add(btnRecheck);
 
         lblSession = new Label(); lblSession.Text = "Session traffic: -"; lblSession.Font = Paint2.F(9.5f, FontStyle.Regular); lblSession.ForeColor = Ink.Tx2;
         lblSession.Location = new Point(20, y + 74); lblSession.AutoSize = true; Controls.Add(lblSession);
 
-        btnRestore = new DarkBtn(); btnRestore.Text = "Restore previous DNS";
+        btnRestore = new DarkBtn(); btnRestore.Text = "Restore previous DNS"; btnRestore.IconKind = "restore";
         btnRestore.Location = new Point(20, y + 98); btnRestore.Size = new Size(380, 40);
         btnRestore.Click += delegate { RestoreDns(); }; Controls.Add(btnRestore);
 
@@ -1107,11 +1238,13 @@ class CompactForm : Form
     Panel ModeCell(Panel parent, int x, string text, bool on)
     {
         Panel p = new Panel(); p.Location = new Point(x, 0); p.Size = new Size(124, 38); p.Cursor = Cursors.Hand;
-        p.BackColor = on ? ColorTranslator.FromHtml("#0E5F86") : Ink.Card;
-        p.Paint += delegate(object s, PaintEventArgs e)
+        p.BackColor = on ? ColorTranslator.FromHtml("#0E7BC0") : Ink.Surface1;
+        p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 9)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#147FAE") : Ink.Line)) g.DrawPath(pen, gp); }
+            Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
+            if (on) Paint2.SoftShadow(g, rr, 12);
+            using (GraphicsPath gp = Paint2.Rounded(rr, 12)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#2BB3F0") : Ink.Surface2, on ? ColorTranslator.FromHtml("#0B7BC0") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, gp); }
             using (Font f = Paint2.F(11, on ? FontStyle.Bold : FontStyle.Regular))
             using (SolidBrush b = new SolidBrush(on ? Color.White : Ink.Tx2))
             {
@@ -1214,7 +1347,7 @@ class CompactForm : Form
             accList.Controls.Clear();
             if (svc.Accounts.Count == 0)
             {
-                Label none = new Label(); none.Text = "No account yet. Paste your link below."; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Card; accList.Controls.Add(none);
+                Label none = new Label(); none.Text = "No account yet. Paste your link below."; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Surface1; accList.Controls.Add(none);
             }
             else
             {
@@ -1227,11 +1360,11 @@ class CompactForm : Form
                     row.LabelText = "Account " + (idx + 1);
                     row.SubText = AtlanCore.ShortToken(svc.Accounts[idx]);
                     row.Selected = idx == svc.ActiveAccount;
-                    row.Location = new Point(0, top); row.Size = new Size(332, 44);
+                    row.Location = new Point(0, top); row.Size = new Size(332, 48);
                     row.Pick += delegate { if (svc.SwitchAccount(idx)) { lblNoteMsg.Text = "Account switched."; lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); } };
                     row.Delete += delegate { if (svc.ActiveAccount != idx) { int cur = svc.ActiveAccount; if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); } } else svc.RemoveActiveAccount(); lblNoteMsg.Text = "Account removed."; lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); };
                     accList.Controls.Add(row);
-                    top += 50;
+                    top += 54;
                 }
             }
         }
@@ -1412,6 +1545,14 @@ class CompactForm : Form
         ThreadPool.QueueUserWorkItem(delegate { svc.RunConnectionTest(); });
     }
 
+    public bool RemoveAccountFrom(int idx)
+    {
+        if (idx < 0 || idx >= svc.Accounts.Count) return false;
+        int cur = svc.ActiveAccount;
+        if (idx == cur) { bool r = svc.RemoveActiveAccount(); if (r) UpdateUi(); return r; }
+        if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); UpdateUi(); return true; }
+        return false;
+    }
     public int AccountCount() { return svc.Accounts.Count; }
     public string AccountToken(int i) { return (i >= 0 && i < svc.Accounts.Count) ? svc.Accounts[i] : null; }
     public int ActiveAccountIndex() { return svc.ActiveAccount; }
@@ -1900,11 +2041,13 @@ class DashboardForm : Form
     void DashModeCell(int x, string text, bool on, EventHandler click)
     {
         Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(110, 34); p.Cursor = Cursors.Hand;
-        p.BackColor = on ? ColorTranslator.FromHtml("#0E5F86") : Ink.Card;
-        p.Paint += delegate(object s, PaintEventArgs e)
+        p.BackColor = on ? ColorTranslator.FromHtml("#0E7BC0") : Ink.Surface1;
+        p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 9)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#147FAE") : Ink.Line)) g.DrawPath(pen, gp); }
+            Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
+            if (on) Paint2.SoftShadow(g, rr, 11);
+            using (GraphicsPath gp = Paint2.Rounded(rr, 11)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#2BB3F0") : Ink.Surface2, on ? ColorTranslator.FromHtml("#0B7BC0") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, gp); }
             using (Font f = Paint2.F(11, on ? FontStyle.Bold : FontStyle.Regular))
             using (SolidBrush b = new SolidBrush(on ? Color.White : Ink.Tx2))
             {
@@ -1981,35 +2124,51 @@ class DashboardForm : Form
     }
 
     // Account controls live in the sidebar (shared service, same as Compact).
+    Panel accListD;
     void BuildSidebarAccounts(Panel side)
     {
-        Lab(side, 16, 232, "Account", 10, FontStyle.Bold, Ink.Tx2).BackColor = Ink.Bg2;
-        lblAccD = Lab(side, 16, 254, "", 9, FontStyle.Bold, Ink.Cyan); lblAccD.BackColor = Ink.Bg2;
-        cboAccD = new ComboBox(); cboAccD.Location = new Point(16, 278); cboAccD.Size = new Size(176, 24); cboAccD.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboAccD.BackColor = Ink.Bg2; cboAccD.ForeColor = Ink.Tx; cboAccD.Font = Paint2.F(10, FontStyle.Regular);
-        cboAccD.SelectedIndexChanged += delegate { if (syncingD) return; if (host.SwitchAccountFrom(cboAccD.SelectedIndex)) host.QueueRefresh(true); };
-        side.Controls.Add(cboAccD);
-        Lab(side, 16, 310, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 330); txtLinkD.Size = new Size(118, 36); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.Location = new Point(140, 330); bAddD.Size = new Size(52, 36);
+        Lab(side, 16, 232, "Accounts", 11, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        lblAccD = Lab(side, 16, 254, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
+        accListD = new Panel(); accListD.Location = new Point(12, 276); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; accListD.AutoScroll = true; side.Controls.Add(accListD);
+        Lab(side, 16, 382, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 402); txtLinkD.Size = new Size(118, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(140, 402); bAddD.Size = new Size(52, 40);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        Lab(side, 16, 370, "You get this link from your panel.", 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
-        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.Location = new Point(16, 390); bTestD.Size = new Size(176, 32);
+        Lab(side, 16, 446, "You get this link from your panel.", 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 466); bTestD.Size = new Size(176, 36);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 428, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
+        lblTestD = LabW(side, 16, 508, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
     }
 
     void SyncDashCombo()
     {
-        if (cboAccD == null) return;
+        if (accListD == null) return;
         syncingD = true;
         try
         {
-            cboAccD.Items.Clear();
-            for (int i = 0; i < host.AccountCount(); i++)
-                cboAccD.Items.Add("Account " + (i + 1) + "  ·  " + AtlanCore.ShortToken(host.AccountToken(i)));
-            if (host.AccountCount() == 0) cboAccD.Items.Add("No account linked");
-            cboAccD.SelectedIndex = host.AccountCount() == 0 ? 0 : host.ActiveAccountIndex();
+            accListD.Controls.Clear();
+            if (host.AccountCount() == 0)
+            {
+                Label none = new Label(); none.Text = "No account yet."; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Bg2; accListD.Controls.Add(none);
+            }
+            else
+            {
+                int top = 0;
+                for (int i = 0; i < host.AccountCount(); i++)
+                {
+                    int idx = i;
+                    AccountRow row = new AccountRow();
+                    row.Index = idx;
+                    row.LabelText = "Account " + (idx + 1);
+                    row.SubText = AtlanCore.ShortToken(host.AccountToken(idx));
+                    row.Selected = idx == host.ActiveAccountIndex();
+                    row.Location = new Point(0, top); row.Size = new Size(168, 48);
+                    row.Pick += delegate { if (host.SwitchAccountFrom(idx)) host.QueueRefresh(true); };
+                    row.Delete += delegate { host.RemoveAccountFrom(idx); host.QueueRefresh(true); };
+                    accListD.Controls.Add(row);
+                    top += 54;
+                }
+            }
         }
         finally { syncingD = false; }
     }
