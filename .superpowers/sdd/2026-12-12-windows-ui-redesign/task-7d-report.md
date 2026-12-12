@@ -59,3 +59,15 @@ No infinite decorative loops added (existing PulseDot/PowerToggle halo/progress 
 Iteration notes: first screenshots showed compact tile+caption horizontal overlap ellipsis and dashboard value-under-tile crowding; fixed by stacked compact layout + value-below-tile dashboard layout (above), re-verified.
 
 Commit: see git log (`feat(win): polish2 proportion — icon tokens, text fit, motion`).
+
+## Polish 2 review fixes (M1/M2/L2-L4 + lblIP)
+
+- M1 DELETE dead mode fade: Compact `ModeCell` (`sel[]` never mutated, `ft` never Started) + Dashboard `DashModeCell` (same). Removed timers, `fade[]`, lerp paint; instant endpoint paint kept (selected: AccentWeak fill/Accent edge/Accent bold text; unselected: Transparent/Stroke/Text2 regular). Removed `LerpColor`+`LerpColorPub` (grep: zero callers), empty `p.Click` handler. Destination form `FadeIn` (Shown) covers transition.
+- M2 textbox corners: `FluentTextBox.CornerEraseColor()` walks parents — `FluentCard` -> `Theme.Card` (card face; FluentCard BackColor=Transparent would erase transparent), else first opaque BackColor, fallback `Theme.Card`. Erase brush uses it. Screenshot-verified: txtLink corners now Card white, no square CardAlt corner pixels.
+- L2 dead code removed (grep-verified zero callers): `Theme.RadSeg` (theme.cs), `CardGlyph(...,out,out,out)` overload (only delegating overload; 4 callers use 3-arg), `icKind()` identity (inline `Theme.IconGlyph(iconKind)`), `LerpColorPub` (M1).
+- L3 literal radius `8` -> `Theme.RadBtn` at 5 RoundRect sites (compact header mark, compact StatCol tile, mini mark, dashboard sidebar mark, dashboard CardGlyph tile). Grep: no `RoundRect(..., 8)` literals remain.
+- L4 comment fix only: PowerToggle pulse comment ~200ms -> ~600ms (13 ticks x 50ms timer; pulseStep 0..12). Pulse feel unchanged (owner-judged).
+- L1 dashboard caption box overhang: left as-is (invisible box, no visual defect) per brief.
+- lblIP truncation "not fo...": chose 15pt->14pt + box 180->188px (btnRecheck untouched at x208; box right edge 208 meets button edge, no overlap — screenshot-checked). Note: UpdateUi re-derives font via `FontAuto(text, lblIP.Font.Size,...)` so 14pt sticks; remaining ellipsis on "not found" is the bilingual string at 14pt in 188px (dark extent 30..197px, ~7px wider than old 180px@15pt) — real IPs (shorter) fit comfortably now.
+
+Verify: `build.ps1` exit 0 (376,832 bytes; 2 pre-existing CS0414). Screenshots: `fix7d-compact.png` (+txtlink/ip crops), `fix7d-dashboard.png`, `fix7d-mini.png` — dash mode cells instant endpoint paint correct (Dashboard selected Accent), compact segment selected correct, mini intact. Smoke: all 3 modes launched alive.

@@ -872,7 +872,7 @@ class CompactForm : Form
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             int mw = Math.Min(mark.Width, mark.Height);
             Rectangle mr = new Rectangle((mark.Width - mw) / 2, (mark.Height - mw) / 2, mw, mw);
-            using (GraphicsPath pp = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, 8))
+            using (GraphicsPath pp = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, Theme.RadBtn))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp);
             }
@@ -938,7 +938,7 @@ class CompactForm : Form
         noteBar = new InfoBar(); noteBar.Location = new Point(20, y + 312); noteBar.Size = new Size(380, 36); Controls.Add(noteBar);
         y = y + 348;
         Label capIP = new Label(); capIP.Text = UiText.PublicIP; capIP.Font = Theme.FontAuto(capIP.Text, 10, FontStyle.Bold); capIP.ForeColor = Theme.Text2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
-        lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(15, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(180, 28); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
+        lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(14, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(188, 28); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblReg.ForeColor = Theme.Text2; lblReg.Location = new Point(20, y + 46); lblReg.AutoSize = true; Controls.Add(lblReg);
         btnRecheck = new FluentButton(); btnRecheck.Text = UiText.ReRegister; btnRecheck.IconKind = "refresh"; btnRecheck.Variant = FluentButtonVariant.Standard; btnRecheck.Location = new Point(208, y + 22); btnRecheck.Size = new Size(192, 36);
         btnRecheck.Click += delegate { QueueRefresh(true); }; Controls.Add(btnRecheck);
@@ -1018,39 +1018,25 @@ class CompactForm : Form
         Resize += delegate { if (WindowState == FormWindowState.Minimized) HideToTray(); };
     }
 
-    // Segmented cell with 3-step color fade on select. `on` captured by ref via holder.
+    // Segmented cell: instant selected/unselected paint. Mode switches hand
+    // off to another form, whose FadeIn covers the transition (no per-cell fade).
     Panel ModeCell(Panel parent, int x, string text, bool on, int w)
     {
         Panel p = new Panel(); p.Location = new Point(x, 0); p.Size = new Size(w, 38); p.Cursor = Cursors.Hand;
         p.BackColor = Color.Transparent;
-        bool[] sel = new bool[] { on };
-        int[] fade = new int[] { on ? 3 : 0 }; // 0..3 lerp AccentWeak/Accent/Stroke
-        System.Windows.Forms.Timer ft = new System.Windows.Forms.Timer(); ft.Interval = 16;
-        ft.Tick += delegate
-        {
-            int target = sel[0] ? 3 : 0;
-            if (fade[0] < target) fade[0]++;
-            else if (fade[0] > target) fade[0]--;
-            else { ft.Stop(); return; }
-            p.Invalidate();
-            if (fade[0] == target) ft.Stop();
-        };
-        p.Disposed += delegate { try { ft.Stop(); ft.Dispose(); } catch { } };
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
-            float t = fade[0] / 3f;
-            Color fill = LerpColor(Color.Transparent, Theme.AccentWeak, t);
-            Color edge = LerpColor(Theme.Stroke, Theme.Accent, t);
+            Color fill = on ? Theme.AccentWeak : Color.Transparent;
+            Color edge = on ? Theme.Accent : Theme.Stroke;
             using (GraphicsPath gp = Theme.RoundRect(rr.X, rr.Y, rr.Width, rr.Height, Theme.RadSegCell))
             {
                 if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp); }
                 using (Pen pen = new Pen(edge)) g.DrawPath(pen, gp);
             }
-            FontStyle style = fade[0] >= 2 ? FontStyle.Bold : FontStyle.Regular;
-            Font f = Theme.FontAuto(text, 11, style); // cached, not owned
-            Color txc = LerpColor(Theme.Text2, Theme.Accent, t);
+            Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+            Color txc = on ? Theme.Accent : Theme.Text2;
             using (SolidBrush b = new SolidBrush(txc))
             using (StringFormat sf = new StringFormat())
             {
@@ -1059,27 +1045,14 @@ class CompactForm : Form
                 g.DrawString(text, f, b, p.ClientRectangle, sf);
             }
         };
-        // Expose select trigger via Tag action (mode switching is exclusive; Compact selected fixed).
-        p.Click += delegate { };
         parent.Controls.Add(p);
         return p;
-    }
-    public static Color LerpColorPub(Color a, Color b, float t) { return LerpColor(a, b, t); }
-    static Color LerpColor(Color a, Color b, float t)
-    {
-        if (t <= 0) return a;
-        if (t >= 1) return b;
-        return Color.FromArgb(
-            (int)(a.A + (b.A - a.A) * t),
-            (int)(a.R + (b.R - a.R) * t),
-            (int)(a.G + (b.G - a.G) * t),
-            (int)(a.B + (b.B - a.B) * t));
     }
 
     Label StatCol(Panel parent, int x, string cap, Color col, string iconKind)
     {
         // Compact 3-col row: 24px tile (IconLg glyph scaled into tile) + stacked caption/value below.
-        string glyph = Theme.IconGlyph(icKind(iconKind));
+        string glyph = Theme.IconGlyph(iconKind);
         int tx = x;
         if (glyph != null)
         {
@@ -1087,7 +1060,7 @@ class CompactForm : Form
             tile.Paint += delegate(object ss, PaintEventArgs e)
             {
                 Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, 8))
+                using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadBtn))
                 using (SolidBrush b = new SolidBrush(tileTint(iconKind))) g.FillPath(b, gp);
                 Font iconFont = Theme.IconFont(Theme.IconSm + 2f);
                 if (iconFont != null)
@@ -1108,7 +1081,6 @@ class CompactForm : Form
         Label v = new Label(); v.Text = "-"; v.Font = Theme.Font(14, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(tx, 54); v.AutoSize = false; v.Size = new Size(108, 24); v.BackColor = Theme.Card; v.AutoEllipsis = true; parent.Controls.Add(v);
         return v;
     }
-    static string icKind(string k) { return k; }
     static Color tileTint(string kind)
     {
         if (kind == "upload") return Theme.Tint(Theme.Violet, 38);
@@ -1437,7 +1409,7 @@ class MiniForm : Form
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle cr = mark.ClientRectangle;
-            using (GraphicsPath p = Theme.RoundRect(cr.X, cr.Y, cr.Width, cr.Height, 8))
+            using (GraphicsPath p = Theme.RoundRect(cr.X, cr.Y, cr.Width, cr.Height, Theme.RadBtn))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, p);
                 using (Pen pen = new Pen(Theme.OnAccent, 2))
@@ -1678,7 +1650,7 @@ class DashboardForm : Form
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             int mw = Math.Min(mark.Width, mark.Height);
             Rectangle mr = new Rectangle((mark.Width - mw) / 2, (mark.Height - mw) / 2, mw, mw);
-            using (GraphicsPath p = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, 8))
+            using (GraphicsPath p = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, Theme.RadBtn))
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, p);
             }
@@ -1846,11 +1818,6 @@ class DashboardForm : Form
     // Tinted 32px tile with IconLg glyph; returns caption x (shifted right when glyph present).
     // Tile occupies (x,y)..(x+32,y+32); caption/value sit beside it.
     // Compact-mode tiles: tile left, caption+value stacked right (no overlap).
-    int CardGlyph(Control parent, int x, int y, string kind, out int capX, out int capY, out int valY)
-    {
-        capX = x; capY = y; valY = y + 30;
-        return CardGlyph(parent, x, y, kind);
-    }
     int CardGlyph(Control parent, int x, int y, string kind)
     {
         string glyph = Theme.IconGlyph(kind);
@@ -1868,7 +1835,7 @@ class DashboardForm : Form
         tile.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, 8))
+            using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadBtn))
             using (SolidBrush b = new SolidBrush(tint)) g.FillPath(b, gp);
             Font iconFont = Theme.IconFont(Theme.IconLg);
             if (iconFont != null)
@@ -1916,32 +1883,19 @@ class DashboardForm : Form
     {
         Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(w, 34); p.Cursor = Cursors.Hand;
         p.BackColor = Color.Transparent;
-        int[] fade = new int[] { on ? 3 : 0 };
-        System.Windows.Forms.Timer ft = new System.Windows.Forms.Timer(); ft.Interval = 16;
-        ft.Tick += delegate
-        {
-            int target = on ? 3 : 0;
-            if (fade[0] < target) fade[0]++;
-            else if (fade[0] > target) fade[0]--;
-            else { ft.Stop(); return; }
-            p.Invalidate();
-            if (fade[0] == target) ft.Stop();
-        };
-        p.Disposed += delegate { try { ft.Stop(); ft.Dispose(); } catch { } };
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
-            float t = fade[0] / 3f;
-            Color fill = CompactForm.LerpColorPub(Color.Transparent, Theme.AccentWeak, t);
-            Color edge = CompactForm.LerpColorPub(Theme.Stroke, Theme.Accent, t);
+            Color fill = on ? Theme.AccentWeak : Color.Transparent;
+            Color edge = on ? Theme.Accent : Theme.Stroke;
             using (GraphicsPath gp = Theme.RoundRect(rr.X, rr.Y, rr.Width, rr.Height, Theme.RadSegCell))
             {
                 if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp); }
                 using (Pen pen = new Pen(edge)) g.DrawPath(pen, gp);
             }
-            Font f = Theme.FontAuto(text, 11, fade[0] >= 2 ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
-            Color txc = CompactForm.LerpColorPub(Theme.Text2, Theme.Accent, t);
+            Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+            Color txc = on ? Theme.Accent : Theme.Text2;
             using (SolidBrush b = new SolidBrush(txc))
             using (StringFormat sf = new StringFormat())
             {

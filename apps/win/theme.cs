@@ -41,7 +41,6 @@ static class Theme
     public const int RadChip = 999; // pill
     public const int RadNav = 8;
     public const int RadMini = 16;
-    public const int RadSeg = 8;      // segmented group outer
     public const int RadSegCell = 6;  // segmented inner cell
     public const int RadRow = 10;     // account row
     // Shadow extent reserved inside FluentCard bounds (fill inset).
@@ -974,7 +973,7 @@ class PowerToggle : Control
     bool isOn;
     bool busy;
     bool pulse = true;
-    int pulseStep = -1; // toggle overshoot ring, -1 = idle; 0..12 decay over ~200ms
+    int pulseStep = -1; // toggle overshoot ring, -1 = idle; 0..12 decay over ~600ms (13 ticks x 50ms)
     public bool IsOn
     {
         get { return isOn; }
@@ -1256,19 +1255,31 @@ class FluentTextBox : TextBox
         Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadInput))
         {
-            // Erase the TextBox square corners outside the rounded path
-            // (parent card bg) so no square corner pixels remain.
+            // Erase the TextBox square corners outside the rounded path so
+            // no square corner pixels remain. Erase color = what is BEHIND
+            // the textbox: walk parents; FluentCard face is Theme.Card even
+            // though its BackColor is Transparent; else first opaque
+            // BackColor; fallback Theme.Card.
             Region oldClip = g.Clip;
             Region pathRegion = new Region(p);
             try
             {
                 g.SetClip(pathRegion, System.Drawing.Drawing2D.CombineMode.Complement);
-                        using (SolidBrush eb = new SolidBrush(Parent != null ? Parent.BackColor : Theme.Card)) g.FillRectangle(eb, ClientRectangle);
+                        using (SolidBrush eb = new SolidBrush(CornerEraseColor())) g.FillRectangle(eb, ClientRectangle);
             }
             finally { g.Clip = oldClip; pathRegion.Dispose(); }
         }
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadInput))
         using (Pen pen = new Pen(focused ? Theme.Accent : Theme.StrokeStrong, focused ? 2f : 1f)) g.DrawPath(pen, p);
+    }
+    Color CornerEraseColor()
+    {
+        for (Control c = Parent; c != null; c = c.Parent)
+        {
+            if (c is FluentCard) return Theme.Card;
+            if (c.BackColor != Color.Transparent) return c.BackColor;
+        }
+        return Theme.Card;
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
