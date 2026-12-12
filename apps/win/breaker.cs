@@ -1142,7 +1142,7 @@ class CompactForm : Form
 
         int y = 74;
         // status chip + timer
-        Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(20, y); chip.Size = new Size(150, 30);
+        Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(20, y); chip.Size = new Size(224, 30);
         chip.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1151,12 +1151,12 @@ class CompactForm : Form
             using (GraphicsPath pp = Paint2.Rounded(r, 15)) { using (LinearGradientBrush br = new LinearGradientBrush(r, ColorTranslator.FromHtml("#0E5F86"), ColorTranslator.FromHtml("#12324A"), 90f)) g.FillPath(br, pp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#2BB3F0"))) g.DrawPath(pen, pp); }
         };
         dot = new PulseDot(); dot.Location = new Point(12, 9); chip.Controls.Add(dot);
-        lblStatus = new Label(); lblStatus.Text = "Checking"; lblStatus.Font = Paint2.F(10.5f, FontStyle.Bold); lblStatus.ForeColor = Ink.Tx;
+        lblStatus = new Label(); lblStatus.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters); lblStatus.Font = Paint2.F(10.5f, FontStyle.Bold); lblStatus.ForeColor = Ink.Tx;
         lblStatus.Location = new Point(30, 5); lblStatus.AutoSize = true; chip.Controls.Add(lblStatus);
         Controls.Add(chip);
 
         lblTimer = new Label(); lblTimer.Text = "00:00:00"; lblTimer.Font = Paint2.F(11, FontStyle.Regular); lblTimer.ForeColor = Ink.Tx2;
-        lblTimer.Location = new Point(182, y + 5); lblTimer.AutoSize = true; Controls.Add(lblTimer);
+        lblTimer.Location = new Point(256, y + 5); lblTimer.AutoSize = true; Controls.Add(lblTimer);
 
         // power
         power = new PowerBtn(); power.Location = new Point(420 / 2 - 78, y + 44);
@@ -1171,9 +1171,9 @@ class CompactForm : Form
         stats.Paint += delegate(object ss, PaintEventArgs e) { Paint2.CardPaint(e.Graphics, stats.ClientRectangle, 16, false);
             using (Pen pen = new Pen(Color.FromArgb(70, Ink.Line))) e.Graphics.DrawLine(pen, 134, 12, 134, stats.Height - 12);
             using (Pen pen = new Pen(Color.FromArgb(70, Ink.Line))) e.Graphics.DrawLine(pen, 256, 12, 256, stats.Height - 12); };
-        lblDown = StatCol(stats, 18, "Download", Ink.Cyan);
-        lblUp = StatCol(stats, 140, "Upload", Ink.Violet);
-        lblPing = StatCol(stats, 262, "Ping", Ink.Blue);
+        lblDown = StatCol(stats, 18, UiText.Download, Ink.Cyan);
+        lblUp = StatCol(stats, 140, UiText.Upload, Ink.Violet);
+        lblPing = StatCol(stats, 262, UiText.Latency, Ink.Blue);
         Controls.Add(stats);
 
         // IP row
@@ -1183,30 +1183,30 @@ class CompactForm : Form
         Panel accCard = new Panel(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 284); accCard.BackColor = Ink.Card;
         accCard.Paint += delegate(object ss, PaintEventArgs e) { Paint2.CardPaint(e.Graphics, accCard.ClientRectangle, 18, false); };
         Controls.Add(accCard);
-        Label capAcc = new Label(); capAcc.Text = "Accounts"; capAcc.Font = Paint2.F(12, FontStyle.Bold); capAcc.ForeColor = Ink.Tx; capAcc.Location = new Point(16, 12); capAcc.AutoSize = true; capAcc.BackColor = Ink.Surface1; accCard.Controls.Add(capAcc);
+        Label capAcc = new Label(); capAcc.Text = UiText.Accounts; capAcc.Font = Paint2.F(12, FontStyle.Bold); capAcc.ForeColor = Ink.Tx; capAcc.Location = new Point(16, 12); capAcc.AutoSize = true; capAcc.BackColor = Ink.Surface1; accCard.Controls.Add(capAcc);
         lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9.5f, FontStyle.Regular); lblAccount.ForeColor = Ink.Tx2; lblAccount.Location = new Point(16, 34); lblAccount.AutoSize = true; lblAccount.BackColor = Ink.Surface1; accCard.Controls.Add(lblAccount);
         accList = new FlatScrollPanel(); accList.Location = new Point(14, 56); accList.Size = new Size(352, 104); accList.BackColor = Ink.Surface1; accCard.Controls.Add(accList);
-        Label capLink = new Label(); capLink.Text = "Account link"; capLink.Font = Paint2.F(9.5f, FontStyle.Bold); capLink.ForeColor = Ink.Tx; capLink.Location = new Point(16, 158); capLink.AutoSize = true; capLink.BackColor = Ink.Surface1; accCard.Controls.Add(capLink);
-        txtLink = new LinkTextBox(); txtLink.Placeholder = "Paste link from the panel"; txtLink.Location = new Point(16, 178); txtLink.Size = new Size(172, 40); accCard.Controls.Add(txtLink);
-        btnPasteLink = new DarkBtn(); btnPasteLink.Text = "Paste"; btnPasteLink.IconKind = "link"; btnPasteLink.Location = new Point(196, 178); btnPasteLink.Size = new Size(84, 40);
+        Label capLink = new Label(); capLink.Text = UiText.AccountLink; capLink.Font = Paint2.F(9.5f, FontStyle.Bold); capLink.ForeColor = Ink.Tx; capLink.Location = new Point(16, 158); capLink.AutoSize = true; capLink.BackColor = Ink.Surface1; accCard.Controls.Add(capLink);
+        txtLink = new LinkTextBox(); txtLink.Placeholder = UiText.Paste; txtLink.Location = new Point(16, 178); txtLink.Size = new Size(124, 40); accCard.Controls.Add(txtLink);
+        btnPasteLink = new DarkBtn(); btnPasteLink.Text = UiText.Paste; btnPasteLink.IconKind = "link"; btnPasteLink.Location = new Point(148, 178); btnPasteLink.Size = new Size(104, 40);
         btnPasteLink.Click += delegate { try { txtLink.Text = Clipboard.GetText(); txtLink.ForeColor = Ink.Tx; txtLink.Focus(); } catch { } }; accCard.Controls.Add(btnPasteLink);
-        btnAddLink = new DarkBtn(); btnAddLink.Text = "Add"; btnAddLink.Primary = true; btnAddLink.IconKind = "add"; btnAddLink.Location = new Point(288, 178); btnAddLink.Size = new Size(76, 40);
+        btnAddLink = new DarkBtn(); btnAddLink.Text = UiText.AddAccount; btnAddLink.Primary = true; btnAddLink.IconKind = "add"; btnAddLink.Location = new Point(260, 178); btnAddLink.Size = new Size(104, 40);
         btnAddLink.Click += delegate { AddLinkFromBox(); }; accCard.Controls.Add(btnAddLink);
-        Label helpLink = new Label(); helpLink.Text = "You get this link from your panel. Paste it here."; helpLink.Font = Paint2.F(8.5f, FontStyle.Regular); helpLink.ForeColor = Ink.Tx2; helpLink.Location = new Point(16, 218); helpLink.AutoSize = true; helpLink.BackColor = Ink.Surface1; accCard.Controls.Add(helpLink);
-        btnTestLink = new DarkBtn(); btnTestLink.Text = "Test connection"; btnTestLink.IconKind = "test"; btnTestLink.Location = new Point(16, 232); btnTestLink.Size = new Size(348, 44);
+        Label helpLink = new Label(); helpLink.Text = UiText.LinkHelp; helpLink.Font = Paint2.F(8.5f, FontStyle.Regular); helpLink.ForeColor = Ink.Tx2; helpLink.Location = new Point(16, 218); helpLink.AutoSize = true; helpLink.BackColor = Ink.Surface1; accCard.Controls.Add(helpLink);
+        btnTestLink = new DarkBtn(); btnTestLink.Text = UiText.TestConn; btnTestLink.IconKind = "test"; btnTestLink.Location = new Point(16, 232); btnTestLink.Size = new Size(348, 44);
         btnTestLink.Click += delegate { RunTestUi(); }; accCard.Controls.Add(btnTestLink);
         lblNoteMsg = new Label(); lblNoteMsg.Text = ""; lblNoteMsg.Font = Paint2.F(9, FontStyle.Regular); lblNoteMsg.ForeColor = Ink.Tx2; lblNoteMsg.Location = new Point(20, y + 290); lblNoteMsg.Size = new Size(380, 16); lblNoteMsg.AutoSize = false; Controls.Add(lblNoteMsg);
         y = y + 312;
-        Label capIP = new Label(); capIP.Text = "Public IP (this line)"; capIP.Font = Paint2.F(10, FontStyle.Bold); capIP.ForeColor = Ink.Tx2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
+        Label capIP = new Label(); capIP.Text = UiText.PublicIP; capIP.Font = Paint2.F(10, FontStyle.Bold); capIP.ForeColor = Ink.Tx2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
         lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Paint2.F(15, FontStyle.Bold); lblIP.ForeColor = Ink.Tx; lblIP.Location = new Point(20, y + 22); lblIP.AutoSize = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Paint2.F(9.5f, FontStyle.Regular); lblReg.ForeColor = Ink.Tx2; lblReg.Location = new Point(20, y + 50); lblReg.AutoSize = true; Controls.Add(lblReg);
-        btnRecheck = new DarkBtn(); btnRecheck.Text = "Register IP again"; btnRecheck.IconKind = "test"; btnRecheck.Location = new Point(244, y + 24); btnRecheck.Size = new Size(156, 40);
+        btnRecheck = new DarkBtn(); btnRecheck.Text = UiText.ReRegister; btnRecheck.IconKind = "test"; btnRecheck.Location = new Point(244, y + 24); btnRecheck.Size = new Size(156, 40);
         btnRecheck.Click += delegate { QueueRefresh(true); }; Controls.Add(btnRecheck);
 
-        lblSession = new Label(); lblSession.Text = "Session traffic: -"; lblSession.Font = Paint2.F(9.5f, FontStyle.Regular); lblSession.ForeColor = Ink.Tx2;
+        lblSession = new Label(); lblSession.Text = UiText.Session + ": -"; lblSession.Font = Paint2.F(9.5f, FontStyle.Regular); lblSession.ForeColor = Ink.Tx2;
         lblSession.Location = new Point(20, y + 74); lblSession.AutoSize = true; Controls.Add(lblSession);
 
-        btnRestore = new DarkBtn(); btnRestore.Text = "Restore previous DNS"; btnRestore.IconKind = "restore";
+        btnRestore = new DarkBtn(); btnRestore.Text = UiText.Restore; btnRestore.IconKind = "restore";
         btnRestore.Location = new Point(20, y + 98); btnRestore.Size = new Size(380, 40);
         btnRestore.Click += delegate { RestoreDns(); }; Controls.Add(btnRestore);
 
@@ -1217,16 +1217,16 @@ class CompactForm : Form
 
         // mode bar: Dashboard, Compact and Mini share one AppState
         Panel modes = new Panel(); modes.Location = new Point(20, ClientSize.Height - 54); modes.Size = new Size(380, 38); modes.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-        modeDashboard = ModeCell(modes, 0, "Dashboard", false);
+        modeDashboard = ModeCell(modes, 0, UiText.Dashboard, false);
         modeDashboard.Click += delegate { ShowDashboard(); };
-        modeCompact = ModeCell(modes, 128, "Compact", true);
+        modeCompact = ModeCell(modes, 128, UiText.Compact, true);
         modeCompact.Click += delegate { FocusCompact(); };
-        modeMini = ModeCell(modes, 256, "Mini", false);
+        modeMini = ModeCell(modes, 256, UiText.Mini, false);
         modeMini.Click += delegate { ShowMini(); };
         Controls.Add(modes);
 
         // note about elevation (bottom-left small, above modes is crowded: put in header tooltip area)
-        Label note = new Label(); note.Text = elevated ? "Running as administrator" : "DNS change needs administrator";
+        Label note = new Label(); note.Text = elevated ? UiText.ElevatedNote : UiText.NeedsAdmin;
         note.Font = Paint2.F(8.5f, FontStyle.Regular); note.ForeColor = Ink.Tx2; note.Location = new Point(20, ClientSize.Height - 72); note.AutoSize = true; note.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
         Controls.Add(note);
 
@@ -1237,10 +1237,10 @@ class CompactForm : Form
         catch { tray.Icon = SystemIcons.Application; }
         tray.Visible = true;
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Open Compact", null, delegate { ShowCompactFromTray(); });
-        menu.Items.Add("Open Dashboard", null, delegate { ShowDashboard(); });
-        menu.Items.Add("Open Mini", null, delegate { ShowMini(); });
-        menu.Items.Add("Connect / Disconnect DNS", null, delegate { TogglePower(); });
+        menu.Items.Add(UiText.Compact, null, delegate { ShowCompactFromTray(); });
+        menu.Items.Add(UiText.Dashboard, null, delegate { ShowDashboard(); });
+        menu.Items.Add(UiText.Mini, null, delegate { ShowMini(); });
+        menu.Items.Add(UiText.Connect + " / " + UiText.Disconnect, null, delegate { TogglePower(); });
         menu.Items.Add("-");
         menu.Items.Add("Exit", null, delegate { exitApp = true; Close(); });
         tray.ContextMenuStrip = menu;
@@ -1333,22 +1333,22 @@ class CompactForm : Form
         power.IsOn = on; power.Busy = busy; power.SetPulse(on && !busy); power.Invalidate();
 
         chipColorUpd(on, any);
-        lblStatus.Text = S.StatusText;
+        lblStatus.Text = UiText.StatusFull(on, any, S.HasAdapters);
         lblTimer.Text = S.DurationText;
         lblDown.Text = S.DownMbps < 0 ? "-" : S.DownMbps.ToString("0.0") + " Mbps";
         lblUp.Text = S.UpMbps < 0 ? "-" : S.UpMbps.ToString("0.0") + " Mbps";
         lblPing.Text = S.Ping < 0 ? "-" : S.Ping + " ms";
-        lblIP.Text = S.PublicIP ?? "not found";
-        lblReg.Text = S.RegMsg;
+        lblIP.Text = S.PublicIP ?? "· · ·";
+        lblReg.Text = UiText.MapServiceMessage(S.RegMsg);
         lblDetail.Text = S.Detail;
-        lblErr.Text = S.Error ?? "";
-        lblSession.Text = "Session traffic: " + FormatBytes(S.SessionBytes) + (S.Since.HasValue ? "  -  since " + S.Since.Value.ToString("HH:mm") : "");
+        lblErr.Text = UiText.MapServiceMessage(S.Error ?? "");
+        lblSession.Text = UiText.Session + ": " + FormatBytes(S.SessionBytes) + (S.Since.HasValue ? "  -  " + S.Since.Value.ToString("HH:mm") : "");
         lblAccount.Text = S.AccountLabel;
-        if (!string.IsNullOrEmpty(S.TestMsg) && lblNoteMsg.Text != S.TestMsg.Replace("\r\n", "  ·  ")) lblNoteMsg.Text = S.TestMsg.Replace("\r\n", "  ·  ");
+        if (!string.IsNullOrEmpty(S.TestMsg) && lblNoteMsg.Text != UiText.MapServiceMessage(S.TestMsg).Replace("\r\n", "  ·  ")) lblNoteMsg.Text = UiText.MapServiceMessage(S.TestMsg).Replace("\r\n", "  ·  ");
         SyncAccountCombo();
         btnRestore.Enabled = !busy;
         btnRecheck.Enabled = !busy;
-        tray.Text = "Atlan Breaker - " + S.StatusText;
+        tray.Text = "Atlan Breaker - " + UiText.StatusFull(on, any, S.HasAdapters);
         if (mini != null) mini.UpdateFromState();
         if (dash != null) dash.UpdateFromState();
     }
@@ -1390,7 +1390,7 @@ class CompactForm : Form
             accList.Controls.Clear();
             if (svc.Accounts.Count == 0)
             {
-                Label none = new Label(); none.Text = "No account yet. Paste your link below."; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Surface1; accList.Controls.Add(none);
+                Label none = new Label(); none.Text = UiText.NoAccountYet; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Surface1; accList.Controls.Add(none);
             }
             else
             {
@@ -1404,8 +1404,8 @@ class CompactForm : Form
                     row.SubText = AtlanCore.ShortToken(svc.Accounts[idx]);
                     row.Selected = idx == svc.ActiveAccount;
                     row.Location = new Point(0, top); row.Size = new Size(332, 48);
-                    row.Pick += delegate { if (svc.SwitchAccount(idx)) { lblNoteMsg.Text = "Account switched."; lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); } };
-                    row.Delete += delegate { if (svc.ActiveAccount != idx) { int cur = svc.ActiveAccount; if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); } } else svc.RemoveActiveAccount(); lblNoteMsg.Text = "Account removed."; lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); };
+                    row.Pick += delegate { if (svc.SwitchAccount(idx)) { lblNoteMsg.Text = UiText.MapServiceMessage("Account added and selected."); lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); } };
+                    row.Delete += delegate { if (svc.ActiveAccount != idx) { int cur = svc.ActiveAccount; if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); } } else svc.RemoveActiveAccount(); lblNoteMsg.Text = UiText.MapServiceMessage("Account removed."); lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); };
                     accList.Controls.Add(row);
                     top += 54;
                 }
@@ -1421,13 +1421,13 @@ class CompactForm : Form
         if (svc.AddAccountByLink(raw, out msg))
         {
             txtLink.Clear();
-            lblNoteMsg.Text = msg;
+            lblNoteMsg.Text = UiText.MapServiceMessage(msg);
             lblNoteMsg.ForeColor = Ink.Ok;
             QueueRefresh(true);
         }
         else
         {
-            lblNoteMsg.Text = msg;
+            lblNoteMsg.Text = UiText.MapServiceMessage(msg);
             lblNoteMsg.ForeColor = Ink.Err;
             txtLink.Focus();
         }
@@ -1438,7 +1438,7 @@ class CompactForm : Form
     {
         if (busy) return;
         btnTestLink.Enabled = false;
-        lblNoteMsg.Text = "Testing…";
+        lblNoteMsg.Text = UiText.TestConn + "…";
         lblNoteMsg.ForeColor = Ink.Tx2;
         ThreadPool.QueueUserWorkItem(delegate
         {
@@ -1455,7 +1455,7 @@ class CompactForm : Form
         // turn on
         if (!AtlanCore.IsAdmin())
         {
-            if (AtlanCore.ElevateMe()) { S.Error = ""; lblErr.Text = ""; MessageBox.Show(this, "Click Yes in the Windows prompt.\nThe app reopens with administrator rights and turns DNS on.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            if (AtlanCore.ElevateMe()) { S.Error = ""; lblErr.Text = ""; MessageBox.Show(this, UiText.NeedsAdmin + "\n\nClick Yes in the Windows prompt.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); }
             else S.Error = "Administrator approval was not given. DNS was not changed.";
             S.Raise(); return;
         }
@@ -1482,7 +1482,7 @@ class CompactForm : Form
         if (busy) return;
         if (!AtlanCore.IsAdmin())
         {
-            if (AtlanCore.ElevateMe()) MessageBox.Show(this, "Click Yes in the Windows prompt.\nThe app reopens with administrator rights.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (AtlanCore.ElevateMe()) MessageBox.Show(this, UiText.NeedsAdmin + "\n\nClick Yes in the Windows prompt.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
             return;
         }
@@ -1659,12 +1659,12 @@ class MiniForm : Form
         btnExpand = MiniGlyph(this, 250, "Expand", delegate { host.FocusCompact(); });
         btnClose = MiniGlyph(this, 274, "X", delegate { host.SaveWindowPos(); Hide(); if (!host.Visible) host.SaveWindowPos(); });
 
-        lblDown = MiniStat(this, 14, "Download", Ink.Cyan);
-        lblUp = MiniStat(this, 118, "Upload", Ink.Violet);
+        lblDown = MiniStat(this, 14, UiText.Download, Ink.Cyan);
+        lblUp = MiniStat(this, 118, UiText.Upload, Ink.Violet);
 
         lblServer = new Label(); lblServer.Text = AtlanCore.DnsHost; lblServer.Font = Paint2.F(8.5f, FontStyle.Bold); lblServer.ForeColor = Ink.Tx;
         lblServer.Location = new Point(204, 68); lblServer.Size = new Size(92, 18); Controls.Add(lblServer);
-        Label capS = new Label(); capS.Text = "Server"; capS.Font = Paint2.F(8.5f, FontStyle.Regular); capS.ForeColor = Ink.Tx2;
+        Label capS = new Label(); capS.Text = UiText.Server; capS.Font = Paint2.F(8.5f, FontStyle.Regular); capS.ForeColor = Ink.Tx2;
         capS.Location = new Point(204, 52); capS.AutoSize = true; Controls.Add(capS);
 
         Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
@@ -1895,27 +1895,27 @@ class DashboardForm : Form
         side.Controls.Add(mark);
         Lab(side, 60, 20, "Atlan Breaker", 12, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
         Lab(side, 60, 44, "Break the Barriers", 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
-        NavItem(side, 92, "Dashboard", true, null);
-        NavItem(side, 136, "Compact", false, delegate { host.FocusCompact(); });
-        NavItem(side, 180, "Mini", false, delegate { host.ShowMini(); });
-        NavItem(side, 224, "Accounts", false, delegate { });
+        NavItem(side, 92, UiText.Dashboard, true, null);
+        NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); });
+        NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); });
+        NavItem(side, 224, UiText.Accounts, false, delegate { });
         BuildSidebarAccounts(side);
         lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Ink.Tx2); lblSideStatus.BackColor = Ink.Bg2;
 
         // ---- topbar ----
-        Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(228, 14); chip.Size = new Size(170, 30);
+        Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(228, 14); chip.Size = new Size(240, 30);
         chip.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath p = Paint2.Rounded(chip.ClientRectangle, 15)) { using (SolidBrush b = new SolidBrush(chip.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#0E5F86"))) g.DrawPath(pen, p); }
         };
         dotD = new PulseDot(); dotD.Location = new Point(12, 9); chip.Controls.Add(dotD);
-        lblStatusD = Lab(chip, 30, 5, "Checking", 10.5f, FontStyle.Bold, Ink.Tx); lblStatusD.BackColor = Ink.OkWeak;
+        lblStatusD = Lab(chip, 30, 5, UiText.StatusFull(host.State.IsOn, host.State.AnyOn, host.State.HasAdapters), 10.5f, FontStyle.Bold, Ink.Tx); lblStatusD.BackColor = Ink.OkWeak;
         Controls.Add(chip);
-        lblTimerD = Lab(this, 410, 19, "00:00:00", 12, FontStyle.Regular, Ink.Tx2); lblTimerD.BackColor = Ink.Bg;
-        DashModeCell(838, "Dashboard", true, null);
-        DashModeCell(954, "Compact", false, delegate { host.FocusCompact(); });
-        DashModeCell(1070, "Mini", false, delegate { host.ShowMini(); });
+        lblTimerD = Lab(this, 480, 19, "00:00:00", 12, FontStyle.Regular, Ink.Tx2); lblTimerD.BackColor = Ink.Bg;
+        DashModeCell(838, UiText.Dashboard, true, null);
+        DashModeCell(954, UiText.Compact, false, delegate { host.FocusCompact(); });
+        DashModeCell(1070, UiText.Mini, false, delegate { host.ShowMini(); });
 
         // ---- metric cards ----
         Panel cConn = Card(228, 70, 240, 104);
@@ -1926,35 +1926,35 @@ class DashboardForm : Form
             using (Pen pen = new Pen(Ink.Cyan, 2.5f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; g.DrawEllipse(pen, 2, 2, 42, 42); g.DrawLines(pen, new Point[] { new Point(14, 24), new Point(21, 31), new Point(33, 16) }); }
         };
         cConn.Controls.Add(check);
-        Lab(cConn, 74, 30, "Connection", 11, FontStyle.Bold, Ink.Tx);
+        Lab(cConn, 74, 30, UiText.Connection, 11, FontStyle.Bold, Ink.Tx);
         lblCardSub = LabW(cConn, 74, 52, 156, 40, "-", 9.5f, FontStyle.Regular, Ink.Tx2);
 
         Panel cDown = Card(480, 70, 168, 104);
-        Lab(cDown, 16, 12, "Download", 10, FontStyle.Regular, Ink.Tx2);
+        Lab(cDown, 16, 12, UiText.Download, 10, FontStyle.Regular, Ink.Tx2);
         lblDCard = Lab(cDown, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
         sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 66); sparkD.Size = new Size(136, 26); sparkD.LineCol = Ink.Cyan; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
 
         Panel cUp = Card(660, 70, 168, 104);
-        Lab(cUp, 16, 12, "Upload", 10, FontStyle.Regular, Ink.Tx2);
+        Lab(cUp, 16, 12, UiText.Upload, 10, FontStyle.Regular, Ink.Tx2);
         lblUpCard = Lab(cUp, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
         sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 66); sparkU.Size = new Size(136, 26); sparkU.LineCol = Ink.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
 
         Panel cPing = Card(840, 70, 168, 104);
-        Lab(cPing, 16, 12, "Latency", 10, FontStyle.Regular, Ink.Tx2);
+        Lab(cPing, 16, 12, UiText.Latency, 10, FontStyle.Regular, Ink.Tx2);
         lblPingCard = Lab(cPing, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
         sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 66); sparkP.Size = new Size(136, 26); sparkP.LineCol = Ink.Blue; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
 
         Panel cSrv = Card(1020, 70, 160, 104);
-        Lab(cSrv, 16, 12, "Current Server", 10, FontStyle.Regular, Ink.Tx2);
+        Lab(cSrv, 16, 12, UiText.Server, 10, FontStyle.Regular, Ink.Tx2);
         Lab(cSrv, 16, 32, "Atlan DNS", 15, FontStyle.Bold, Ink.Tx);
         lblSrvSub = LabW(cSrv, 16, 58, 132, 36, "-", 9.5f, FontStyle.Regular, Ink.Tx2);
 
         // ---- middle row ----
         Panel cSess = Card(228, 186, 200, 218);
-        Lab(cSess, 16, 12, "Session", 10, FontStyle.Regular, Ink.Tx2);
+        Lab(cSess, 16, 12, UiText.Session, 10, FontStyle.Regular, Ink.Tx2);
         lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Ink.Tx);
-        lblSessSub = Lab(cSess, 16, 64, "down + up this session", 9.5f, FontStyle.Regular, Ink.Tx2);
-        Lab(cSess, 16, 102, "Public IP (this line)", 10, FontStyle.Bold, Ink.Tx2);
+        lblSessSub = Lab(cSess, 16, 64, UiText.Download + " + " + UiText.Upload, 9.5f, FontStyle.Regular, Ink.Tx2);
+        Lab(cSess, 16, 102, UiText.PublicIP, 10, FontStyle.Bold, Ink.Tx2);
         lblIPD = Lab(cSess, 16, 124, "...", 13, FontStyle.Bold, Ink.Tx);
         lblRegD = LabW(cSess, 16, 148, 170, 34, "", 9, FontStyle.Regular, Ink.Tx2);
 
@@ -1965,7 +1965,7 @@ class DashboardForm : Form
             using (GraphicsPath p = Paint2.Rounded(cMap.ClientRectangle, 14)) { using (SolidBrush b = new SolidBrush(cMap.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, p); }
         };
         Controls.Add(cMap);
-        Lab(cMap, 16, 12, "Atlan DNS Server", 10, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
+        Lab(cMap, 16, 12, UiText.ServerPerf, 10, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
         Lab(cMap, 16, 32, AtlanCore.DnsHost, 17, FontStyle.Bold, Ink.Tx).BackColor = ColorTranslator.FromHtml("#0B1526");
         lblMapSub = Lab(cMap, 16, 62, "-", 10, FontStyle.Regular, Ink.Tx2); lblMapSub.BackColor = ColorTranslator.FromHtml("#0B1526");
         MapCtrl map = new MapCtrl(); map.Location = new Point(8, 88); map.Size = new Size(436, 96); cMap.Controls.Add(map);
@@ -1978,30 +1978,30 @@ class DashboardForm : Form
         cMap.Controls.Add(tip);
         Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Elev;
         lblTip2 = Lab(tip, 12, 25, "-", 9, FontStyle.Regular, Ink.Tx2); lblTip2.BackColor = Ink.Elev;
-        Lab(cMap, 16, 192, "This line  ->  Atlan DNS", 9.5f, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
+        Lab(cMap, 16, 192, UiText.PublicIP + "  ->  Atlan DNS", 9.5f, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
 
         Panel cAct = Card(904, 186, 276, 218);
-        Lab(cAct, 16, 12, "Quick Actions", 12, FontStyle.Bold, Ink.Tx);
-        btnConnectD = new DarkBtn(); btnConnectD.Text = "Connect DNS"; btnConnectD.Primary = true;
+        Lab(cAct, 16, 12, UiText.QuickActions, 12, FontStyle.Bold, Ink.Tx);
+        btnConnectD = new DarkBtn(); btnConnectD.Text = UiText.Connect; btnConnectD.Primary = true;
         btnConnectD.Location = new Point(16, 42); btnConnectD.Size = new Size(244, 44);
         btnConnectD.Click += delegate { host.TogglePower(); }; cAct.Controls.Add(btnConnectD);
-        DarkBtn bRestore = new DarkBtn(); bRestore.Text = "Restore previous DNS";
+        DarkBtn bRestore = new DarkBtn(); bRestore.Text = UiText.Restore;
         bRestore.Location = new Point(16, 94); bRestore.Size = new Size(244, 44);
         bRestore.Click += delegate { host.RestoreDns(); }; cAct.Controls.Add(bRestore);
-        DarkBtn bReg = new DarkBtn(); bReg.Text = "Register IP again";
+        DarkBtn bReg = new DarkBtn(); bReg.Text = UiText.ReRegister;
         bReg.Location = new Point(16, 146); bReg.Size = new Size(244, 44);
         bReg.Click += delegate { host.QueueRefresh(true); }; cAct.Controls.Add(bReg);
 
         // ---- bottom row ----
         Panel cChart = Card(228, 416, 412, 196);
-        Lab(cChart, 16, 12, "Traffic Overview", 12, FontStyle.Bold, Ink.Tx);
-        Label leg1 = Lab(cChart, 16, 34, "Download", 9.5f, FontStyle.Regular, Ink.Cyan);
-        Label leg2 = Lab(cChart, 86, 34, "Upload", 9.5f, FontStyle.Regular, Ink.Violet);
+        Lab(cChart, 16, 12, UiText.TrafficOverview, 12, FontStyle.Bold, Ink.Tx);
+        Label leg1 = Lab(cChart, 16, 34, UiText.Download, 9.5f, FontStyle.Regular, Ink.Cyan);
+        Label leg2 = Lab(cChart, 96, 34, UiText.Upload, 9.5f, FontStyle.Regular, Ink.Violet);
         lblChartMax = Lab(cChart, 252, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblChartMax.Location = new Point(cChart.Width - lblChartMax.Width - 16, 34);
         chart = new ChartCtrl(); chart.Location = new Point(16, 56); chart.Size = new Size(380, 124); chart.S = host.State; cChart.Controls.Add(chart);
 
         Panel cPerf = Card(652, 416, 320, 196);
-        Lab(cPerf, 16, 12, "Server Performance", 12, FontStyle.Bold, Ink.Tx);
+        Lab(cPerf, 16, 12, UiText.ServerPerf, 12, FontStyle.Bold, Ink.Tx);
         Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Ink.Tx);
         Lab(cPerf, 16, 58, AtlanCore.ServerIP, 9.5f, FontStyle.Regular, Ink.Tx2);
         Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(288, 8); track.BackColor = ColorTranslator.FromHtml("#1D3355");
@@ -2023,16 +2023,16 @@ class DashboardForm : Form
         lblDetailD = LabW(cPerf, 16, 146, 288, 36, "", 9, FontStyle.Regular, Ink.Tx2);
 
         Panel cUse = Card(984, 416, 196, 196);
-        Lab(cUse, 16, 12, "Session Traffic", 12, FontStyle.Bold, Ink.Tx);
+        Lab(cUse, 16, 12, UiText.Session, 12, FontStyle.Bold, Ink.Tx);
         lblSessBig2 = Lab(cUse, 16, 46, "-", 19, FontStyle.Bold, Ink.Tx); lblSessBig2.TextAlign = ContentAlignment.MiddleCenter; lblSessBig2.Location = new Point(16, 46); lblSessBig2.Size = new Size(164, 26);
         lblSessSince = Lab(cUse, 16, 78, "", 9.5f, FontStyle.Regular, Ink.Tx2); lblSessSince.TextAlign = ContentAlignment.MiddleCenter; lblSessSince.Size = new Size(164, 18);
-        lblDurD = Lab(cUse, 16, 118, "Duration 00:00:00", 10, FontStyle.Regular, Ink.Tx2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.Size = new Size(164, 18);
+        lblDurD = Lab(cUse, 16, 118, host.State.DurationText, 10, FontStyle.Regular, Ink.Tx2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.Size = new Size(164, 18);
 
         lblErrD = LabW(this, 228, 628, 700, 20, "", 9.5f, FontStyle.Regular, Ink.Err); lblErrD.BackColor = Ink.Bg;
         lblElevD = Lab(this, 880, 628, "", 9, FontStyle.Regular, Ink.Tx2); lblElevD.BackColor = Ink.Bg;
 
         uiT = new System.Windows.Forms.Timer(); uiT.Interval = 1000;
-        uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; lblDurD.Text = "Duration " + host.State.DurationText; };
+        uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; lblDurD.Text = host.State.DurationText; };
         uiT.Start();
 
         UiFix.Fix(this);
@@ -2127,44 +2127,44 @@ class DashboardForm : Form
     public void UpdateFromState()
     {
         AppState S = host.State;
-        lblStatusD.Text = S.StatusText;
+        lblStatusD.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
         lblTimerD.Text = S.DurationText;
         if (!S.HasAdapters) { dotD.Dot = Ink.Err; dotD.StartStop(false); }
         else if (S.IsOn) { dotD.Dot = Ink.Ok; dotD.StartStop(true); }
         else if (S.AnyOn) { dotD.Dot = Ink.Warn; dotD.StartStop(false); }
         else { dotD.Dot = Ink.Tx2; dotD.StartStop(false); }
         dotD.Invalidate();
-        lblCardSub.Text = S.IsOn ? "Atlan DNS is active on all adapters" : (S.AnyOn ? "Some adapters use Atlan DNS" : "Atlan DNS is off");
+        lblCardSub.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
         lblDCard.Text = S.DownMbps < 0 ? "-" : S.DownMbps.ToString("0.0") + " Mbps";
         lblUpCard.Text = S.UpMbps < 0 ? "-" : S.UpMbps.ToString("0.0") + " Mbps";
         lblPingCard.Text = S.Ping < 0 ? "-" : S.Ping + " ms";
-        lblSrvSub.Text = AtlanCore.ServerIP + (S.Ping < 0 ? " - no reply" : " - " + S.Ping + " ms");
+        lblSrvSub.Text = AtlanCore.ServerIP + (S.Ping < 0 ? " - · · ·" : " - " + S.Ping + " ms");
         lblSessBig.Text = CompactForm.FormatBytes(S.SessionBytes);
-        lblSessSub.Text = S.Since.HasValue ? "since " + S.Since.Value.ToString("HH:mm") : "not connected";
-        lblIPD.Text = S.PublicIP ?? "not found";
-        lblRegD.Text = S.RegMsg;
-        lblMapSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? "no reply" : S.Ping + " ms");
-        lblTip2.Text = S.IsOn ? "DNS active" : "DNS off";
-        lblSrvMs.Text = S.Ping < 0 ? "No reply" : S.Ping + " ms";
-        lblSrvState.Text = S.Ping < 0 ? "Server did not reply" : "Server is replying";
+        lblSessSub.Text = UiText.Download + " · " + UiText.Upload + (S.Since.HasValue ? " · " + S.Since.Value.ToString("HH:mm") : "");
+        lblIPD.Text = S.PublicIP ?? "· · ·";
+        lblRegD.Text = UiText.MapServiceMessage(S.RegMsg);
+        lblMapSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? "· · ·" : S.Ping + " ms");
+        lblTip2.Text = UiText.StatusShort(S.IsOn, S.AnyOn, S.HasAdapters);
+        lblSrvMs.Text = S.Ping < 0 ? "· · ·" : S.Ping + " ms";
+        lblSrvState.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
         lblSrvState.ForeColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
         barFill.BackColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
         barFill.Invalidate();
         lblDetailD.Text = S.Detail;
         lblSessBig2.Text = CompactForm.FormatBytes(S.SessionBytes);
-        lblSessSince.Text = S.Since.HasValue ? "since " + S.Since.Value.ToString("HH:mm") : "";
-        lblDurD.Text = "Duration " + S.DurationText;
-        lblErrD.Text = S.Error ?? "";
-        lblElevD.Text = S.Elevated ? "Running as administrator" : "DNS change needs administrator";
+        lblSessSince.Text = S.Since.HasValue ? S.Since.Value.ToString("HH:mm") : "";
+        lblDurD.Text = S.DurationText;
+        lblErrD.Text = UiText.MapServiceMessage(S.Error ?? "");
+        lblElevD.Text = S.Elevated ? UiText.ElevatedNote : UiText.NeedsAdmin;
         lblElevD.Location = new Point(1180 - lblElevD.Width, 628);
-        lblSideStatus.Text = S.StatusText + (S.Elevated ? "  -  admin" : "");
-        btnConnectD.Text = S.IsOn ? "Disconnect DNS" : "Connect DNS";
+        lblSideStatus.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
+        btnConnectD.Text = S.IsOn ? UiText.Disconnect : UiText.Connect;
         btnConnectD.Primary = !S.IsOn;
         btnConnectD.Enabled = !host.IsBusy;
         btnConnectD.Invalidate();
         lblAccD.Text = S.AccountLabel.Replace("  ·  ", "  ·\n");
         SyncDashCombo();
-        lblTestD.Text = S.TestMsg;
+        lblTestD.Text = UiText.MapServiceMessage(S.TestMsg);
         double mx = 0;
         foreach (double v in S.HistDown) if (v > mx) mx = v;
         foreach (double v in S.HistUp) if (v > mx) mx = v;
@@ -2177,15 +2177,15 @@ class DashboardForm : Form
     Panel accListD;
     void BuildSidebarAccounts(Panel side)
     {
-        Lab(side, 16, 232, "Accounts", 11, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        Lab(side, 16, 232, UiText.Accounts, 11, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
         lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
         accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; side.Controls.Add(accListD);
-        Lab(side, 16, 398, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(108, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(132, 418); bAddD.Size = new Size(66, 40);
+        Lab(side, 16, 398, UiText.AccountLink, 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(108, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        DarkBtn bAddD = new DarkBtn(); bAddD.Text = UiText.AddAccount; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(132, 418); bAddD.Size = new Size(66, 40);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        Lab(side, 16, 462, "You get this link from your panel.", 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
-        DarkBtn bTestD = new DarkBtn(); bTestD.Text = "Test connection"; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 482); bTestD.Size = new Size(176, 36);
+        Lab(side, 16, 462, UiText.LinkHelp, 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        DarkBtn bTestD = new DarkBtn(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 482); bTestD.Size = new Size(176, 36);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
         lblTestD = LabW(side, 16, 524, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
     }
@@ -2199,7 +2199,7 @@ class DashboardForm : Form
             accListD.Controls.Clear();
             if (host.AccountCount() == 0)
             {
-                Label none = new Label(); none.Text = "No account yet."; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Bg2; accListD.Controls.Add(none);
+                Label none = new Label(); none.Text = UiText.NoAccountYet; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Bg2; accListD.Controls.Add(none);
             }
             else
             {
@@ -2226,8 +2226,8 @@ class DashboardForm : Form
     void AddDashLink()
     {
         string msg;
-        if (host.AddAccountFrom(txtLinkD.RealText, out msg)) { txtLinkD.Clear(); lblTestD.Text = msg; host.QueueRefresh(true); }
-        else lblTestD.Text = msg;
+        if (host.AddAccountFrom(txtLinkD.RealText, out msg)) { txtLinkD.Clear(); lblTestD.Text = UiText.MapServiceMessage(msg); host.QueueRefresh(true); }
+        else lblTestD.Text = UiText.MapServiceMessage(msg);
     }
 
     int cChartWidth() { return 412; }
