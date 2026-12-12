@@ -457,18 +457,10 @@ class StatusChip : Control
         TabStop = false;
         SetState(false, false, false);
     }
-    // Local until Task 3 adds global UiText; T3 replaces body call.
-    static string StatusFull(bool on, bool any, bool has)
-    {
-        if (!has) return "No adapter";
-        if (on) return "Connected";
-        if (any) return "Partially on";
-        return "Disconnected";
-    }
     public void SetState(bool onState, bool anyState, bool hasAdapters)
     {
         on = onState; any = anyState; has = hasAdapters;
-        text = StatusFull(on, any, has);
+        text = UiText.StatusFull(on, any, has);
         Invalidate();
     }
     protected override void OnPaint(PaintEventArgs e)
@@ -874,4 +866,68 @@ class FluentTextBox : TextBox
         using (Pen pen = new Pen(focused ? Theme.Accent : Theme.StrokeStrong, focused ? 2f : 1f)) g.DrawPath(pen, p);
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+// Bilingual UI strings (FA · EN). StatusShort = Persian only (mini).
+static class UiText
+{
+    public static string StatusFull(bool on, bool any, bool has)
+    {
+        if (!has) return "آداپتر شبکه پیدا نشد · No adapter";
+        if (on) return "متصل · Connected";
+        if (any) return "بخشی فعال است · Partial";
+        return "قطع · Disconnected";
+    }
+    public static string StatusShort(bool on, bool any, bool has)
+    {
+        if (!has) return "قطع";
+        if (on) return "متصل";
+        if (any) return "جزئی";
+        return "قطع";
+    }
+    public const string Connect = "اتصال DNS · Connect";
+    public const string Disconnect = "قطع اتصال · Disconnect";
+    public const string Restore = "بازگردانی DNS قبلی · Restore previous DNS";
+    public const string ReRegister = "ثبت دوباره IP · Register IP again";
+    public const string TestConn = "تست اتصال · Test connection";
+    public const string AddAccount = "افزودن · Add";
+    public const string Paste = "چسباندن · Paste";
+    public const string AccountLink = "لینک حساب · Account link";
+    public const string Accounts = "حساب‌ها · Accounts";
+    public const string PublicIP = "آدرس عمومی این خط · Public IP";
+    public const string Session = "ترافیک نشست · Session";
+    public const string Download = "دانلود · Download";
+    public const string Upload = "آپلود · Upload";
+    public const string Latency = "تأخیر · Latency";
+    public const string Server = "سرور · Server";
+    public const string Connection = "اتصال · Connection";
+    public const string QuickActions = "اقدام سریع · Quick actions";
+    public const string TrafficOverview = "نمای ترافیک · Traffic";
+    public const string ServerPerf = "عملکرد سرور · Server";
+    public const string Dashboard = "داشبورد · Dashboard";
+    public const string Compact = "فشرده · Compact";
+    public const string Mini = "مینی · Mini";
+    public const string NoAccountYet = "حسابی نیست · No account yet";
+    public const string LinkHelp = "لینک را از پنل می‌گیرید؛ اینجا بچسبانید · Paste your panel link here";
+    public const string ElevatedNote = "در حال اجرا با دسترسی مدیر · Running as administrator";
+    public const string NeedsAdmin = "تغییر DNS نیاز به مدیر دارد · DNS change needs administrator";
+    // Maps known StateService English messages by prefix; unknown passes through.
+    public static string MapServiceMessage(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return msg;
+        if (Prefix(msg, "No account linked")) return "حسابی متصل نیست · No account linked. Paste your link in the app.";
+        if (Prefix(msg, "IP registered")) return "ثبت شد · IP registered in your account.";
+        if (Prefix(msg, "IP registration failed")) return "ناموفق · IP registration failed. Try again.";
+        if (Prefix(msg, "Public IP not found")) return "آدرس عمومی پیدا نشد · Public IP not found. Try again.";
+        if (Prefix(msg, "No account linked yet")) return "حسابی متصل نیست · No account linked yet.";
+        if (Prefix(msg, "Public IP:")) return "آدرس عمومی · " + msg;
+        if (Prefix(msg, "Link not recognized")) return "لینک شناخته نشد · Link not recognized. Paste the DDNS link or your token.";
+        if (Prefix(msg, "Account added")) return "افزوده شد · Account added and selected.";
+        if (Prefix(msg, "That account is already saved")) return "حساب ذخیره است · That account is already saved. Selected it.";
+        if (Prefix(msg, "Administrator approval")) return "مجوز مدیر داده نشد · Administrator approval was not given. DNS was not changed.";
+        if (Prefix(msg, "DNS was not set")) return "DNS تنظیم نشد · DNS was not set. Try again.";
+        if (Prefix(msg, "Panel repl")) return "پنل جواب داد · " + msg;
+        return msg;
+    }
+    static bool Prefix(string s, string p) { return s != null && s.StartsWith(p, StringComparison.Ordinal); }
 }
