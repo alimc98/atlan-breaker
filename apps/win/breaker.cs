@@ -32,7 +32,7 @@ static class Ink
     public static readonly Color Err = ColorTranslator.FromHtml("#FB7185");
     public static readonly Color Tx = ColorTranslator.FromHtml("#EFF6FF");
     public static readonly Color Tx2 = ColorTranslator.FromHtml("#9FB3C8");
-    public static readonly Color OkWeak = ColorTranslator.FromHtml("#0B2E25");
+    public static readonly Color OkWeak = ColorTranslator.FromHtml("#0B2E45");
     public static readonly Color AccentDeep = ColorTranslator.FromHtml("#0369A1");
     public static readonly Color AccentLight = ColorTranslator.FromHtml("#38BDF8");
     public static readonly Color BgTop = ColorTranslator.FromHtml("#0A1428");
@@ -897,7 +897,7 @@ class DarkBtn : Button
         {
             Rectangle fr = new Rectangle(body.X - 3, body.Y - 3, body.Width + 6, body.Height + 6);
             using (GraphicsPath pp = Paint2.Rounded(fr, rad + 3))
-            using (Pen pen = new Pen(Color.FromArgb(220, Ink.Ok), 2f)) g.DrawPath(pen, pp);
+            using (Pen pen = new Pen(Color.FromArgb(220, Ink.AccentLight), 2f)) g.DrawPath(pen, pp);
         }
         Color txc = Enabled ? (Primary ? ColorTranslator.FromHtml("#060B16") : Ink.Tx) : Ink.Tx2;
         Font f = Font;
@@ -925,35 +925,23 @@ class LinkTextBox : TextBox
     public LinkTextBox()
     {
         BorderStyle = BorderStyle.FixedSingle;
-        BackColor = ColorTranslator.FromHtml("#141716"); ForeColor = Ink.Tx;
+        BackColor = ColorTranslator.FromHtml("#16263F"); ForeColor = Ink.Tx;
         Font = Paint2.F(10.5f, FontStyle.Regular);
         Height = 40;
         GotFocus += delegate { focused = true; if (Text == Placeholder) { Text = ""; ForeColor = Ink.Tx; } Invalidate(); };
         LostFocus += delegate { focused = false; if (Text.Trim().Length == 0) { Text = Placeholder; ForeColor = Ink.Tx2; } Invalidate(); };
         TextChanged += delegate { ForeColor = Text == Placeholder ? Ink.Tx2 : Ink.Tx; };
-        Paint += delegate(object ss, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
-            int rrad = Height / 2;
-            if (focused) Paint2.GlowRect(g, r, rrad, Ink.GlowBlue);
-            using (GraphicsPath pp = Paint2.Rounded(r, rrad))
-            {
-                Rectangle inner = new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2);
-                using (LinearGradientBrush br = new LinearGradientBrush(inner, ColorTranslator.FromHtml("#171B19"), ColorTranslator.FromHtml("#101312"), 90f)) g.FillPath(br, pp);
-                using (Pen pen = new Pen(focused ? Ink.Ok : Ink.Line, focused ? 2f : 1f)) g.DrawPath(pen, pp);
-            }
-            int ix = 12, iy = (Height - 16) / 2;
-            using (Pen pen = new Pen(focused ? Ink.Ok : Ink.Tx2, 1.8f))
-            {
-                pen.LineJoin = LineJoin.Round;
-                g.DrawArc(pen, ix - 1, iy + 1, 11, 11, 180, 180);
-                g.DrawArc(pen, ix + 3, iy + 5, 11, 11, 180, 180);
-                g.DrawLine(pen, ix + 4, iy + 9, ix + 9, iy + 4);
-            }
-        };
     }
     public string RealText { get { return Text == Placeholder ? "" : Text; } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        int rrad = Height / 2;
+        using (GraphicsPath pp = Paint2.Rounded(r, rrad))
+        using (Pen pen = new Pen(focused ? Ink.AccentLight : Ink.Line, focused ? 2f : 1f)) g.DrawPath(pen, pp);
+    }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
@@ -1047,6 +1035,47 @@ class AccountRow : Control
             g.DrawLine(pen, tx - 2, ty + 8, tx - 2, ty + 14);
             g.DrawLine(pen, tx + 2, ty + 8, tx + 2, ty + 14);
         }
+    }
+}
+
+
+// Panel that scrolls by wheel but never shows the old Windows scroll bars.
+class FlatScrollPanel : Panel
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool ShowScrollBar(IntPtr hWnd, int wBar, bool bShow);
+    public FlatScrollPanel() { AutoScroll = true; }
+    void HideBars() { try { if (IsHandleCreated) ShowScrollBar(Handle, 3, false); } catch { } }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); HideBars(); }
+    protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); HideBars(); }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); HideBars(); }
+}
+
+static class UiFix
+{
+    public static void Fix(Control root)
+    {
+        try
+        {
+            System.Reflection.MethodInfo m = typeof(Control).GetMethod("SetStyle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (m != null)
+            {
+                object allPaint = Enum.Parse(m.GetParameters()[0].ParameterType, "AllPaintingInWmPaint");
+                object dbl = Enum.Parse(m.GetParameters()[0].ParameterType, "DoubleBuffer");
+                m.Invoke(root, new object[] { allPaint, true });
+                m.Invoke(root, new object[] { dbl, true });
+            }
+        }
+        catch { }
+        try
+        {
+            foreach (Control c in root.Controls)
+            {
+                if (c is Label) { try { c.BackColor = Color.Transparent; } catch { } }
+                Fix(c);
+            }
+        }
+        catch { }
     }
 }
 
@@ -1153,7 +1182,7 @@ class CompactForm : Form
         Controls.Add(accCard);
         Label capAcc = new Label(); capAcc.Text = "Accounts"; capAcc.Font = Paint2.F(12, FontStyle.Bold); capAcc.ForeColor = Ink.Tx; capAcc.Location = new Point(16, 12); capAcc.AutoSize = true; capAcc.BackColor = Ink.Surface1; accCard.Controls.Add(capAcc);
         lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Paint2.F(9.5f, FontStyle.Regular); lblAccount.ForeColor = Ink.Tx2; lblAccount.Location = new Point(16, 34); lblAccount.AutoSize = true; lblAccount.BackColor = Ink.Surface1; accCard.Controls.Add(lblAccount);
-        accList = new Panel(); accList.Location = new Point(14, 56); accList.Size = new Size(352, 104); accList.BackColor = Ink.Surface1; accList.AutoScroll = true; accCard.Controls.Add(accList);
+        accList = new FlatScrollPanel(); accList.Location = new Point(14, 56); accList.Size = new Size(352, 104); accList.BackColor = Ink.Surface1; accCard.Controls.Add(accList);
         Label capLink = new Label(); capLink.Text = "Account link"; capLink.Font = Paint2.F(9.5f, FontStyle.Bold); capLink.ForeColor = Ink.Tx; capLink.Location = new Point(16, 158); capLink.AutoSize = true; capLink.BackColor = Ink.Surface1; accCard.Controls.Add(capLink);
         txtLink = new LinkTextBox(); txtLink.Placeholder = "Paste link from the panel"; txtLink.Location = new Point(16, 178); txtLink.Size = new Size(172, 40); accCard.Controls.Add(txtLink);
         btnPasteLink = new DarkBtn(); btnPasteLink.Text = "Paste"; btnPasteLink.IconKind = "link"; btnPasteLink.Location = new Point(196, 178); btnPasteLink.Size = new Size(84, 40);
@@ -1214,6 +1243,7 @@ class CompactForm : Form
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += delegate { ShowCompactFromTray(); };
 
+        UiFix.Fix(this);
         mini = new MiniForm(this);
         dash = new DashboardForm(this);
 
@@ -1569,7 +1599,8 @@ class CompactForm : Form
 
 // Mini floating widget form. Reads the same AppState via host.
 class MiniForm : Form
-{
+{ // mini-fix
+
     CompactForm host;
     PulseDot dot;
     Label lblName, lblDown, lblUp, lblServer;
@@ -1582,6 +1613,8 @@ class MiniForm : Form
 
     public MiniForm(CompactForm hostForm)
     {
+        Load += delegate { UiFix.Fix(this); };
+
         host = hostForm;
         FormBorderStyle = FormBorderStyle.None;
         ClientSize = new Size(300, 112);
@@ -1791,7 +1824,7 @@ class ChartCtrl : Control
 // Decorative network map panel (visual only; labels carry the real data).
 class MapCtrl : Control
 {
-    public MapCtrl() { TabStop = false; BackColor = ColorTranslator.FromHtml("#141716"); }
+    public MapCtrl() { TabStop = false; BackColor = ColorTranslator.FromHtml("#0B1526"); }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1919,16 +1952,16 @@ class DashboardForm : Form
         lblIPD = Lab(cSess, 16, 124, "...", 13, FontStyle.Bold, Ink.Tx);
         lblRegD = LabW(cSess, 16, 148, 170, 34, "", 9, FontStyle.Regular, Ink.Tx2);
 
-        Panel cMap = new Panel(); cMap.Location = new Point(440, 186); cMap.Size = new Size(452, 218); cMap.BackColor = ColorTranslator.FromHtml("#141716");
+        Panel cMap = new Panel(); cMap.Location = new Point(440, 186); cMap.Size = new Size(452, 218); cMap.BackColor = ColorTranslator.FromHtml("#0B1526");
         cMap.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath p = Paint2.Rounded(cMap.ClientRectangle, 14)) { using (SolidBrush b = new SolidBrush(cMap.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, p); }
         };
         Controls.Add(cMap);
-        Lab(cMap, 16, 12, "Atlan DNS Server", 10, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#141716");
-        Lab(cMap, 16, 32, AtlanCore.DnsHost, 17, FontStyle.Bold, Ink.Tx).BackColor = ColorTranslator.FromHtml("#141716");
-        lblMapSub = Lab(cMap, 16, 62, "-", 10, FontStyle.Regular, Ink.Tx2); lblMapSub.BackColor = ColorTranslator.FromHtml("#141716");
+        Lab(cMap, 16, 12, "Atlan DNS Server", 10, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
+        Lab(cMap, 16, 32, AtlanCore.DnsHost, 17, FontStyle.Bold, Ink.Tx).BackColor = ColorTranslator.FromHtml("#0B1526");
+        lblMapSub = Lab(cMap, 16, 62, "-", 10, FontStyle.Regular, Ink.Tx2); lblMapSub.BackColor = ColorTranslator.FromHtml("#0B1526");
         MapCtrl map = new MapCtrl(); map.Location = new Point(8, 88); map.Size = new Size(436, 96); cMap.Controls.Add(map);
         Panel tip = new Panel(); tip.Location = new Point(250, 84); tip.Size = new Size(170, 46); tip.BackColor = Ink.Elev;
         tip.Paint += delegate(object s, PaintEventArgs e)
@@ -1939,7 +1972,7 @@ class DashboardForm : Form
         cMap.Controls.Add(tip);
         Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Elev;
         lblTip2 = Lab(tip, 12, 25, "-", 9, FontStyle.Regular, Ink.Tx2); lblTip2.BackColor = Ink.Elev;
-        Lab(cMap, 16, 192, "This line  ->  Atlan DNS", 9.5f, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#141716");
+        Lab(cMap, 16, 192, "This line  ->  Atlan DNS", 9.5f, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
 
         Panel cAct = Card(904, 186, 276, 218);
         Lab(cAct, 16, 12, "Quick Actions", 12, FontStyle.Bold, Ink.Tx);
@@ -1996,6 +2029,7 @@ class DashboardForm : Form
         uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; lblDurD.Text = "Duration " + host.State.DurationText; };
         uiT.Start();
 
+        UiFix.Fix(this);
         KeyPreview = true;
         KeyDown += delegate(object s, KeyEventArgs e)
         {
@@ -2020,7 +2054,7 @@ class DashboardForm : Form
     Label Lab(Control parent, int x, int y, string text, float size, FontStyle st, Color col)
     {
         Label l = new Label(); l.Text = text; l.Font = Paint2.F(size, st); l.ForeColor = col;
-        l.Location = new Point(x, y); l.AutoSize = true; l.BackColor = parent.BackColor;
+        l.Location = new Point(x, y); l.AutoSize = true; l.BackColor = Color.Transparent;
         parent.Controls.Add(l);
         return l;
     }
@@ -2138,7 +2172,7 @@ class DashboardForm : Form
     {
         Lab(side, 16, 232, "Accounts", 11, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
         lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
-        accListD = new Panel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; accListD.AutoScroll = true; side.Controls.Add(accListD);
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; side.Controls.Add(accListD);
         Lab(side, 16, 398, "Account link", 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
         txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = "Paste link from the panel"; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(108, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
         DarkBtn bAddD = new DarkBtn(); bAddD.Text = "Add"; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(132, 418); bAddD.Size = new Size(66, 40);
