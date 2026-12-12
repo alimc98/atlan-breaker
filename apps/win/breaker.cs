@@ -12,8 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
-// Atlan Breaker (Windows) - Compact + Mini modes, one shared AppState.
-// Dashboard mode is intentionally not built in this stage.
+// Atlan Breaker (Windows) - Dashboard + Compact + Mini modes, one shared AppState.
 // Core networking is carried over from gui.cs unchanged in behaviour:
 // register public IP by token, set/restore adapter DNS (94.184.37.126),
 // backup before change, UAC elevation when not admin.
@@ -396,6 +395,9 @@ class AppState
     public double DownMbps = -1, UpMbps = -1; // -1 = measuring
     public int Ping = -1;
     public long SessionBytes;  // down+up since first sample (real counters)
+    public readonly List<double> HistDown = new List<double>();
+    public readonly List<double> HistUp = new List<double>();
+    public readonly List<double> HistPing = new List<double>();
     public string PublicIP;
     public string RegMsg = "";
     public string Detail = "";
@@ -468,11 +470,14 @@ class StateService
                 S.DownMbps = dRx * 8.0 / sec / 1000000.0;
                 S.UpMbps = dTx * 8.0 / sec / 1000000.0;
                 S.SessionBytes += dRx + dTx;
+                S.HistDown.Add(S.DownMbps); if (S.HistDown.Count > 90) S.HistDown.RemoveAt(0);
+                S.HistUp.Add(S.UpMbps); if (S.HistUp.Count > 90) S.HistUp.RemoveAt(0);
             }
         }
         if (cur.Count > 0) { prevCounters = cur; prevAt = now; }
 
         S.Ping = AtlanCore.PingMs();
+        S.HistPing.Add(S.Ping < 0 ? 0 : S.Ping); if (S.HistPing.Count > 90) S.HistPing.RemoveAt(0);
 
         if (announceIP)
         {
@@ -623,6 +628,8 @@ class CompactForm : Form
     StateService svc = new StateService();
     AppState S { get { return svc.S; } }
     MiniForm mini;
+    DashboardForm dash;
+    bool startDash;
     NotifyIcon tray;
     System.Windows.Forms.Timer tickTimer, uiTimer;
     bool busy, elevated, exitApp;
@@ -635,9 +642,9 @@ class CompactForm : Form
     Panel modeDashboard, modeCompact, modeMini;
     Dictionary<string, object> settings;
 
-    public CompactForm(bool elevatedFlag, bool startMini)
+    public CompactForm(bool elevatedFlag, bool startMini, bool startDashFlag)
     {
-        elevated = elevatedFlag; S.Elevated = elevatedFlag;
+        elevated = elevatedFlag; S.Elevated = elevatedFlag; startDash = startDashFlag;
         settings = AtlanCore.LoadSettings();
 
         Text = "Atlan Breaker";
@@ -721,10 +728,10 @@ class CompactForm : Form
         lblErr = new Label(); lblErr.Font = Paint2.F(9.5f, FontStyle.Regular); lblErr.ForeColor = Ink.Err;
         lblErr.Location = new Point(20, y + 164); lblErr.Size = new Size(380, 18); Controls.Add(lblErr);
 
-        // mode bar: Dashboard comes in the next stage (kept visible, disabled)
+        // mode bar: Dashboard, Compact and Mini share one AppState
         Panel modes = new Panel(); modes.Location = new Point(20, ClientSize.Height - 54); modes.Size = new Size(380, 38); modes.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
         modeDashboard = ModeCell(modes, 0, "Dashboard", false);
-        modeDashboard.Click += delegate { MessageBox.Show(this, "Dashboard arrives in the next stage.\nCompact and Mini are ready now.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); };
+        modeDashboard.Click += delegate { ShowDashboard(); };
         modeCompact = ModeCell(modes, 128, "Compact", true);
         modeCompact.Click += delegate { FocusCompact(); };
         modeMini = ModeCell(modes, 256, "Mini", false);
@@ -744,6 +751,7 @@ class CompactForm : Form
         tray.Visible = true;
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open Compact", null, delegate { ShowCompactFromTray(); });
+        menu.Items.Add("Open Dashboard", null, delegate { ShowDashboard(); });
         menu.Items.Add("Open Mini", null, delegate { ShowMini(); });
         menu.Items.Add("Connect / Disconnect DNS", null, delegate { TogglePower(); });
         menu.Items.Add("-");
@@ -752,6 +760,7 @@ class CompactForm : Form
         tray.DoubleClick += delegate { ShowCompactFromTray(); };
 
         mini = new MiniForm(this);
+        dash = new DashboardForm(this);
 
         S.Changed += delegate { if (IsHandleCreated) BeginInvoke(new Action(UpdateUi)); };
 
@@ -769,7 +778,12 @@ class CompactForm : Form
         {
             UpdateUi();
             QueueRefresh(true);
-            if (startMini) ShowMini();
+            if (startDash || startMini) Hide();
+        };
+        Shown += delegate
+        {
+            if (startDash) ShowDashboard();
+            else if (startMini) ShowMini();
         };
         FormClosing += Compact_FormClosing;
         Resize += delegate { if (WindowState == FormWindowState.Minimized) HideToTray(); };
@@ -805,6 +819,7 @@ class CompactForm : Form
     {
         if (e.Control && e.KeyCode == Keys.Enter) { TogglePower(); e.Handled = true; }
         else if (e.Control && e.KeyCode == Keys.D1) { FocusCompact(); e.Handled = true; }
+        else if (e.Control && e.KeyCode == Keys.D0) { ShowDashboard(); e.Handled = true; }
         else if (e.Control && e.KeyCode == Keys.D3) { ShowMini(); e.Handled = true; }
     }
 
@@ -841,6 +856,7 @@ class CompactForm : Form
         btnRecheck.Enabled = !busy;
         tray.Text = "Atlan Breaker - " + S.StatusText;
         if (mini != null) mini.UpdateFromState();
+        if (dash != null) dash.UpdateFromState();
     }
 
     void chipColorUpd(bool on, bool any)
@@ -855,7 +871,7 @@ class CompactForm : Form
         lblStatus.ForeColor = on ? Ink.Tx : (any ? Ink.Warn : Ink.Tx2);
     }
 
-    static string FormatBytes(long b)
+    public static string FormatBytes(long b)
     {
         if (b < 1024) return b + " B";
         if (b < 1024 * 1024) return (b / 1024.0).ToString("0.0") + " KB";
@@ -923,15 +939,27 @@ class CompactForm : Form
 
     public void ShowMini()
     {
+        if (dash != null && dash.Visible) dash.Hide();
         mini.ApplySavedPos();
         mini.Show();
         mini.BringToFront();
         Hide();
     }
 
+    public void ShowDashboard()
+    {
+        if (mini.Visible) mini.Hide();
+        dash.ApplySavedPos();
+        dash.Show();
+        dash.BringToFront();
+        dash.Activate();
+        Hide();
+    }
+
     public void FocusCompact()
     {
         if (mini.Visible) mini.Hide();
+        if (dash != null && dash.Visible) dash.Hide();
         Show();
         WindowState = FormWindowState.Normal;
         BringToFront(); Activate();
@@ -940,6 +968,7 @@ class CompactForm : Form
     void ShowCompactFromTray()
     {
         if (mini.Visible) mini.Hide();
+        if (dash != null && dash.Visible) dash.Hide();
         Show();
         WindowState = FormWindowState.Normal;
         BringToFront(); Activate();
@@ -959,6 +988,7 @@ class CompactForm : Form
         }
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         if (mini != null) mini.Close();
+        if (dash != null) dash.Close();
         if (tickTimer != null) tickTimer.Stop();
         if (uiTimer != null) uiTimer.Stop();
     }
@@ -969,7 +999,8 @@ class CompactForm : Form
         {
             if (WindowState == FormWindowState.Normal) { settings["compact_x"] = Location.X; settings["compact_y"] = Location.Y; }
             if (mini != null && mini.Visible) { settings["mini_x"] = mini.Location.X; settings["mini_y"] = mini.Location.Y; }
-            settings["last_mode"] = (mini != null && mini.Visible) ? "mini" : "compact";
+            if (dash != null && dash.Visible) { settings["dashboard_x"] = dash.Location.X; settings["dashboard_y"] = dash.Location.Y; }
+            settings["last_mode"] = (mini != null && mini.Visible) ? "mini" : ((dash != null && dash.Visible) ? "dashboard" : "compact");
             AtlanCore.SaveSettings(settings);
         }
         catch { }
@@ -1130,22 +1161,445 @@ class MiniForm : Form
     }
 }
 
+// Small sparkline painting real samples from AppState history.
+class SparkCtrl : Control
+{
+    public List<double> Data;
+    public Color LineCol = Ink.Cyan;
+    public SparkCtrl() { TabStop = false; BackColor = Ink.Card; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (Data == null || Data.Count < 2)
+        {
+            using (Pen pen = new Pen(Ink.Line, 1)) g.DrawLine(pen, 0, Height - 3, Width - 1, Height - 3);
+            return;
+        }
+        double max = 0.01;
+        foreach (double v in Data) if (v > max) max = v;
+        using (Pen pen = new Pen(LineCol, 2))
+        {
+            Point prev = new Point(0, 0); bool first = true;
+            for (int i = 0; i < Data.Count; i++)
+            {
+                int x = (int)((Width - 1) * i / (Data.Count - 1));
+                int y = Height - 3 - (int)((Data[i] / max) * (Height - 8));
+                Point pt = new Point(x, y);
+                if (!first) g.DrawLine(pen, prev, pt);
+                prev = pt; first = false;
+            }
+        }
+    }
+}
+
+// Traffic chart: two real series (download cyan, upload violet) from AppState history.
+class ChartCtrl : Control
+{
+    public AppState S;
+    public ChartCtrl() { TabStop = false; BackColor = Ink.Card; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (Pen grid = new Pen(ColorTranslator.FromHtml("#16243C"), 1))
+            for (int i = 0; i < 4; i++)
+            {
+                int y = 6 + i * (Height - 14) / 3;
+                g.DrawLine(grid, 0, y, Width - 1, y);
+            }
+        if (S == null || S.HistDown.Count < 2) return;
+        DrawSeries(g, S.HistDown, Ink.Cyan);
+        DrawSeries(g, S.HistUp, Ink.Violet);
+    }
+    void DrawSeries(Graphics g, List<double> data, Color col)
+    {
+        double max = 0.01;
+        foreach (double v in data) if (v > max) max = v;
+        if (S != null) foreach (double v in S.HistUp) if (v > max) max = v;
+        if (S != null) foreach (double v in S.HistDown) if (v > max) max = v;
+        using (Pen pen = new Pen(col, 2))
+        {
+            Point prev = new Point(0, 0); bool first = true;
+            for (int i = 0; i < data.Count; i++)
+            {
+                int x = (int)((Width - 1) * i / (data.Count - 1));
+                int y = Height - 8 - (int)((data[i] / max) * (Height - 18));
+                Point pt = new Point(x, y);
+                if (!first) g.DrawLine(pen, prev, pt);
+                prev = pt; first = false;
+            }
+        }
+    }
+}
+
+// Decorative network map panel (visual only; labels carry the real data).
+class MapCtrl : Control
+{
+    public MapCtrl() { TabStop = false; BackColor = ColorTranslator.FromHtml("#0C1A2E"); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (SolidBrush b = new SolidBrush(ColorTranslator.FromHtml("#16304F")))
+            for (int x = 22; x < Width; x += 26)
+                for (int y = 8; y < Height; y += 22)
+                    g.FillEllipse(b, x, y, 3, 3);
+        int cx = Width / 2, cy = Height / 2 - 6;
+        using (Pen p1 = new Pen(Ink.Cyan, 1.6f)) g.DrawBezier(p1, 60, cy + 16, 170, 6, 240, 16, cx, cy);
+        using (Pen p2 = new Pen(Ink.Violet, 1.6f)) g.DrawBezier(p2, cx, cy, 340, 12, 400, 26, Width - 56, cy + 14);
+        using (Pen p3 = new Pen(Ink.Blue, 1.2f)) g.DrawBezier(p3, 60, cy + 16, 210, Height - 8, 360, Height - 14, Width - 56, cy + 14);
+        using (SolidBrush b = new SolidBrush(Ink.Blue))
+        {
+            g.FillEllipse(b, 56, cy + 12, 8, 8);
+            g.FillEllipse(b, Width - 60, cy + 10, 8, 8);
+        }
+        using (SolidBrush b = new SolidBrush(Ink.Cyan)) g.FillEllipse(b, cx - 5, cy - 5, 10, 10);
+        using (Pen p = new Pen(Ink.Cyan, 1.2f)) g.DrawEllipse(p, cx - 12, cy - 12, 24, 24);
+    }
+}
+
+// Dashboard form: reads the same shared AppState via host; power/restore/IP
+// actions call the host methods, so nothing is rebuilt here.
+class DashboardForm : Form
+{
+    CompactForm host;
+    PulseDot dotD;
+    Label lblStatusD, lblTimerD, lblCardSub, lblDCard, lblUpCard, lblPingCard, lblSrvSub;
+    Label lblSessBig, lblSessSub, lblIPD, lblRegD, lblMapSub, lblTip2, lblSrvMs, lblSrvState, lblDetailD;
+    Label lblSessBig2, lblSessSince, lblDurD, lblErrD, lblElevD, lblSideStatus, lblChartMax;
+    DarkBtn btnConnectD;
+    SparkCtrl sparkD, sparkU, sparkP;
+    ChartCtrl chart;
+    System.Windows.Forms.Timer uiT;
+    Panel barFill;
+
+    public DashboardForm(CompactForm hostForm)
+    {
+        host = hostForm;
+        Text = "Atlan Breaker";
+        StartPosition = FormStartPosition.Manual;
+        ClientSize = new Size(1200, 800);
+        MinimumSize = new Size(1200, 800);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        BackColor = Ink.Bg;
+        Font = Paint2.F(11, FontStyle.Regular);
+
+        // ---- sidebar ----
+        Panel side = new Panel(); side.Location = new Point(0, 0); side.Size = new Size(208, 800); side.BackColor = Ink.Bg2;
+        side.Paint += delegate(object s, PaintEventArgs e) { using (Pen pen = new Pen(Ink.Line)) e.Graphics.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height); };
+        Controls.Add(side);
+        Panel mark = new Panel(); mark.Location = new Point(16, 18); mark.Size = new Size(36, 36); mark.BackColor = ColorTranslator.FromHtml("#0E2F4A");
+        mark.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Paint2.Rounded(mark.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(mark.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Cyan, 2)) { pen.LineJoin = LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(7, 24), new Point(14, 24), new Point(18, 12), new Point(22, 24), new Point(29, 24) }); } }
+        };
+        side.Controls.Add(mark);
+        Lab(side, 60, 20, "Atlan Breaker", 12, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
+        Lab(side, 60, 44, "Break the Barriers", 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        NavItem(side, 92, "Dashboard", true, null);
+        NavItem(side, 136, "Compact", false, delegate { host.FocusCompact(); });
+        NavItem(side, 180, "Mini", false, delegate { host.ShowMini(); });
+        lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Ink.Tx2); lblSideStatus.BackColor = Ink.Bg2;
+
+        // ---- topbar ----
+        Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(228, 14); chip.Size = new Size(170, 30);
+        chip.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Paint2.Rounded(chip.ClientRectangle, 15)) { using (SolidBrush b = new SolidBrush(chip.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#14532D"))) g.DrawPath(pen, p); }
+        };
+        dotD = new PulseDot(); dotD.Location = new Point(12, 9); chip.Controls.Add(dotD);
+        lblStatusD = Lab(chip, 30, 5, "Checking", 10.5f, FontStyle.Bold, Ink.Tx); lblStatusD.BackColor = Ink.OkWeak;
+        Controls.Add(chip);
+        lblTimerD = Lab(this, 410, 19, "00:00:00", 12, FontStyle.Regular, Ink.Tx2); lblTimerD.BackColor = Ink.Bg;
+        DashModeCell(838, "Dashboard", true, null);
+        DashModeCell(954, "Compact", false, delegate { host.FocusCompact(); });
+        DashModeCell(1070, "Mini", false, delegate { host.ShowMini(); });
+
+        // ---- metric cards ----
+        Panel cConn = Card(228, 70, 240, 104);
+        Panel check = new Panel(); check.Location = new Point(16, 29); check.Size = new Size(46, 46); check.BackColor = Ink.Card;
+        check.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (Pen pen = new Pen(Ink.Cyan, 2.5f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; g.DrawEllipse(pen, 2, 2, 42, 42); g.DrawLines(pen, new Point[] { new Point(14, 24), new Point(21, 31), new Point(33, 16) }); }
+        };
+        cConn.Controls.Add(check);
+        Lab(cConn, 74, 30, "Connection", 11, FontStyle.Bold, Ink.Tx);
+        lblCardSub = LabW(cConn, 74, 52, 156, 40, "-", 9.5f, FontStyle.Regular, Ink.Tx2);
+
+        Panel cDown = Card(480, 70, 168, 104);
+        Lab(cDown, 16, 12, "Download", 10, FontStyle.Regular, Ink.Tx2);
+        lblDCard = Lab(cDown, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
+        sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 66); sparkD.Size = new Size(136, 26); sparkD.LineCol = Ink.Cyan; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
+
+        Panel cUp = Card(660, 70, 168, 104);
+        Lab(cUp, 16, 12, "Upload", 10, FontStyle.Regular, Ink.Tx2);
+        lblUpCard = Lab(cUp, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
+        sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 66); sparkU.Size = new Size(136, 26); sparkU.LineCol = Ink.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
+
+        Panel cPing = Card(840, 70, 168, 104);
+        Lab(cPing, 16, 12, "Latency", 10, FontStyle.Regular, Ink.Tx2);
+        lblPingCard = Lab(cPing, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
+        sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 66); sparkP.Size = new Size(136, 26); sparkP.LineCol = Ink.Blue; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
+
+        Panel cSrv = Card(1020, 70, 160, 104);
+        Lab(cSrv, 16, 12, "Current Server", 10, FontStyle.Regular, Ink.Tx2);
+        Lab(cSrv, 16, 32, "Atlan DNS", 15, FontStyle.Bold, Ink.Tx);
+        lblSrvSub = LabW(cSrv, 16, 58, 132, 36, "-", 9.5f, FontStyle.Regular, Ink.Tx2);
+
+        // ---- middle row ----
+        Panel cSess = Card(228, 186, 200, 218);
+        Lab(cSess, 16, 12, "Session", 10, FontStyle.Regular, Ink.Tx2);
+        lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Ink.Tx);
+        lblSessSub = Lab(cSess, 16, 64, "down + up this session", 9.5f, FontStyle.Regular, Ink.Tx2);
+        Lab(cSess, 16, 102, "Public IP (this line)", 10, FontStyle.Bold, Ink.Tx2);
+        lblIPD = Lab(cSess, 16, 124, "...", 13, FontStyle.Bold, Ink.Tx);
+        lblRegD = LabW(cSess, 16, 148, 170, 34, "", 9, FontStyle.Regular, Ink.Tx2);
+
+        Panel cMap = new Panel(); cMap.Location = new Point(440, 186); cMap.Size = new Size(452, 218); cMap.BackColor = ColorTranslator.FromHtml("#0C1A2E");
+        cMap.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Paint2.Rounded(cMap.ClientRectangle, 14)) { using (SolidBrush b = new SolidBrush(cMap.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, p); }
+        };
+        Controls.Add(cMap);
+        Lab(cMap, 16, 12, "Atlan DNS Server", 10, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0C1A2E");
+        Lab(cMap, 16, 32, AtlanCore.DnsHost, 17, FontStyle.Bold, Ink.Tx).BackColor = ColorTranslator.FromHtml("#0C1A2E");
+        lblMapSub = Lab(cMap, 16, 62, "-", 10, FontStyle.Regular, Ink.Tx2); lblMapSub.BackColor = ColorTranslator.FromHtml("#0C1A2E");
+        MapCtrl map = new MapCtrl(); map.Location = new Point(8, 88); map.Size = new Size(436, 96); cMap.Controls.Add(map);
+        Panel tip = new Panel(); tip.Location = new Point(250, 84); tip.Size = new Size(170, 46); tip.BackColor = Ink.Elev;
+        tip.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Paint2.Rounded(tip.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(Ink.Elev)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#2B5A83"))) g.DrawPath(pen, p); }
+        };
+        cMap.Controls.Add(tip);
+        Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Elev;
+        lblTip2 = Lab(tip, 12, 25, "-", 9, FontStyle.Regular, Ink.Tx2); lblTip2.BackColor = Ink.Elev;
+        Lab(cMap, 16, 192, "This line  ->  Atlan DNS", 9.5f, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0C1A2E");
+
+        Panel cAct = Card(904, 186, 276, 218);
+        Lab(cAct, 16, 12, "Quick Actions", 12, FontStyle.Bold, Ink.Tx);
+        btnConnectD = new DarkBtn(); btnConnectD.Text = "Connect DNS"; btnConnectD.Primary = true;
+        btnConnectD.Location = new Point(16, 42); btnConnectD.Size = new Size(244, 44);
+        btnConnectD.Click += delegate { host.TogglePower(); }; cAct.Controls.Add(btnConnectD);
+        DarkBtn bRestore = new DarkBtn(); bRestore.Text = "Restore previous DNS";
+        bRestore.Location = new Point(16, 94); bRestore.Size = new Size(244, 44);
+        bRestore.Click += delegate { host.RestoreDns(); }; cAct.Controls.Add(bRestore);
+        DarkBtn bReg = new DarkBtn(); bReg.Text = "Register IP again";
+        bReg.Location = new Point(16, 146); bReg.Size = new Size(244, 44);
+        bReg.Click += delegate { host.QueueRefresh(true); }; cAct.Controls.Add(bReg);
+
+        // ---- bottom row ----
+        Panel cChart = Card(228, 416, 412, 196);
+        Lab(cChart, 16, 12, "Traffic Overview", 12, FontStyle.Bold, Ink.Tx);
+        Label leg1 = Lab(cChart, 16, 34, "Download", 9.5f, FontStyle.Regular, Ink.Cyan);
+        Label leg2 = Lab(cChart, 86, 34, "Upload", 9.5f, FontStyle.Regular, Ink.Violet);
+        lblChartMax = Lab(cChart, 252, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblChartMax.Location = new Point(cChart.Width - lblChartMax.Width - 16, 34);
+        chart = new ChartCtrl(); chart.Location = new Point(16, 56); chart.Size = new Size(380, 124); chart.S = host.State; cChart.Controls.Add(chart);
+
+        Panel cPerf = Card(652, 416, 320, 196);
+        Lab(cPerf, 16, 12, "Server Performance", 12, FontStyle.Bold, Ink.Tx);
+        Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Ink.Tx);
+        Lab(cPerf, 16, 58, AtlanCore.ServerIP, 9.5f, FontStyle.Regular, Ink.Tx2);
+        Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(288, 8); track.BackColor = ColorTranslator.FromHtml("#1A2A44");
+        track.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Paint2.Rounded(track.ClientRectangle, 4)) { using (SolidBrush b = new SolidBrush(track.BackColor)) g.FillPath(b, p); }
+        };
+        cPerf.Controls.Add(track);
+        barFill = new Panel(); barFill.Location = new Point(16, 84); barFill.Size = new Size(288, 8); barFill.BackColor = Ink.Ok;
+        barFill.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath p = Paint2.Rounded(barFill.ClientRectangle, 4)) { using (SolidBrush b = new SolidBrush(barFill.BackColor)) g.FillPath(b, p); }
+        };
+        cPerf.Controls.Add(barFill);
+        lblSrvMs = Lab(cPerf, 16, 100, "-", 13, FontStyle.Bold, Ink.Tx);
+        lblSrvState = Lab(cPerf, 16, 124, "", 9.5f, FontStyle.Regular, Ink.Ok);
+        lblDetailD = LabW(cPerf, 16, 146, 288, 36, "", 9, FontStyle.Regular, Ink.Tx2);
+
+        Panel cUse = Card(984, 416, 196, 196);
+        Lab(cUse, 16, 12, "Session Traffic", 12, FontStyle.Bold, Ink.Tx);
+        lblSessBig2 = Lab(cUse, 16, 46, "-", 19, FontStyle.Bold, Ink.Tx); lblSessBig2.TextAlign = ContentAlignment.MiddleCenter; lblSessBig2.Location = new Point(16, 46); lblSessBig2.Size = new Size(164, 26);
+        lblSessSince = Lab(cUse, 16, 78, "", 9.5f, FontStyle.Regular, Ink.Tx2); lblSessSince.TextAlign = ContentAlignment.MiddleCenter; lblSessSince.Size = new Size(164, 18);
+        lblDurD = Lab(cUse, 16, 118, "Duration 00:00:00", 10, FontStyle.Regular, Ink.Tx2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.Size = new Size(164, 18);
+
+        lblErrD = LabW(this, 228, 628, 700, 20, "", 9.5f, FontStyle.Regular, Ink.Err); lblErrD.BackColor = Ink.Bg;
+        lblElevD = Lab(this, 880, 628, "", 9, FontStyle.Regular, Ink.Tx2); lblElevD.BackColor = Ink.Bg;
+
+        uiT = new System.Windows.Forms.Timer(); uiT.Interval = 1000;
+        uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; lblDurD.Text = "Duration " + host.State.DurationText; };
+        uiT.Start();
+
+        KeyPreview = true;
+        KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.Control && e.KeyCode == Keys.Enter) { host.TogglePower(); e.Handled = true; }
+            else if (e.Control && e.KeyCode == Keys.D1) { host.FocusCompact(); e.Handled = true; }
+            else if (e.Control && e.KeyCode == Keys.D3) { host.ShowMini(); e.Handled = true; }
+        };
+    }
+
+    Panel Card(int x, int y, int w, int h)
+    {
+        Panel p = new Panel(); p.Location = new Point(x, y); p.Size = new Size(w, h); p.BackColor = Ink.Card;
+        p.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 14)) { using (SolidBrush b = new SolidBrush(Ink.Card)) g.FillPath(b, gp); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, gp); }
+        };
+        Controls.Add(p);
+        return p;
+    }
+
+    Label Lab(Control parent, int x, int y, string text, float size, FontStyle st, Color col)
+    {
+        Label l = new Label(); l.Text = text; l.Font = Paint2.F(size, st); l.ForeColor = col;
+        l.Location = new Point(x, y); l.AutoSize = true; l.BackColor = parent.BackColor;
+        parent.Controls.Add(l);
+        return l;
+    }
+
+    Label LabW(Control parent, int x, int y, int w, int h, string text, float size, FontStyle st, Color col)
+    {
+        Label l = Lab(parent, x, y, text, size, st, col);
+        l.AutoSize = false; l.Size = new Size(w, h);
+        return l;
+    }
+
+    void NavItem(Panel parent, int y, string text, bool on, EventHandler click)
+    {
+        Panel p = new Panel(); p.Location = new Point(14, y); p.Size = new Size(180, 36); p.BackColor = on ? ColorTranslator.FromHtml("#0E5F86") : Ink.Bg2;
+        p.Cursor = Cursors.Hand;
+        p.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (on) { using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#147FAE"))) g.DrawPath(pen, gp); } }
+        };
+        Label l = Lab(p, 12, 8, text, 11, on ? FontStyle.Bold : FontStyle.Regular, on ? Color.White : Ink.Tx2);
+        l.BackColor = p.BackColor;
+        if (click != null) p.Click += click;
+        parent.Controls.Add(p);
+    }
+
+    void DashModeCell(int x, string text, bool on, EventHandler click)
+    {
+        Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(110, 34); p.Cursor = Cursors.Hand;
+        p.BackColor = on ? ColorTranslator.FromHtml("#0E5F86") : Ink.Card;
+        p.Paint += delegate(object s, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 9)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#147FAE") : Ink.Line)) g.DrawPath(pen, gp); }
+            using (Font f = Paint2.F(11, on ? FontStyle.Bold : FontStyle.Regular))
+            using (SolidBrush b = new SolidBrush(on ? Color.White : Ink.Tx2))
+            {
+                StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                g.DrawString(text, f, b, p.ClientRectangle, sf);
+            }
+        };
+        if (click != null) p.Click += click;
+        Controls.Add(p);
+    }
+
+    public void ApplySavedPos()
+    {
+        Dictionary<string, object> s = AtlanCore.LoadSettings();
+        int x = AtlanCore.GetInt(s, "dashboard_x", -1), y = AtlanCore.GetInt(s, "dashboard_y", -1);
+        Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+        if (x >= 0 && y >= 0)
+        {
+            x = Math.Max(wa.Left, Math.Min(x, Math.Max(wa.Left, wa.Right - Width)));
+            y = Math.Max(wa.Top, Math.Min(y, Math.Max(wa.Top, wa.Bottom - Height)));
+            Location = new Point(x, y);
+        }
+        else Location = new Point(Math.Max(wa.Left, (wa.Width - Width) / 2), Math.Max(wa.Top, (wa.Height - Height) / 2));
+        UpdateFromState();
+    }
+
+    public void UpdateFromState()
+    {
+        AppState S = host.State;
+        lblStatusD.Text = S.StatusText;
+        lblTimerD.Text = S.DurationText;
+        if (!S.HasAdapters) { dotD.Dot = Ink.Err; dotD.StartStop(false); }
+        else if (S.IsOn) { dotD.Dot = Ink.Ok; dotD.StartStop(true); }
+        else if (S.AnyOn) { dotD.Dot = Ink.Warn; dotD.StartStop(false); }
+        else { dotD.Dot = Ink.Tx2; dotD.StartStop(false); }
+        dotD.Invalidate();
+        lblCardSub.Text = S.IsOn ? "Atlan DNS is active on all adapters" : (S.AnyOn ? "Some adapters use Atlan DNS" : "Atlan DNS is off");
+        lblDCard.Text = S.DownMbps < 0 ? "-" : S.DownMbps.ToString("0.0") + " Mbps";
+        lblUpCard.Text = S.UpMbps < 0 ? "-" : S.UpMbps.ToString("0.0") + " Mbps";
+        lblPingCard.Text = S.Ping < 0 ? "-" : S.Ping + " ms";
+        lblSrvSub.Text = AtlanCore.ServerIP + (S.Ping < 0 ? " - no reply" : " - " + S.Ping + " ms");
+        lblSessBig.Text = CompactForm.FormatBytes(S.SessionBytes);
+        lblSessSub.Text = S.Since.HasValue ? "since " + S.Since.Value.ToString("HH:mm") : "not connected";
+        lblIPD.Text = S.PublicIP ?? "not found";
+        lblRegD.Text = S.RegMsg;
+        lblMapSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? "no reply" : S.Ping + " ms");
+        lblTip2.Text = S.IsOn ? "DNS active" : "DNS off";
+        lblSrvMs.Text = S.Ping < 0 ? "No reply" : S.Ping + " ms";
+        lblSrvState.Text = S.Ping < 0 ? "Server did not reply" : "Server is replying";
+        lblSrvState.ForeColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
+        barFill.BackColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
+        barFill.Invalidate();
+        lblDetailD.Text = S.Detail;
+        lblSessBig2.Text = CompactForm.FormatBytes(S.SessionBytes);
+        lblSessSince.Text = S.Since.HasValue ? "since " + S.Since.Value.ToString("HH:mm") : "";
+        lblDurD.Text = "Duration " + S.DurationText;
+        lblErrD.Text = S.Error ?? "";
+        lblElevD.Text = S.Elevated ? "Running as administrator" : "DNS change needs administrator";
+        lblElevD.Location = new Point(1180 - lblElevD.Width, 628);
+        lblSideStatus.Text = S.StatusText + (S.Elevated ? "  -  admin" : "");
+        btnConnectD.Text = S.IsOn ? "Disconnect DNS" : "Connect DNS";
+        btnConnectD.Primary = !S.IsOn;
+        btnConnectD.Enabled = !host.IsBusy;
+        btnConnectD.Invalidate();
+        double mx = 0;
+        foreach (double v in S.HistDown) if (v > mx) mx = v;
+        foreach (double v in S.HistUp) if (v > mx) mx = v;
+        lblChartMax.Text = mx > 0 ? "max " + mx.ToString("0.0") + " Mbps" : "";
+        lblChartMax.Location = new Point(cChartWidth() - lblChartMax.Width - 16, 34);
+        sparkD.Invalidate(); sparkU.Invalidate(); sparkP.Invalidate(); chart.Invalidate();
+    }
+
+    int cChartWidth() { return 412; }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // Dashboard never truly closes the app; hide instead (host tray owns lifetime).
+        if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool d)
+    {
+        if (d && uiT != null) uiT.Dispose();
+        base.Dispose(d);
+    }
+}
+
 class Program2
 {
     [STAThread]
     static void Main(string[] args)
     {
-        bool elevated = false, mini = false;
+        bool elevated = false, mini = false, dash = false;
         foreach (string a in args)
         {
             if (a == "--elevated") elevated = true;
             if (a == "--mini") mini = true;
+            if (a == "--dashboard") dash = true;
         }
         // honour last mode only on a plain start
-        if (!elevated && !mini)
+        if (!elevated && !mini && !dash)
         {
             Dictionary<string, object> s = AtlanCore.LoadSettings();
-            if (AtlanCore.GetStr(s, "last_mode", "compact") == "mini") mini = true;
+            string last = AtlanCore.GetStr(s, "last_mode", "compact");
+            if (last == "mini") mini = true;
+            else if (last == "dashboard") dash = true;
         }
 
         ServicePointManager.Expect100Continue = false;
@@ -1154,6 +1608,6 @@ class Program2
 
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new CompactForm(elevated, mini));
+        Application.Run(new CompactForm(elevated, mini, dash));
     }
 }
