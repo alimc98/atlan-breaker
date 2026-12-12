@@ -28,17 +28,28 @@ static class Theme
     }
 
     // ---- active palette (swapped atomically by Load) ----
-    public static Color Bg, Card, CardAlt, CardAlt2, Stroke, StrokeStrong;
+    public static Color Bg, Card, CardAlt, CardAlt2, Stroke, StrokeStrong, SideBg;
     public static Color Text, Text2, Accent, AccentHover, OnAccent;
     public static Color Ok, OkWeak, Warn, WarnWeak, Err, ErrWeak, Info, Bar;
     // Extra series/UI tokens shared by painters + controls (Task 2+).
     public static Color Violet, AccentWeak;
 
     // ---- shape / spacing (Fluent) ----
-    public const int RadCard = 8;
-    public const int RadBtn = 4;
-    public const int RadInput = 4;
+    public const int RadCard = 12;
+    public const int RadBtn = 8;
+    public const int RadInput = 8;
     public const int RadChip = 999; // pill
+    public const int RadNav = 8;
+    public const int RadMini = 16;
+    public const int RadSeg = 8;      // segmented group outer
+    public const int RadSegCell = 6;  // segmented inner cell
+    public const int RadRow = 10;     // account row
+    // Shadow extent reserved inside FluentCard bounds (fill inset).
+    public const int ShadowPadX = 10;
+    public const int ShadowPadTop = 2;
+    public const int ShadowPadBottom = 10;
+    // Card stroke in light ("rgba(15,23,42,0.08)") — derived from Stroke token.
+    internal static readonly Color CardEdgeLight = Color.FromArgb(20, 15, 23, 42);
     public const int SpacingXs = 4;
     public const int SpacingSm = 8;
     public const int SpacingMd = 12;
@@ -92,6 +103,7 @@ static class Theme
             Card = C("#2B2B2B");      // Fluent Layer
             CardAlt = C("#323232");
             CardAlt2 = C("#3B3B3B");
+            SideBg = CardAlt;
             Stroke = Color.FromArgb(23, 255, 255, 255);
             StrokeStrong = Color.FromArgb(46, 255, 255, 255);
             Text = C("#FFFFFF");
@@ -112,10 +124,11 @@ static class Theme
         }
         else
         {
-            Bg = C("#F3F3F3");
+            Bg = C("#EEF1F6");
             Card = C("#FFFFFF");
-            CardAlt = C("#F9F9F9");
+            CardAlt = C("#F5F7FB");
             CardAlt2 = C("#EFEFEF");
+            SideBg = C("#E6EBF2");
             Stroke = Color.FromArgb(20, 0, 0, 0);
             StrokeStrong = Color.FromArgb(38, 0, 0, 0);
             Text = C("#1B1B1B");
@@ -158,6 +171,37 @@ static class Theme
         p.AddArc(x, y + h - d, d, d, 90, 90);
         p.CloseFigure();
         return p;
+    }
+
+    // Light-mode card elevation: 3 layered expanded rounded rects drawn
+    // BEFORE the card fill so the shadow peeks OUTSIDE `r`. Callers must
+    // leave >= ShadowPadX/ShadowPadBottom margin around `r` (FluentCard
+    // insets its painted body by those pads). Dark mode: no-op.
+    public static void DrawCardShadow(Graphics g, Rectangle r, int radius)
+    {
+        if (g == null || IsDark) return;
+        int[] al = new int[] { 20, 14, 10 };
+        int[] ex = new int[] { 2, 5, 9 };
+        for (int i = 2; i >= 0; i--)
+        {
+            Rectangle s = new Rectangle(r.X - ex[i], r.Y - ex[i] + ex[i], r.Width + ex[i] * 2, r.Height + ex[i] * 2);
+            using (System.Drawing.Drawing2D.GraphicsPath sp = RoundRect(s.X, s.Y, s.Width, s.Height, radius + ex[i]))
+            using (SolidBrush sb = new SolidBrush(Color.FromArgb(al[i], 0, 0, 0))) g.FillPath(sb, sp);
+        }
+    }
+
+    // Hover-tier shadow for buttons (light only, smaller expansion).
+    public static void DrawHoverShadow(Graphics g, Rectangle r, int radius)
+    {
+        if (g == null || IsDark) return;
+        int[] al = new int[] { 16, 10 };
+        int[] ex = new int[] { 1, 4 };
+        for (int i = 1; i >= 0; i--)
+        {
+            Rectangle s = new Rectangle(r.X - ex[i], r.Y - ex[i] + ex[i], r.Width + ex[i] * 2, r.Height + ex[i] * 2);
+            using (System.Drawing.Drawing2D.GraphicsPath sp = RoundRect(s.X, s.Y, s.Width, s.Height, radius + ex[i]))
+            using (SolidBrush sb = new SolidBrush(Color.FromArgb(al[i], 0, 0, 0))) g.FillPath(sb, sp);
+        }
     }
 
     // ---- fonts ----
@@ -421,7 +465,7 @@ static class ThemeDwm
 
 // ------------------------------------------------------------------
 // Shared Fluent controls. Presentation only; colors from Theme.
-// Flat fills, no gradients (Fluent). Radius: button/input 4, card 8.
+// Flat fills, no gradients (Fluent). Radius: button/input 8, card 12.
 // ------------------------------------------------------------------
 
 enum FluentButtonVariant { Accent, Standard, Subtle }
@@ -475,7 +519,7 @@ class FluentButton : Button
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int rad = Theme.RadBtn;
-        Rectangle body = new Rectangle(1, 1, Width - 2, Height - 2);
+        Rectangle body = new Rectangle(2, 2, Width - 4, Height - 4);
         if (down && Enabled) body.Y += 1;
 
         Color fill, edge, txc;
@@ -504,6 +548,8 @@ class FluentButton : Button
             txc = Theme.Text;
         }
 
+        if (hover && Enabled && !Theme.IsDark)
+            Theme.DrawHoverShadow(g, body, rad);
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(body.X, body.Y, body.Width, body.Height, rad))
         {
             if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p); }
@@ -511,9 +557,9 @@ class FluentButton : Button
         }
         if (focused && Enabled)
         {
-            // Ring inset inside bounds (was offset -3,-3 -> clipped).
+            // Focus ring +3 radius vs body, inset inside bounds.
             Rectangle fr = new Rectangle(1, 1 + (down ? 1 : 0), Width - 2, Height - 2);
-            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad))
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 3))
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
         }
         float fsize = Font.Size;
@@ -578,6 +624,9 @@ class FluentButton : Button
 
 class FluentCard : Panel
 {
+    // When true, body paints edge-to-edge (no shadow inset) — for tiny
+    // nested cards (map tip) whose labels sit at fixed coords.
+    public bool Flat;
     string title = "";
     public string Title
     {
@@ -599,29 +648,34 @@ class FluentCard : Panel
     void ApplyPadding()
     {
         // Reserve title band (title y=10..30) so children start below it.
-        Padding = new Padding(Theme.CardPadding,
-                               (title != null && title.Length > 0) ? 36 : Theme.CardPadding,
-                               Theme.CardPadding, Theme.CardPadding);
+        // Body is painted inset by the shadow pads, so children need the
+        // same left/top offset to stay visually inside the card face.
+        // Flat (nested tip) keeps legacy padding — its labels use fixed coords.
+        if (Flat) { Padding = new Padding(Theme.CardPadding, (title != null && title.Length > 0) ? 36 : Theme.CardPadding, Theme.CardPadding, Theme.CardPadding); return; }
+        Padding = new Padding(Theme.ShadowPadX + Theme.CardPadding,
+                               Theme.ShadowPadTop + ((title != null && title.Length > 0) ? 36 : Theme.CardPadding),
+                               Theme.ShadowPadX + Theme.CardPadding, Theme.ShadowPadBottom + Theme.CardPadding);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
-        if (!Theme.IsDark)
-        {
-            for (int i = 3; i >= 1; i--)
-            {
-                Rectangle s = new Rectangle(r.X - i, r.Y - i + 2, r.Width + i * 2, r.Height + i * 2);
-                using (System.Drawing.Drawing2D.GraphicsPath sp = Theme.RoundRect(s.X, s.Y, s.Width, s.Height, Theme.RadCard + i))
-                using (SolidBrush sb = new SolidBrush(Color.FromArgb(15 - i * 3, 0, 0, 0))) g.FillPath(sb, sp);
-            }
-        }
+        // Painted body inset by shadow pads: shadow (DrawCardShadow)
+        // expands past the face but stays inside client bounds — no
+        // clipping at card edges. Children keep their coords; Padding
+        // above adds the same pads so layout is unchanged visually.
+        Rectangle r = Flat
+            ? new Rectangle(0, 0, Width - 1, Height - 1)
+            : new Rectangle(Theme.ShadowPadX, Theme.ShadowPadTop,
+                            Width - Theme.ShadowPadX * 2 - 1, Height - Theme.ShadowPadTop - Theme.ShadowPadBottom - 1);
+        if (!Theme.IsDark && !Flat)
+            Theme.DrawCardShadow(g, r, Theme.RadCard);
+        Color edgeCol = Theme.IsDark ? Theme.Stroke : Theme.CardEdgeLight;
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadCard))
         {
             using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
-            using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+            using (Pen pen = new Pen(edgeCol)) g.DrawPath(pen, p);
         }
         if (Title != null && Title.Length > 0)
         {
@@ -631,7 +685,7 @@ class FluentCard : Panel
             {
                 sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Near;
                 sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
-                g.DrawString(Title, f, b, new RectangleF(Theme.CardPadding, Theme.SpacingSm + 2, Width - Theme.CardPadding * 2, 20), sf);
+                g.DrawString(Title, f, b, new RectangleF(r.X + Theme.CardPadding, r.Y + Theme.SpacingSm + 2, r.Width - Theme.CardPadding * 2, 20), sf);
             }
         }
     }
@@ -974,13 +1028,24 @@ class NavItemPanel : Panel
         Color fill = selected ? Theme.CardAlt : (hover ? Theme.CardAlt : Color.Transparent);
         if (fill.A > 0)
         {
-            Rectangle r = new Rectangle(0, 0, Width, Height);
-            using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadNav))
+            using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
         }
         if (selected)
         {
-            using (SolidBrush b = new SolidBrush(Theme.Accent))
-                g.FillRectangle(b, new Rectangle(0, 0, 3, Height));
+            // Left accent bar, clipped to the rounded nav outline.
+            using (System.Drawing.Drawing2D.GraphicsPath clip = Theme.RoundRect(0, 0, Width - 1, Height - 1, Theme.RadNav))
+            {
+                Region old = g.Clip;
+                try
+                {
+                    g.SetClip(clip);
+                    using (SolidBrush b = new SolidBrush(Theme.Accent))
+                        g.FillRectangle(b, new Rectangle(0, 0, 3, Height));
+                }
+                finally { g.Clip = old; }
+            }
         }
         Color txc = selected ? Theme.Text : Theme.Text2;
         string glyph = Theme.IconGlyph(iconKind);
@@ -1052,7 +1117,7 @@ class FluentTextBox : TextBox
     }
     public FluentTextBox()
     {
-        BorderStyle = BorderStyle.FixedSingle;
+        BorderStyle = BorderStyle.None;
         BackColor = Theme.CardAlt;
         ForeColor = Theme.Text;
         Font = Theme.Font(10.5f, FontStyle.Regular);
@@ -1079,6 +1144,19 @@ class FluentTextBox : TextBox
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadInput))
+        {
+            // Erase the TextBox square corners outside the rounded path
+            // (parent card bg) so no square corner pixels remain.
+            Region oldClip = g.Clip;
+            Region pathRegion = new Region(p);
+            try
+            {
+                g.SetClip(pathRegion, System.Drawing.Drawing2D.CombineMode.Complement);
+                        using (SolidBrush eb = new SolidBrush(Parent != null ? Parent.BackColor : Theme.Card)) g.FillRectangle(eb, ClientRectangle);
+            }
+            finally { g.Clip = oldClip; pathRegion.Dispose(); }
+        }
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadInput))
         using (Pen pen = new Pen(focused ? Theme.Accent : Theme.StrokeStrong, focused ? 2f : 1f)) g.DrawPath(pen, p);
     }
