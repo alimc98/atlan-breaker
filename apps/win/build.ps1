@@ -1,0 +1,37 @@
+# Atlan Breaker (Windows) build — single csc invocation, no project file.
+# Usage: powershell -File build.ps1 [-Out AtlanBreaker.exe]
+param(
+    [string]$Out = "AtlanBreaker.exe"
+)
+
+$ErrorActionPreference = "Stop"
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
+
+$outPath = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $dir $Out }
+$args = @(
+    "/nologo",
+    "/target:winexe",
+    "/out:$outPath",
+    "/reference:System.dll",
+    "/reference:System.Drawing.dll",
+    "/reference:System.Windows.Forms.dll",
+    "/reference:System.Web.dll",
+    "/resource:$(Join-Path $dir 'Vazirmatn.ttf'),AtlanFont.ttf"
+)
+if (Test-Path (Join-Path $dir "icon.ico")) {
+    $args += "/win32icon:$(Join-Path $dir 'icon.ico')"
+}
+$args += @(
+    (Join-Path $dir "breaker.cs"),
+    (Join-Path $dir "theme.cs")
+)
+
+Write-Host "csc $($args -join ' ')"
+& $csc @args
+if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
+
+$item = Get-Item $outPath
+Write-Host "Built: $($item.FullName)"
+Write-Host ("Size: {0:N0} bytes" -f $item.Length)
