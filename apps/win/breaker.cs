@@ -1949,13 +1949,13 @@ class DashboardForm : Form
         FluentCard cSrv = Card(1020, 70, 160, 104);
         Lab(cSrv, 16, 12, UiText.Server, 10, FontStyle.Regular, Theme.Text2);
         Lab(cSrv, 16, 32, "Atlan DNS", 15, FontStyle.Bold, Theme.Text);
-        lblSrvSub = LabW(cSrv, 16, 52, 136, 50, "-", 8.5f, FontStyle.Regular, Theme.Text2);
+        lblSrvSub = LabW(cSrv, 16, 52, 136, 50, "-", 8.5f, FontStyle.Regular, Theme.Text2); lblSrvSub.AutoEllipsis = true;
 
         // ---- middle row ----
         FluentCard cSess = Card(228, 186, 200, 218);
         Lab(cSess, 16, 12, UiText.Session, 10, FontStyle.Regular, Theme.Text2);
         lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Theme.Text);
-        lblSessSub = LabW(cSess, 16, 60, 168, 36, UiText.Download + " + " + UiText.Upload, 8.5f, FontStyle.Regular, Theme.Text2);
+        lblSessSub = LabW(cSess, 16, 60, 168, 36, UiText.Download + " + " + UiText.Upload, 8.5f, FontStyle.Regular, Theme.Text2); lblSessSub.AutoEllipsis = true;
         Lab(cSess, 16, 102, UiText.PublicIP, 9, FontStyle.Bold, Theme.Text2);
         lblIPD = LabW(cSess, 16, 122, 168, 20, "...", 12, FontStyle.Bold, Theme.Text); lblIPD.AutoEllipsis = true;
         lblRegD = LabW(cSess, 16, 146, 168, 54, "", 9, FontStyle.Regular, Theme.Text2); lblRegD.AutoEllipsis = true;
@@ -1988,11 +1988,11 @@ class DashboardForm : Form
         Panel legDot1 = new Panel(); legDot1.Location = new Point(16, 42); legDot1.Size = new Size(8, 8); legDot1.BackColor = Color.Transparent;
         legDot1.Paint += delegate(object s2, PaintEventArgs e2) { using (SolidBrush db = new SolidBrush(Theme.Accent)) e2.Graphics.FillEllipse(db, 0, 0, 8, 8); };
         cChart.Controls.Add(legDot1);
-        Label leg1 = Lab(cChart, 28, 38, UiText.Download, 9.5f, FontStyle.Regular, Theme.Accent);
+        Lab(cChart, 28, 38, UiText.Download, 9.5f, FontStyle.Regular, Theme.Accent);
         Panel legDot2 = new Panel(); legDot2.Location = new Point(120, 42); legDot2.Size = new Size(8, 8); legDot2.BackColor = Color.Transparent;
         legDot2.Paint += delegate(object s2, PaintEventArgs e2) { using (SolidBrush db = new SolidBrush(Theme.Violet)) e2.Graphics.FillEllipse(db, 0, 0, 8, 8); };
         cChart.Controls.Add(legDot2);
-        Label leg2 = Lab(cChart, 132, 38, UiText.Upload, 9.5f, FontStyle.Regular, Theme.Violet);
+        Lab(cChart, 132, 38, UiText.Upload, 9.5f, FontStyle.Regular, Theme.Violet);
         lblChartMax = Lab(cChart, 252, 38, "", 9, FontStyle.Regular, Theme.Text2); lblChartMax.Location = new Point(cChart.Width - lblChartMax.Width - 16, 38);
         chart = new ChartCtrl(); chart.Location = new Point(16, 60); chart.Size = new Size(380, 120); chart.S = host.State; cChart.Controls.Add(chart);
 
@@ -2051,7 +2051,7 @@ class DashboardForm : Form
 
     Label Lab(Control parent, int x, int y, string text, float size, FontStyle st, Color col)
     {
-        Label l = new Label(); l.Text = text; l.Font = (parent is FluentCard) ? Theme.FontFa(size, st) : Theme.FontFa(size, st); l.ForeColor = col;
+        Label l = new Label(); l.Text = text; l.Font = Theme.FontFa(size, st); l.ForeColor = col;
         l.Location = new Point(x, y); l.AutoSize = true; l.BackColor = Color.Transparent;
         parent.Controls.Add(l);
         return l;
