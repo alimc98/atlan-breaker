@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
@@ -55,6 +57,13 @@ static class Theme
     static FontFamily _fontLatin;
     static FontFamily _fontIcon;
     static bool _fontIconTried;
+    static bool _fontIconIsFluent;
+    // Cached fonts (process lifetime, never disposed): Font/FontFa/
+    // FontAuto/IconFont return shared instances keyed by family|size|style.
+    // Callers must NOT dispose returned fonts.
+    static readonly Dictionary<string, Font> _fontCache = new Dictionary<string, Font>();
+    // MDL2-fallback glyph probe results per kind (true = missing/tofu).
+    static readonly Dictionary<string, bool> _glyphMissing = new Dictionary<string, bool>();
 
     public static void Load()
     {
@@ -204,6 +213,7 @@ static class Theme
                         continue;
                     }
                     using (Font probe = new Font(f, 10f)) { GC.KeepAlive(probe); }
+                    _fontIconIsFluent = name == "Segoe Fluent Icons";
                     _fontIcon = f;
                     return _fontIcon;
                 }
@@ -236,29 +246,78 @@ static class Theme
             case "accounts": cp = '\uE77B'; break;
             default: return null;
         }
+        if (!_fontIconIsFluent && GlyphMissing(kind, cp)) return null;
         return cp.ToString();
     }
 
-    // Small icon font for glyphs (callers own/dispose the Font).
+    // MDL2-fallback only (Fluent-less hosts): a codepoint absent from
+    // Segoe MDL2 Assets renders as the .notdef box. Compare its measured
+    // width against U+E000 (definitely-missing PUA); equal width (or zero)
+    // = missing -> null so callers fall back (vector icon / no shift).
+    // Probed once per kind, cached. Fluent hosts skip (atlas-verified).
+    static bool GlyphMissing(string kind, char cp)
+    {
+        lock (_fontLock)
+        {
+            bool miss;
+            if (_glyphMissing.TryGetValue(kind, out miss)) return miss;
+            miss = false;
+            try
+            {
+                Font f = IconFont(14f);
+                if (f == null) miss = true;
+                else
+                {
+                    using (Bitmap bm = new Bitmap(1, 1))
+                    using (Graphics g = Graphics.FromImage(bm))
+                    {
+                        float wg = g.MeasureString(cp.ToString(), f).Width;
+                        float wm = g.MeasureString("\uE000", f).Width;
+                        miss = wg <= 0f || Math.Abs(wg - wm) < 0.01f;
+                    }
+                }
+            }
+            catch { miss = false; }
+            _glyphMissing[kind] = miss;
+            return miss;
+        }
+    }
+
+    // Cached font lookup: one Font per family|size|style, process
+    // lifetime, never disposed. Callers must NOT dispose the result.
+    static Font CachedFont(FontFamily fam, float size, FontStyle style)
+    {
+        string key = (fam != null ? fam.Name : "?") + "|" + size.ToString("R", CultureInfo.InvariantCulture) + "|" + (int)style;
+        lock (_fontLock)
+        {
+            Font f;
+            if (_fontCache.TryGetValue(key, out f)) return f;
+            f = new Font(fam, size, style, GraphicsUnit.Point);
+            _fontCache[key] = f;
+            return f;
+        }
+    }
+
+    // Small icon font for glyphs (cached; do not dispose).
     public static Font IconFont(float size)
     {
         FontFamily ff = IconFamily();
         if (ff == null) return null;
-        return new Font(ff, size, FontStyle.Regular, GraphicsUnit.Point);
+        return CachedFont(ff, size, FontStyle.Regular);
     }
 
-    // Latin/UI font: Segoe UI Variable Text -> Segoe UI.
+    // Latin/UI font: Segoe UI Variable Text -> Segoe UI. (cached; do not dispose)
     public static Font Font(float size, FontStyle style)
     {
-        return new Font(LatinFamily(), size, style, GraphicsUnit.Point);
+        return CachedFont(LatinFamily(), size, style);
     }
 
     // Persian font: embedded/side-by-side Vazirmatn when available,
-    // otherwise the same Latin fallback chain as Font().
+    // otherwise the same Latin fallback chain as Font(). (cached)
     public static Font FontFa(float size, FontStyle style)
     {
         FontFamily ff = FaFamily();
-        if (ff != null) return new Font(ff, size, style, GraphicsUnit.Point);
+        if (ff != null) return CachedFont(ff, size, style);
         return Font(size, style);
     }
 
@@ -458,13 +517,14 @@ class FluentButton : Button
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
         }
         float fsize = Font.Size;
-        using (Font probe = Theme.FontAuto(Text, fsize, Font.Style))
+        Font probe = Theme.FontAuto(Text, fsize, Font.Style); // cached, not owned
         {
             float tw = g.MeasureString(Text ?? "", probe).Width;
             float avail = Width - 2 - ((IconKind != null && IconKind.Length > 0) ? 34 : 12);
             if (tw > avail && tw > 0) fsize = Math.Max(7f, fsize * avail / tw);
         }
-        using (Font f = Theme.FontAuto(Text, fsize, Font.Style))
+        Font f = Theme.FontAuto(Text, fsize, Font.Style); // cached, not owned
+        {
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
@@ -494,7 +554,7 @@ class FluentButton : Button
                 }
                 int iy = body.Y + (body.Height - 20) / 2 + (down ? 1 : 0) + 2;
                 string glyph = Theme.IconGlyph(IconKind);
-                using (Font iconFont = glyph != null ? Theme.IconFont(15f) : null)
+                Font iconFont = glyph != null ? Theme.IconFont(15f) : null; // cached, not owned
                 {
                     if (iconFont != null)
                     {
@@ -509,6 +569,7 @@ class FluentButton : Button
                 }
             }
             g.DrawString(Text, f, b, tr, sf);
+        }
         }
     }
 
@@ -564,7 +625,7 @@ class FluentCard : Panel
         }
         if (Title != null && Title.Length > 0)
         {
-            using (Font f = Theme.FontAuto(Title, 11f, FontStyle.Bold))
+            Font f = Theme.FontAuto(Title, 11f, FontStyle.Bold); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text))
             using (StringFormat sf = new StringFormat())
             {
@@ -611,7 +672,7 @@ class StatusChip : Control
         }
         int cx = 16, cy = Height / 2;
         using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
-        using (Font f = Theme.FontAuto(text, 10.5f, FontStyle.Bold))
+        Font f = Theme.FontAuto(text, 10.5f, FontStyle.Bold); // cached, not owned
         using (SolidBrush b = new SolidBrush(Theme.Text))
         using (StringFormat sf = new StringFormat())
         {
@@ -662,7 +723,7 @@ class InfoBar : Panel
         }
         int cx = 18, cy = Height / 2;
         using (Pen pen = new Pen(iconCol, 1.6f)) g.DrawEllipse(pen, cx - 8, cy - 8, 16, 16);
-        using (Font f = Theme.Font(10f, FontStyle.Bold))
+        Font f = Theme.Font(10f, FontStyle.Bold); // cached, not owned
         using (SolidBrush b = new SolidBrush(iconCol))
         using (StringFormat sf = new StringFormat())
         {
@@ -670,7 +731,7 @@ class InfoBar : Panel
             sf.FormatFlags = StringFormatFlags.NoWrap;
             g.DrawString(glyph, f, b, new RectangleF(cx - 10, cy - 10, 20, 20), sf);
         }
-        using (Font f = Theme.FontAuto(msg, 9.5f, FontStyle.Regular))
+        f = Theme.FontAuto(msg, 9.5f, FontStyle.Regular); // cached, not owned
         using (SolidBrush b = new SolidBrush(fg))
         using (StringFormat sf = new StringFormat())
         {
@@ -851,7 +912,7 @@ class PowerToggle : Control
         }
         if (Math.Min(Width, Height) >= 60)
         {
-            using (Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold))
+            Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold); // cached, not owned
             using (SolidBrush b = new SolidBrush(glyph))
             using (StringFormat sf = new StringFormat())
             {
@@ -926,7 +987,7 @@ class NavItemPanel : Panel
         int textX = 14;
         if (glyph != null)
         {
-            using (Font iconFont = Theme.IconFont(14f))
+            Font iconFont = Theme.IconFont(14f); // cached, not owned
             using (SolidBrush b = new SolidBrush(txc))
             using (StringFormat isf = new StringFormat())
             {
@@ -936,7 +997,7 @@ class NavItemPanel : Panel
             }
             textX = 42;
         }
-        using (Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular))
+        Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
@@ -975,6 +1036,7 @@ class FluentTextBox : TextBox
         if (syncing || placeholder.Length == 0) return;
         syncing = true;
         placeholderShown = true;
+        Font = Theme.FontAuto(placeholder, Font.Size, Font.Style);
         Text = placeholder;
         syncing = false;
         ForeColor = Theme.Text2;
@@ -1008,7 +1070,7 @@ class FluentTextBox : TextBox
                 ShowPlaceholder();
             Invalidate();
         };
-        TextChanged += delegate { if (!syncing) { ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; Font = Theme.FontAuto(Text, Font.Size, Font.Style); } };
+        TextChanged += delegate { if (!syncing) { ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; Font = Theme.FontAuto(placeholderShown ? placeholder : Text, Font.Size, Font.Style); } };
     }
     public string RealText { get { return placeholderShown ? "" : Text; } }
     protected override void OnPaint(PaintEventArgs e)

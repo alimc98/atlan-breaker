@@ -740,7 +740,7 @@ class AccountRow : Control
         }
         Rectangle av = new Rectangle(body.X + 10, body.Y + 9, 30, 30);
         using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(av); using (SolidBrush b = new SolidBrush(Selected ? Theme.Accent : Theme.CardAlt2)) g.FillPath(b, pp); }
-        using (Font f = Theme.FontAuto(Initial, 11.5f, FontStyle.Bold))
+        Font f = Theme.FontAuto(Initial, 11.5f, FontStyle.Bold); // cached, not owned
         using (SolidBrush b = new SolidBrush(Selected ? Theme.OnAccent : Theme.Text2))
         using (StringFormat sf = new StringFormat())
         {
@@ -752,10 +752,10 @@ class AccountRow : Control
         using (StringFormat tf = new StringFormat())
         {
             tf.Trimming = StringTrimming.EllipsisCharacter; tf.FormatFlags = StringFormatFlags.NoWrap;
-            using (Font f = Theme.FontAuto(LabelText, narrow ? 10f : 11f, Selected ? FontStyle.Bold : FontStyle.Regular))
+            f = Theme.FontAuto(LabelText, narrow ? 10f : 11f, Selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text))
                 g.DrawString(LabelText, f, b, new RectangleF(body.X + 48, body.Y + 6, textW, 19), tf);
-            using (Font f = Theme.FontAuto(SubText, 9, FontStyle.Regular))
+            f = Theme.FontAuto(SubText, 9, FontStyle.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text2))
                 g.DrawString(SubText, f, b, new RectangleF(body.X + 48, body.Y + 27, textW, 16), tf);
         }
@@ -876,7 +876,7 @@ class CompactForm : Form
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp);
             }
-            using (Font f = Theme.Font(11, FontStyle.Bold))
+            Font f = Theme.Font(11, FontStyle.Bold); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.OnAccent))
             using (StringFormat sf = new StringFormat())
             {
@@ -1030,7 +1030,7 @@ class CompactForm : Form
                 if (on) { using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, gp); }
                 using (Pen pen = new Pen(on ? Theme.Accent : Theme.Stroke)) g.DrawPath(pen, gp);
             }
-            using (Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular))
+            Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Text2))
             using (StringFormat sf = new StringFormat())
             {
@@ -1623,7 +1623,7 @@ class DashboardForm : Form
             {
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, p);
             }
-            using (Font f = Theme.Font(11, FontStyle.Bold))
+            Font f = Theme.Font(11, FontStyle.Bold); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.OnAccent))
             using (StringFormat sf = new StringFormat())
             {
@@ -1834,7 +1834,7 @@ class DashboardForm : Form
                 if (on) { using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, gp); }
                 using (Pen pen = new Pen(on ? Theme.Accent : Theme.Stroke)) g.DrawPath(pen, gp);
             }
-            using (Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular))
+            Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Text2))
             using (StringFormat sf = new StringFormat())
             {
@@ -1878,7 +1878,7 @@ class DashboardForm : Form
         lblRegD.Text = UiText.MapServiceMessage(S.RegMsg); lblRegD.Font = Theme.FontAuto(lblRegD.Text, lblRegD.Font.Size, lblRegD.Font.Style);
         lblMapSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? UiText.NotFound : S.Ping + " ms"); lblMapSub.Font = Theme.FontAuto(lblMapSub.Text, lblMapSub.Font.Size, lblMapSub.Font.Style); lblMapSub.AutoEllipsis = true;
         lblTip2.Text = UiText.StatusShort(S.IsOn, S.AnyOn, S.HasAdapters); lblTip2.Font = Theme.FontAuto(lblTip2.Text, lblTip2.Font.Size, lblTip2.Font.Style);
-        lblSrvMs.Text = S.Ping < 0 ? UiText.NotFound : S.Ping + " ms";
+        lblSrvMs.Text = S.Ping < 0 ? UiText.NotFound : S.Ping + " ms"; lblSrvMs.Font = Theme.FontAuto(lblSrvMs.Text, 13, FontStyle.Bold);
         lblSrvState.Text = S.Ping < 0 ? UiText.ServerNoReply : UiText.ServerReplying; lblSrvState.Font = Theme.FontAuto(lblSrvState.Text, lblSrvState.Font.Size, lblSrvState.Font.Style); lblSrvState.AutoEllipsis = true;
         lblSrvState.ForeColor = S.Ping < 0 ? Theme.Err : Theme.Ok;
         barFill.BackColor = S.Ping < 0 ? Theme.Err : Theme.Ok;
