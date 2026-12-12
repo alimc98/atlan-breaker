@@ -17,38 +17,6 @@ using System.Web.Script.Serialization;
 // register public IP by token, set/restore adapter DNS (94.184.37.126),
 // backup before change, UAC elevation when not admin.
 
-// Migration shim: legacy Ink tokens delegate to Theme so untouched
-// paint code keeps compiling/running during the Fluent reskin.
-// Removed in Task 6 when every Ink. reference is gone.
-static class Ink
-{
-    public static Color Bg { get { return Theme.Bg; } }
-    public static Color Bg2 { get { return Theme.CardAlt; } }
-    public static Color Card { get { return Theme.Card; } }
-    public static Color Elev { get { return Theme.CardAlt2; } }
-    public static Color Line { get { return Theme.Stroke; } }
-    public static Color Blue { get { return Theme.Info; } }
-    public static Color Cyan { get { return Theme.Info; } }
-    public static Color Violet { get { return Theme.Violet; } }
-    public static Color Ok { get { return Theme.Ok; } }
-    public static Color Warn { get { return Theme.Warn; } }
-    public static Color Err { get { return Theme.Err; } }
-    public static Color Tx { get { return Theme.Text; } }
-    public static Color Tx2 { get { return Theme.Text2; } }
-    public static Color OkWeak { get { return Theme.OkWeak; } }
-    public static Color AccentDeep { get { return Theme.AccentHover; } }
-    public static Color AccentLight { get { return Theme.Info; } }
-    public static Color BgTop { get { return Theme.Bg; } }
-    public static Color Surface1 { get { return Theme.Card; } }
-    public static Color Surface2 { get { return Theme.CardAlt; } }
-    public static Color Surface3 { get { return Theme.CardAlt2; } }
-    public static Color HiTop { get { return Theme.StrokeStrong; } }
-    public static Color HiEdge { get { return Theme.StrokeStrong; } }
-    public static Color GlowBlue { get { return Color.FromArgb(150, Theme.Accent); } }
-    public static Color Shadow { get { return Color.FromArgb(51, Color.Black); } }
-    public static Color WhiteBtn { get { return Theme.Card; } }
-}
-
 class AdapterInfo2
 {
     public string Name;
@@ -692,128 +660,10 @@ class StateService
     }
 }
 
-// ---------- shared painting helpers ----------
-static class Paint2
-{
-    public static GraphicsPath Rounded(Rectangle r, int rad)
-    {
-        GraphicsPath p = new GraphicsPath();
-        int maxRad = Math.Min(r.Width, r.Height) / 2;
-        if (rad > maxRad) rad = maxRad;
-        if (rad < 0) rad = 0;
-        int d = rad * 2;
-        if (d <= 0) { p.AddRectangle(r); return p; }
-        p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-        p.CloseFigure(); return p;
-    }
-    public static Font F(float s, FontStyle st) { return new Font("Segoe UI", s, st, GraphicsUnit.Point); }
-    public static void SoftShadow(Graphics g, Rectangle r, int rad)
-    {
-        for (int i = 4; i >= 1; i--)
-        {
-            Rectangle s = new Rectangle(r.X - i, r.Y + 2, r.Width + i * 2, r.Height + i * 2);
-            using (GraphicsPath p = Rounded(s, rad + i))
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(26 - i * 4, Ink.Shadow))) g.FillPath(b, p);
-        }
-    }
-    public static void Sheen(Graphics g, Rectangle r, int rad)
-    {
-        Rectangle t = new Rectangle(r.X + 1, r.Y + 1, r.Width - 2, r.Height / 2);
-        using (GraphicsPath p = Rounded(t, rad))
-        using (LinearGradientBrush br = new LinearGradientBrush(t, Color.FromArgb(34, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f)) g.FillPath(br, p);
-    }
-    public static void GlowRect(Graphics g, Rectangle r, int rad, Color c)
-    {
-        for (int i = 4; i >= 1; i--)
-        {
-            Rectangle s = new Rectangle(r.X - i * 2, r.Y - i * 2, r.Width + i * 4, r.Height + i * 4);
-            using (GraphicsPath p = Rounded(s, rad + i * 2))
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(c.A / 5, c))) g.FillPath(b, p);
-        }
-    }
-    public static void GlowEllipse(Graphics g, Rectangle r, Color c)
-    {
-        for (int i = 5; i >= 1; i--)
-        {
-            Rectangle s = new Rectangle(r.X - i * 3, r.Y - i * 3, r.Width + i * 6, r.Height + i * 6);
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(c.A / 6, c))) g.FillEllipse(b, s);
-        }
-    }
-    public static void CardPaint(Graphics g, Rectangle r, int rad, bool selected)
-    {
-        SoftShadow(g, r, rad);
-        using (GraphicsPath p = Rounded(r, rad))
-        {
-            using (LinearGradientBrush br = new LinearGradientBrush(r, selected ? ColorTranslator.FromHtml("#1D4A6B") : Ink.Surface2, selected ? ColorTranslator.FromHtml("#12324A") : Ink.Surface1, 90f)) g.FillPath(br, p);
-            using (Pen pen = new Pen(selected ? Ink.Ok : Ink.Line, selected ? 1.6f : 1f)) g.DrawPath(pen, p);
-            Rectangle hl = new Rectangle(r.X + 10, r.Y + 1, r.Width - 20, 1);
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(80, Color.White))) g.FillRectangle(b, hl);
-        }
-        Sheen(g, r, rad);
-    }
-}
-
-// Big circular power button (Compact)
-class PowerBtn : Control
-{
-    public bool IsOn; public bool Hover; public bool Busy;
-    int phase = 0;
-    System.Windows.Forms.Timer timer;
-    public PowerBtn()
-    {
-        Size = new Size(156, 156); Cursor = Cursors.Hand; TabStop = false;
-        timer = new System.Windows.Forms.Timer(); timer.Interval = 50;
-        timer.Tick += delegate { phase = (phase + 1) % 40; Invalidate(); };
-    }
-    public void SetPulse(bool on) { if (on) timer.Start(); else { timer.Stop(); phase = 0; Invalidate(); } }
-    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Hover = true; Invalidate(); }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hover = false; Invalidate(); }
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (!Busy) OnClick(EventArgs.Empty); }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        int cx = Width / 2, cy = Height / 2;
-        Rectangle outer = new Rectangle(cx - 74, cy - 74, 148, 148);
-        // soft ring pulse while connected
-        if (IsOn)
-        {
-            float t = phase / 40f;
-            int rr = 74 + (int)(10 * t);
-            using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(70 * (1 - t)), Ink.Cyan)))
-                g.FillEllipse(b, cx - rr, cy - rr, rr * 2, rr * 2);
-        }
-        using (SolidBrush sb = new SolidBrush(Color.FromArgb(90, 2, 6, 14))) g.FillEllipse(sb, cx - 74, cy - 66, 148, 148);
-        if (IsOn) Paint2.GlowEllipse(g, outer, Ink.GlowBlue);
-        using (GraphicsPath p = new GraphicsPath())
-        {
-            p.AddEllipse(outer);
-            using (LinearGradientBrush br = new LinearGradientBrush(outer,
-                IsOn ? ColorTranslator.FromHtml("#7DD3FC") : (Hover ? ColorTranslator.FromHtml("#FFFFFF") : Ink.WhiteBtn),
-                IsOn ? ColorTranslator.FromHtml("#0B7BC0") : ColorTranslator.FromHtml("#D7E6F2"), 60f))
-                g.FillPath(br, p);
-            using (Pen pen = new Pen(IsOn ? ColorTranslator.FromHtml("#38BDF8") : ColorTranslator.FromHtml("#9FB3C8"))) g.DrawPath(pen, p);
-        }
-        using (Pen pen = new Pen(IsOn ? Color.White : ColorTranslator.FromHtml("#0A1428"), 5))
-        {
-            pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-            g.DrawArc(pen, cx - 26, cy - 30, 52, 52, -55, 250);
-            g.DrawLine(pen, cx, cy - 34, cx, cy - 6);
-        }
-        using (Font f = Paint2.F(11, FontStyle.Bold))
-        using (SolidBrush b = new SolidBrush(IsOn ? Color.White : ColorTranslator.FromHtml("#0A1428")))
-        {
-            StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-            g.DrawString(Busy ? "..." : (IsOn ? UiText.PowerOnShort : UiText.PowerOffShort), f, b, new RectangleF(0, cy + 34, Width, 24), sf);
-        }
-    }
-    protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
-}
-
 // Pulsing dot (shared visual)
 class PulseDot : Control
 {
-    public Color Dot = Ink.Ok;
+    public Color Dot = Theme.Ok;
     int phase = 0;
     System.Windows.Forms.Timer timer;
     public bool Pulse = true;
@@ -841,111 +691,6 @@ class PulseDot : Control
         using (SolidBrush b = new SolidBrush(Dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
     }
     protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
-}
-
-// Modern dark button: layered gradient, soft shadow, press + focus feedback.
-class DarkBtn : Button
-{
-    public bool Primary;
-    public string IconKind = "";
-    bool hover, down, focused;
-    public DarkBtn()
-    {
-        FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; FlatAppearance.MouseOverBackColor = BackColor; FlatAppearance.MouseDownBackColor = BackColor;
-        BackColor = Color.Transparent; ForeColor = Ink.Tx; Font = Paint2.F(10.5f, FontStyle.Bold);
-        Cursor = Cursors.Hand; Height = 40; TabStop = true;
-        MouseEnter += delegate { hover = true; Invalidate(); };
-        MouseLeave += delegate { hover = false; down = false; Invalidate(); };
-        MouseDown += delegate { down = true; Invalidate(); };
-        MouseUp += delegate { down = false; Invalidate(); };
-        GotFocus += delegate { focused = true; Invalidate(); };
-        LostFocus += delegate { focused = false; Invalidate(); };
-    }
-    static void DrawIcon(Graphics g, string kind, int x, int y, Color c)
-    {
-        if (kind == "add") { using (Pen pen = new Pen(c, 2.2f)) { pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawLine(pen, x, y + 4, x, y + 16); g.DrawLine(pen, x - 6, y + 10, x + 6, y + 10); } }
-        else if (kind == "link") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = LineJoin.Round; g.DrawArc(pen, x - 2, y, 12, 12, 180, 180); g.DrawArc(pen, x + 2, y + 8, 12, 12, 180, 180); g.DrawLine(pen, x + 3, y + 10, x + 11, y + 2); } }
-        else if (kind == "test") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(x - 1, y + 12), new Point(x + 3, y + 16), new Point(x + 9, y + 3) }); } using (SolidBrush bb = new SolidBrush(c)) g.FillEllipse(bb, x + 8, y + 1, 5, 5); }
-        else if (kind == "restore") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 1, y + 3, x + 5, y + 3); g.DrawLine(pen, x + 1, y + 3, x + 1, y + 7); } }
-    }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        int rad = Height / 2;
-        Rectangle r = new Rectangle(2, 2, Width - 4, Height - 4);
-        if (Enabled) Paint2.SoftShadow(g, r, rad);
-        Rectangle body = new Rectangle(r.X, r.Y + (down ? 1 : 0), r.Width, r.Height);
-        Color top, bot, edge;
-        if (!Enabled) { top = Ink.Surface1; bot = Ink.Bg2; edge = Ink.Line; }
-        else if (Primary)
-        {
-            if (hover) { top = ColorTranslator.FromHtml("#FFFFFF"); bot = ColorTranslator.FromHtml("#E8EDE9"); }
-            else { top = Ink.WhiteBtn; bot = ColorTranslator.FromHtml("#D8DFD9"); }
-            edge = ColorTranslator.FromHtml("#FFFFFF");
-        }
-        else
-        {
-            if (hover) { top = Ink.Surface3; bot = Ink.Surface2; } else { top = Ink.Surface2; bot = Ink.Surface1; }
-            edge = Ink.Line;
-        }
-        using (GraphicsPath pp = Paint2.Rounded(body, rad))
-        {
-            using (LinearGradientBrush br = new LinearGradientBrush(body, top, bot, 90f)) g.FillPath(br, pp);
-            using (Pen pen = new Pen(edge)) g.DrawPath(pen, pp);
-            Rectangle hl = new Rectangle(body.X + 8, body.Y + 1, body.Width - 16, 1);
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(90, Color.White))) g.FillRectangle(b, hl);
-        }
-        Paint2.Sheen(g, body, rad);
-        if (focused && Enabled)
-        {
-            Rectangle fr = new Rectangle(body.X - 3, body.Y - 3, body.Width + 6, body.Height + 6);
-            using (GraphicsPath pp = Paint2.Rounded(fr, rad + 3))
-            using (Pen pen = new Pen(Color.FromArgb(220, Ink.AccentLight), 2f)) g.DrawPath(pen, pp);
-        }
-        Color txc = Enabled ? (Primary ? ColorTranslator.FromHtml("#060B16") : Ink.Tx) : Ink.Tx2;
-        Font f = Font;
-        using (SolidBrush b = new SolidBrush(txc))
-        {
-            StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center; sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap; sf.Trimming = StringTrimming.EllipsisCharacter;
-            Rectangle tr = body;
-            if (IconKind.Length > 0)
-            {
-                int tw = (int)g.MeasureString(Text, f).Width;
-                DrawIcon(g, IconKind, body.X + (body.Width - tw) / 2 - 15, body.Y + (body.Height - 20) / 2 + (down ? 1 : 0), txc);
-                tr = new Rectangle(body.X + 12, body.Y, body.Width - 24, body.Height);
-            }
-            g.DrawString(Text, f, b, tr, sf);
-        }
-    }
-    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
-}
-
-// Rounded inset text field: dark well, glow focus ring, link icon, placeholder.
-class LinkTextBox : TextBox
-{
-    public string Placeholder = "https://.../ddns/...";
-    bool focused;
-    public LinkTextBox()
-    {
-        BorderStyle = BorderStyle.FixedSingle;
-        BackColor = ColorTranslator.FromHtml("#16263F"); ForeColor = Ink.Tx;
-        Font = Paint2.F(10.5f, FontStyle.Regular);
-        Height = 40;
-        GotFocus += delegate { focused = true; if (Text == Placeholder) { Text = ""; ForeColor = Ink.Tx; } Invalidate(); };
-        LostFocus += delegate { focused = false; if (Text.Trim().Length == 0) { Text = Placeholder; ForeColor = Ink.Tx2; } Invalidate(); };
-        TextChanged += delegate { ForeColor = Text == Placeholder ? Ink.Tx2 : Ink.Tx; };
-    }
-    public string RealText { get { return Text == Placeholder ? "" : Text; } }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e);
-        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
-        int rrad = Height / 2;
-        using (GraphicsPath pp = Paint2.Rounded(r, rrad))
-        using (Pen pen = new Pen(focused ? Ink.AccentLight : Ink.Line, focused ? 2f : 1f)) g.DrawPath(pen, pp);
-    }
-    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
 // Raised account card row: gradient avatar, filled check badge, trash hit zone.
@@ -1592,13 +1337,12 @@ class CompactForm : Form
 
 // Mini floating widget form. Reads the same AppState via host.
 class MiniForm : Form
-{ // mini-fix
-
+{
     CompactForm host;
     PulseDot dot;
     Label lblName, lblDown, lblUp, lblServer, lblStatusMini;
-    Button btnPower, btnExpand, btnClose;
-    bool dragging; Point dragOff;
+    PowerToggle power;
+    Button btnExpand, btnClose;
 
     const int WM_NCLBUTTONDOWN = 0xA1; const int HTCAPTION = 0x2;
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -1613,50 +1357,58 @@ class MiniForm : Form
         ClientSize = new Size(300, 112);
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Ink.Bg2;
+        BackColor = Theme.Card;
         ShowInTaskbar = false;
 
-        // painted border/background
+        // FluentCard-like paint: radius 12, Theme.Card fill, Theme.Stroke.
         Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (LinearGradientBrush br = new LinearGradientBrush(ClientRectangle, ColorTranslator.FromHtml("#0D1830"), ColorTranslator.FromHtml("#0A1222"), 90f))
-            using (GraphicsPath p = Paint2.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 14))
-            { g.FillPath(br, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#4A6FA5"))) g.DrawPath(pen, p); }
+            using (GraphicsPath p = Theme.RoundRect(0, 0, Width - 1, Height - 1, 12))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
+                using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+            }
         };
 
-        Panel mark = new Panel(); mark.Location = new Point(12, 12); mark.Size = new Size(28, 28); mark.BackColor = ColorTranslator.FromHtml("#0E5F86");
+        Panel mark = new Panel(); mark.Location = new Point(12, 12); mark.Size = new Size(28, 28); mark.BackColor = Theme.Card;
         mark.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(mark.ClientRectangle, 8)) { using (SolidBrush b = new SolidBrush(mark.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Cyan, 2)) { pen.LineJoin = LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(6, 18), new Point(11, 18), new Point(14, 9), new Point(17, 18), new Point(22, 18) }); } }
+            Rectangle cr = mark.ClientRectangle;
+            using (GraphicsPath p = Theme.RoundRect(cr.X, cr.Y, cr.Width, cr.Height, 8))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, p);
+                using (Pen pen = new Pen(Theme.OnAccent, 2))
+                {
+                    pen.LineJoin = LineJoin.Round;
+                    g.DrawLines(pen, new Point[] { new Point(6, 18), new Point(11, 18), new Point(14, 9), new Point(17, 18), new Point(22, 18) });
+                }
+            }
         };
         Controls.Add(mark);
 
-        lblName = new Label(); lblName.Text = "Atlan Breaker"; lblName.Font = Paint2.F(11, FontStyle.Bold); lblName.ForeColor = Ink.Tx;
+        lblName = new Label(); lblName.Text = "Atlan Breaker"; lblName.Font = Theme.Font(11, FontStyle.Bold); lblName.ForeColor = Theme.Text;
         lblName.Location = new Point(46, 14); lblName.AutoSize = true; Controls.Add(lblName);
 
-        dot = new PulseDot(); dot.Location = new Point(150, 19); dot.Size = new Size(12, 12); Controls.Add(dot);
+        dot = new PulseDot(); dot.Location = new Point(150, 19); dot.Size = new Size(12, 12); dot.BackColor = Theme.Card; Controls.Add(dot);
 
-        lblStatusMini = new Label(); lblStatusMini.Text = ""; lblStatusMini.Font = Paint2.F(8.5f, FontStyle.Regular); lblStatusMini.ForeColor = Ink.Tx2;
+        lblStatusMini = new Label(); lblStatusMini.Text = ""; lblStatusMini.Font = Theme.FontFa(8.5f, FontStyle.Regular); lblStatusMini.ForeColor = Theme.Text2;
         lblStatusMini.Location = new Point(166, 17); lblStatusMini.AutoSize = true; Controls.Add(lblStatusMini);
 
-        btnPower = new Button(); btnPower.Text = "I"; btnPower.Font = Paint2.F(14, FontStyle.Bold);
-        btnPower.Location = new Point(204, 10); btnPower.Size = new Size(38, 38); btnPower.FlatStyle = FlatStyle.Flat;
-        btnPower.FlatAppearance.BorderSize = 0; btnPower.Cursor = Cursors.Hand;
-        btnPower.Click += delegate(object s, EventArgs e) { host.TogglePower(); };
-        btnPower.Paint += delegate(object s, PaintEventArgs e) { PaintMiniPower(e.Graphics, btnPower); };
-        Controls.Add(btnPower);
+        power = new PowerToggle(); power.Size = new Size(38, 38); power.Location = new Point(204, 10);
+        power.Click += delegate { host.TogglePower(); };
+        Controls.Add(power);
 
-        btnExpand = MiniGlyph(this, 250, "Expand", delegate { host.FocusCompact(); });
+        btnExpand = MiniGlyph(this, 248, "Expand", delegate { host.FocusCompact(); });
         btnClose = MiniGlyph(this, 274, "X", delegate { host.SaveWindowPos(); Hide(); if (!host.Visible) host.SaveWindowPos(); });
 
-        lblDown = MiniStat(this, 14, UiText.Download, Ink.Cyan);
-        lblUp = MiniStat(this, 118, UiText.Upload, Ink.Violet);
+        lblDown = MiniStat(this, 14, UiText.Download, Theme.Accent);
+        lblUp = MiniStat(this, 118, UiText.Upload, Theme.Violet);
 
-        lblServer = new Label(); lblServer.Text = AtlanCore.DnsHost; lblServer.Font = Paint2.F(8.5f, FontStyle.Bold); lblServer.ForeColor = Ink.Tx;
+        lblServer = new Label(); lblServer.Text = AtlanCore.DnsHost; lblServer.Font = Theme.Font(8.5f, FontStyle.Bold); lblServer.ForeColor = Theme.Text;
         lblServer.Location = new Point(204, 68); lblServer.Size = new Size(92, 18); Controls.Add(lblServer);
-        Label capS = new Label(); capS.Text = UiText.Server; capS.Font = Paint2.F(8.5f, FontStyle.Regular); capS.ForeColor = Ink.Tx2;
+        Label capS = new Label(); capS.Text = UiText.Server; capS.Font = Theme.FontFa(8.5f, FontStyle.Regular); capS.ForeColor = Theme.Text2;
         capS.Location = new Point(204, 52); capS.AutoSize = true; Controls.Add(capS);
 
         Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
@@ -1666,46 +1418,26 @@ class MiniForm : Form
         foreach (Control c in Controls) { c.MouseDown += Mini_DragDown; }
     }
 
-    void PaintMiniPower(Graphics g, Button b)
-    {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        bool on = host.State.IsOn;
-        using (GraphicsPath p = new GraphicsPath())
-        {
-            p.AddEllipse(1, 1, b.Width - 2, b.Height - 2);
-            using (SolidBrush br = new SolidBrush(on ? Ink.Ok : Ink.Elev)) g.FillPath(br, p);
-        }
-        using (Pen pen = new Pen(on ? Color.White : Ink.Tx2, 2.5f))
-        {
-            pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
-            int cx = b.Width / 2, cy = b.Height / 2;
-            g.DrawArc(pen, cx - 8, cy - 9, 16, 16, -55, 250);
-            g.DrawLine(pen, cx, cy - 10, cx, cy - 2);
-        }
-    }
-
     Button MiniGlyph(Form parent, int x, string text, EventHandler click)
     {
-        Button b = new Button(); b.Text = text == "X" ? "x" : "^"; b.Font = Paint2.F(11, FontStyle.Bold); b.ForeColor = Ink.Tx2;
-        b.Location = new Point(x, 14); b.Size = new Size(22, 24); b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0;
-        b.Cursor = Cursors.Hand; b.Click += click; parent.Controls.Add(b); return b;
+        FluentButton b = new FluentButton(); b.Text = text == "X" ? "x" : "^"; b.Variant = FluentButtonVariant.Subtle;
+        b.Font = Theme.Font(11, FontStyle.Bold); b.Location = new Point(x, 14); b.Size = new Size(24, 24);
+        b.Click += click; parent.Controls.Add(b); return b;
     }
 
     Label MiniStat(Form parent, int x, string cap, Color col)
     {
-        Label c = new Label(); c.Text = cap; c.Font = Paint2.F(8.5f, FontStyle.Regular); c.ForeColor = Ink.Tx2; c.Location = new Point(x, 52); c.AutoSize = true; parent.Controls.Add(c);
-        Label v = new Label(); v.Text = "-"; v.Font = Paint2.F(15, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(x, 68); v.AutoSize = true; parent.Controls.Add(v);
+        Label c = new Label(); c.Text = cap; c.Font = Theme.FontFa(8.5f, FontStyle.Regular); c.ForeColor = Theme.Text2; c.Location = new Point(x, 52); c.AutoSize = true; parent.Controls.Add(c);
+        Label v = new Label(); v.Text = "-"; v.Font = Theme.Font(15, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(x, 68); v.AutoSize = true; parent.Controls.Add(v);
         return v;
     }
 
     void Mini_DragDown(object sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left) return;
-        if (sender == btnPower || sender == btnExpand || sender == btnClose) return;
-        dragging = true;
+        if (sender == power || sender == btnExpand || sender == btnClose) return;
         ReleaseCapture();
         SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
-        dragging = false;
     }
 
     public void ApplySavedPos()
@@ -1735,11 +1467,11 @@ class MiniForm : Form
         // add unit via small labels already fixed; values are Mbps
         lblDown.Text += S.DownMbps < 0 ? "" : " Mbps";
         lblUp.Text += S.UpMbps < 0 ? "" : " Mbps";
-        dot.Dot = S.IsOn ? Ink.Ok : (S.AnyOn ? Ink.Warn : Ink.Tx2);
+        dot.Dot = S.IsOn ? Theme.Ok : (S.AnyOn ? Theme.Warn : Theme.Text2);
         dot.StartStop(S.IsOn);
         lblStatusMini.Text = UiText.StatusShort(S.IsOn, S.AnyOn, S.HasAdapters);
-        btnPower.Invalidate();
-        lblName.ForeColor = Ink.Tx;
+        power.IsOn = S.IsOn; power.Busy = S.Busy; power.SetPulse(S.IsOn && !S.Busy);
+        lblName.ForeColor = Theme.Text;
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
