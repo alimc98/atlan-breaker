@@ -19,32 +19,31 @@ using System.Web.Script.Serialization;
 
 static class Ink
 {
-    public static readonly Color Bg = ColorTranslator.FromHtml("#0F1110");
-    public static readonly Color Bg2 = ColorTranslator.FromHtml("#171A18");
-    public static readonly Color Card = ColorTranslator.FromHtml("#1B1F1C");
-    public static readonly Color Elev = ColorTranslator.FromHtml("#232926");
-    public static readonly Color Line = ColorTranslator.FromHtml("#2C332E");
-    public static readonly Color Blue = ColorTranslator.FromHtml("#22C55E");
-    public static readonly Color Cyan = ColorTranslator.FromHtml("#2FE07A");
-    public static readonly Color Violet = ColorTranslator.FromHtml("#B8C4BA");
-    public static readonly Color Ok = ColorTranslator.FromHtml("#22C55E");
-    public static readonly Color Warn = ColorTranslator.FromHtml("#EAB308");
-    public static readonly Color Err = ColorTranslator.FromHtml("#F87171");
-    public static readonly Color Tx = ColorTranslator.FromHtml("#F4F7F4");
-    public static readonly Color Tx2 = ColorTranslator.FromHtml("#A7B3A8");
-    public static readonly Color OkWeak = ColorTranslator.FromHtml("#173327");
-    public static readonly Color AccentDeep = ColorTranslator.FromHtml("#15803D");
-    public static readonly Color AccentLight = ColorTranslator.FromHtml("#7CFFB2");
-    public static readonly Color BgTop = ColorTranslator.FromHtml("#050706");
-    public static readonly Color Surface1 = ColorTranslator.FromHtml("#1B1F1C");
-    public static readonly Color Surface2 = ColorTranslator.FromHtml("#232926");
-    public static readonly Color Surface3 = ColorTranslator.FromHtml("#2E3731");
-    public static readonly Color HiTop = ColorTranslator.FromHtml("#3C4A40");
-    public static readonly Color HiEdge = ColorTranslator.FromHtml("#44534A");
-    public static readonly Color GlowGreen = Color.FromArgb(120, 34, 197, 94);
-    public static readonly Color GlowBlue = Color.FromArgb(120, 34, 197, 94);
-    public static readonly Color Shadow = Color.FromArgb(160, 0, 0, 0);
-    public static readonly Color WhiteBtn = ColorTranslator.FromHtml("#F8FAF8");
+    public static readonly Color Bg = ColorTranslator.FromHtml("#060B16");
+    public static readonly Color Bg2 = ColorTranslator.FromHtml("#0C1626");
+    public static readonly Color Card = ColorTranslator.FromHtml("#121E33");
+    public static readonly Color Elev = ColorTranslator.FromHtml("#1D3355");
+    public static readonly Color Line = ColorTranslator.FromHtml("#263A5E");
+    public static readonly Color Blue = ColorTranslator.FromHtml("#2BB3F0");
+    public static readonly Color Cyan = ColorTranslator.FromHtml("#19D6D0");
+    public static readonly Color Violet = ColorTranslator.FromHtml("#9A6BF5");
+    public static readonly Color Ok = ColorTranslator.FromHtml("#1ED29A");
+    public static readonly Color Warn = ColorTranslator.FromHtml("#F2B84B");
+    public static readonly Color Err = ColorTranslator.FromHtml("#FB7185");
+    public static readonly Color Tx = ColorTranslator.FromHtml("#EFF6FF");
+    public static readonly Color Tx2 = ColorTranslator.FromHtml("#9FB3C8");
+    public static readonly Color OkWeak = ColorTranslator.FromHtml("#0B2E25");
+    public static readonly Color AccentDeep = ColorTranslator.FromHtml("#0369A1");
+    public static readonly Color AccentLight = ColorTranslator.FromHtml("#38BDF8");
+    public static readonly Color BgTop = ColorTranslator.FromHtml("#0A1428");
+    public static readonly Color Surface1 = ColorTranslator.FromHtml("#16263F");
+    public static readonly Color Surface2 = ColorTranslator.FromHtml("#1D3355");
+    public static readonly Color Surface3 = ColorTranslator.FromHtml("#27426B");
+    public static readonly Color HiTop = ColorTranslator.FromHtml("#3B5B8C");
+    public static readonly Color HiEdge = ColorTranslator.FromHtml("#4A6FA5");
+    public static readonly Color GlowBlue = Color.FromArgb(110, 56, 189, 248);
+    public static readonly Color Shadow = Color.FromArgb(150, 2, 6, 14);
+    public static readonly Color WhiteBtn = ColorTranslator.FromHtml("#EFF6FF");
 }
 
 class AdapterInfo2
@@ -743,7 +742,7 @@ static class Paint2
         SoftShadow(g, r, rad);
         using (GraphicsPath p = Rounded(r, rad))
         {
-            using (LinearGradientBrush br = new LinearGradientBrush(r, selected ? ColorTranslator.FromHtml("#1E4630") : Ink.Surface2, selected ? ColorTranslator.FromHtml("#15291D") : Ink.Surface1, 90f)) g.FillPath(br, p);
+            using (LinearGradientBrush br = new LinearGradientBrush(r, selected ? ColorTranslator.FromHtml("#1D4A6B") : Ink.Surface2, selected ? ColorTranslator.FromHtml("#12324A") : Ink.Surface1, 90f)) g.FillPath(br, p);
             using (Pen pen = new Pen(selected ? Ink.Ok : Ink.Line, selected ? 1.6f : 1f)) g.DrawPath(pen, p);
             Rectangle hl = new Rectangle(r.X + 10, r.Y + 1, r.Width - 20, 1);
             using (SolidBrush b = new SolidBrush(Color.FromArgb(80, Color.White))) g.FillRectangle(b, hl);
@@ -781,25 +780,25 @@ class PowerBtn : Control
             using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(70 * (1 - t)), Ink.Cyan)))
                 g.FillEllipse(b, cx - rr, cy - rr, rr * 2, rr * 2);
         }
-        using (SolidBrush sb = new SolidBrush(Color.FromArgb(120, 0, 0, 0))) g.FillEllipse(sb, cx - 74, cy - 66, 148, 148);
-        if (IsOn) Paint2.GlowEllipse(g, outer, Ink.GlowGreen);
+        using (SolidBrush sb = new SolidBrush(Color.FromArgb(90, 2, 6, 14))) g.FillEllipse(sb, cx - 74, cy - 66, 148, 148);
+        if (IsOn) Paint2.GlowEllipse(g, outer, Ink.GlowBlue);
         using (GraphicsPath p = new GraphicsPath())
         {
             p.AddEllipse(outer);
             using (LinearGradientBrush br = new LinearGradientBrush(outer,
-                IsOn ? ColorTranslator.FromHtml("#8BFFB5") : (Hover ? ColorTranslator.FromHtml("#FFFFFF") : Ink.WhiteBtn),
-                IsOn ? Ink.Ok : ColorTranslator.FromHtml("#D7DED8"), 60f))
+                IsOn ? ColorTranslator.FromHtml("#7DD3FC") : (Hover ? ColorTranslator.FromHtml("#FFFFFF") : Ink.WhiteBtn),
+                IsOn ? ColorTranslator.FromHtml("#0B7BC0") : ColorTranslator.FromHtml("#D7E6F2"), 60f))
                 g.FillPath(br, p);
-            using (Pen pen = new Pen(IsOn ? ColorTranslator.FromHtml("#7CFFB2") : ColorTranslator.FromHtml("#C9D1C9"))) g.DrawPath(pen, p);
+            using (Pen pen = new Pen(IsOn ? ColorTranslator.FromHtml("#38BDF8") : ColorTranslator.FromHtml("#9FB3C8"))) g.DrawPath(pen, p);
         }
-        using (Pen pen = new Pen(IsOn ? ColorTranslator.FromHtml("#062012") : ColorTranslator.FromHtml("#10130F"), 5))
+        using (Pen pen = new Pen(IsOn ? Color.White : ColorTranslator.FromHtml("#0A1428"), 5))
         {
             pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
             g.DrawArc(pen, cx - 26, cy - 30, 52, 52, -55, 250);
             g.DrawLine(pen, cx, cy - 34, cx, cy - 6);
         }
         using (Font f = Paint2.F(11, FontStyle.Bold))
-        using (SolidBrush b = new SolidBrush(IsOn ? ColorTranslator.FromHtml("#062012") : ColorTranslator.FromHtml("#10130F")))
+        using (SolidBrush b = new SolidBrush(IsOn ? Color.White : ColorTranslator.FromHtml("#0A1428")))
         {
             StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
             g.DrawString(Busy ? "..." : (IsOn ? "ON" : "OFF"), f, b, new RectangleF(0, cy + 34, Width, 24), sf);
@@ -900,7 +899,7 @@ class DarkBtn : Button
             using (GraphicsPath pp = Paint2.Rounded(fr, rad + 3))
             using (Pen pen = new Pen(Color.FromArgb(220, Ink.Ok), 2f)) g.DrawPath(pen, pp);
         }
-        Color txc = Enabled ? (Primary ? ColorTranslator.FromHtml("#0F1110") : Ink.Tx) : Ink.Tx2;
+        Color txc = Enabled ? (Primary ? ColorTranslator.FromHtml("#060B16") : Ink.Tx) : Ink.Tx2;
         Font f = Font;
         using (SolidBrush b = new SolidBrush(txc))
         {
@@ -937,7 +936,7 @@ class LinkTextBox : TextBox
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
             int rrad = Height / 2;
-            if (focused) Paint2.GlowRect(g, r, rrad, Ink.GlowGreen);
+            if (focused) Paint2.GlowRect(g, r, rrad, Ink.GlowBlue);
             using (GraphicsPath pp = Paint2.Rounded(r, rrad))
             {
                 Rectangle inner = new Rectangle(r.X, r.Y + 1, r.Width, r.Height - 2);
@@ -993,9 +992,9 @@ class AccountRow : Control
         Paint2.SoftShadow(g, r, 14);
         Rectangle body = new Rectangle(r.X, r.Y + (down ? 1 : 0), r.Width, r.Height);
         Color top, bot, edge;
-        if (Selected) { top = ColorTranslator.FromHtml("#23402E"); bot = ColorTranslator.FromHtml("#182B1F"); edge = Ink.Ok; }
+        if (Selected) { top = ColorTranslator.FromHtml("#1D4A6B"); bot = ColorTranslator.FromHtml("#12324A"); edge = Ink.AccentLight; }
         else if (hover) { top = Ink.Surface2; bot = Ink.Surface1; edge = Ink.HiEdge; }
-        else { top = Ink.Surface1; bot = ColorTranslator.FromHtml("#181C19"); edge = Ink.Line; }
+        else { top = Ink.Surface1; bot = ColorTranslator.FromHtml("#101E36"); edge = Ink.Line; }
         using (GraphicsPath pp = Paint2.Rounded(body, 14))
         {
             using (LinearGradientBrush br = new LinearGradientBrush(body, top, bot, 90f)) g.FillPath(br, pp);
@@ -1008,7 +1007,7 @@ class AccountRow : Control
         {
             Rectangle fr = new Rectangle(body.X - 2, body.Y - 2, body.Width + 4, body.Height + 4);
             using (GraphicsPath pp = Paint2.Rounded(fr, 16))
-            using (Pen pen = new Pen(Color.FromArgb(210, Ink.Ok), 2f)) g.DrawPath(pen, pp);
+            using (Pen pen = new Pen(Color.FromArgb(210, Ink.AccentLight), 2f)) g.DrawPath(pen, pp);
         }
         Rectangle av = new Rectangle(body.X + 10, body.Y + 9, 30, 30);
         using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(av); using (LinearGradientBrush br = new LinearGradientBrush(av, Selected ? Ink.Cyan : Ink.Surface3, Selected ? Ink.AccentDeep : Ink.Surface2, 60f)) g.FillPath(br, pp); using (Pen pen = new Pen(Color.FromArgb(110, Color.White))) g.DrawPath(pen, pp); }
@@ -1030,7 +1029,7 @@ class AccountRow : Control
         if (Selected && !narrow)
         {
             Rectangle ck = new Rectangle(Width - 88, body.Y + 12, 24, 24);
-            using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(ck); using (LinearGradientBrush br = new LinearGradientBrush(ck, ColorTranslator.FromHtml("#34D399"), ColorTranslator.FromHtml("#0E9F6E"), 60f)) g.FillPath(br, pp); }
+            using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(ck); using (LinearGradientBrush br = new LinearGradientBrush(ck, ColorTranslator.FromHtml("#2BB3F0"), ColorTranslator.FromHtml("#0B7BC0"), 60f)) g.FillPath(br, pp); }
             using (Pen pen = new Pen(Color.White, 2.4f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawLines(pen, new Point[] { new Point(Width - 81, body.Y + 24), new Point(Width - 75, body.Y + 30), new Point(Width - 68, body.Y + 18) }); }
         }
         Rectangle tb = new Rectangle(Width - 44, body.Y + 2, 40, body.Height - 4);
@@ -1117,7 +1116,7 @@ class CompactForm : Form
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle r = new Rectangle(1, 1, chip.Width - 2, chip.Height - 2);
             Paint2.SoftShadow(g, r, 15);
-            using (GraphicsPath pp = Paint2.Rounded(r, 15)) { using (LinearGradientBrush br = new LinearGradientBrush(r, ColorTranslator.FromHtml("#1E4630"), Ink.OkWeak, 90f)) g.FillPath(br, pp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#22C55E"))) g.DrawPath(pen, pp); }
+            using (GraphicsPath pp = Paint2.Rounded(r, 15)) { using (LinearGradientBrush br = new LinearGradientBrush(r, ColorTranslator.FromHtml("#0E5F86"), ColorTranslator.FromHtml("#12324A"), 90f)) g.FillPath(br, pp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#2BB3F0"))) g.DrawPath(pen, pp); }
         };
         dot = new PulseDot(); dot.Location = new Point(12, 9); chip.Controls.Add(dot);
         lblStatus = new Label(); lblStatus.Text = "Checking"; lblStatus.Font = Paint2.F(10.5f, FontStyle.Bold); lblStatus.ForeColor = Ink.Tx;
@@ -1248,13 +1247,13 @@ class CompactForm : Form
     Panel ModeCell(Panel parent, int x, string text, bool on)
     {
         Panel p = new Panel(); p.Location = new Point(x, 0); p.Size = new Size(124, 38); p.Cursor = Cursors.Hand;
-        p.BackColor = on ? ColorTranslator.FromHtml("#22C55E") : Ink.Surface1;
+        p.BackColor = on ? ColorTranslator.FromHtml("#2BB3F0") : Ink.Surface1;
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
             if (on) Paint2.SoftShadow(g, rr, 12);
-            using (GraphicsPath gp = Paint2.Rounded(rr, 12)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#3ECF6E") : Ink.Surface2, on ? ColorTranslator.FromHtml("#16A34A") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#5EEA8D") : Ink.Line)) g.DrawPath(pen, gp); }
+            using (GraphicsPath gp = Paint2.Rounded(rr, 12)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#4CC3FF") : Ink.Surface2, on ? ColorTranslator.FromHtml("#1B9FEF") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, gp); }
             using (Font f = Paint2.F(11, on ? FontStyle.Bold : FontStyle.Regular))
             using (SolidBrush b = new SolidBrush(on ? Color.White : Ink.Tx2))
             {
@@ -1595,12 +1594,12 @@ class MiniForm : Form
         Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (LinearGradientBrush br = new LinearGradientBrush(ClientRectangle, ColorTranslator.FromHtml("#171A18"), ColorTranslator.FromHtml("#101312"), 90f))
+            using (LinearGradientBrush br = new LinearGradientBrush(ClientRectangle, ColorTranslator.FromHtml("#0D1830"), ColorTranslator.FromHtml("#0A1222"), 90f))
             using (GraphicsPath p = Paint2.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 14))
-            { g.FillPath(br, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#44534A"))) g.DrawPath(pen, p); }
+            { g.FillPath(br, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#4A6FA5"))) g.DrawPath(pen, p); }
         };
 
-        Panel mark = new Panel(); mark.Location = new Point(12, 12); mark.Size = new Size(28, 28); mark.BackColor = ColorTranslator.FromHtml("#1E4630");
+        Panel mark = new Panel(); mark.Location = new Point(12, 12); mark.Size = new Size(28, 28); mark.BackColor = ColorTranslator.FromHtml("#0E5F86");
         mark.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1758,7 +1757,7 @@ class ChartCtrl : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (Pen grid = new Pen(ColorTranslator.FromHtml("#232926"), 1))
+        using (Pen grid = new Pen(ColorTranslator.FromHtml("#1D3355"), 1))
             for (int i = 0; i < 4; i++)
             {
                 int y = 6 + i * (Height - 14) / 3;
@@ -1796,7 +1795,7 @@ class MapCtrl : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (SolidBrush b = new SolidBrush(ColorTranslator.FromHtml("#2E3731")))
+        using (SolidBrush b = new SolidBrush(ColorTranslator.FromHtml("#27426B")))
             for (int x = 22; x < Width; x += 26)
                 for (int y = 8; y < Height; y += 22)
                     g.FillEllipse(b, x, y, 3, 3);
@@ -1848,7 +1847,7 @@ class DashboardForm : Form
         Panel side = new Panel(); side.Location = new Point(0, 0); side.Size = new Size(208, 800); side.BackColor = Ink.Bg2;
         side.Paint += delegate(object s, PaintEventArgs e) { using (Pen pen = new Pen(Ink.Line)) e.Graphics.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height); };
         Controls.Add(side);
-        Panel mark = new Panel(); mark.Location = new Point(16, 18); mark.Size = new Size(36, 36); mark.BackColor = ColorTranslator.FromHtml("#1E4630");
+        Panel mark = new Panel(); mark.Location = new Point(16, 18); mark.Size = new Size(36, 36); mark.BackColor = ColorTranslator.FromHtml("#0E5F86");
         mark.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1869,7 +1868,7 @@ class DashboardForm : Form
         chip.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(chip.ClientRectangle, 15)) { using (SolidBrush b = new SolidBrush(chip.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#1E4630"))) g.DrawPath(pen, p); }
+            using (GraphicsPath p = Paint2.Rounded(chip.ClientRectangle, 15)) { using (SolidBrush b = new SolidBrush(chip.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#0E5F86"))) g.DrawPath(pen, p); }
         };
         dotD = new PulseDot(); dotD.Location = new Point(12, 9); chip.Controls.Add(dotD);
         lblStatusD = Lab(chip, 30, 5, "Checking", 10.5f, FontStyle.Bold, Ink.Tx); lblStatusD.BackColor = Ink.OkWeak;
@@ -1935,7 +1934,7 @@ class DashboardForm : Form
         tip.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(tip.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(Ink.Elev)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#44534A"))) g.DrawPath(pen, p); }
+            using (GraphicsPath p = Paint2.Rounded(tip.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(Ink.Elev)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#4A6FA5"))) g.DrawPath(pen, p); }
         };
         cMap.Controls.Add(tip);
         Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Elev;
@@ -1966,7 +1965,7 @@ class DashboardForm : Form
         Lab(cPerf, 16, 12, "Server Performance", 12, FontStyle.Bold, Ink.Tx);
         Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Ink.Tx);
         Lab(cPerf, 16, 58, AtlanCore.ServerIP, 9.5f, FontStyle.Regular, Ink.Tx2);
-        Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(288, 8); track.BackColor = ColorTranslator.FromHtml("#232926");
+        Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(288, 8); track.BackColor = ColorTranslator.FromHtml("#1D3355");
         track.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -2035,12 +2034,12 @@ class DashboardForm : Form
 
     void NavItem(Panel parent, int y, string text, bool on, EventHandler click)
     {
-        Panel p = new Panel(); p.Location = new Point(14, y); p.Size = new Size(180, 36); p.BackColor = on ? ColorTranslator.FromHtml("#1E4630") : Ink.Bg2;
+        Panel p = new Panel(); p.Location = new Point(14, y); p.Size = new Size(180, 36); p.BackColor = on ? ColorTranslator.FromHtml("#0E5F86") : Ink.Bg2;
         p.Cursor = Cursors.Hand;
         p.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (on) { using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#22C55E"))) g.DrawPath(pen, gp); } }
+            if (on) { using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#2BB3F0"))) g.DrawPath(pen, gp); } }
         };
         Label l = Lab(p, 12, 8, text, 11, on ? FontStyle.Bold : FontStyle.Regular, on ? Color.White : Ink.Tx2);
         l.BackColor = p.BackColor;
@@ -2051,13 +2050,13 @@ class DashboardForm : Form
     void DashModeCell(int x, string text, bool on, EventHandler click)
     {
         Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(110, 34); p.Cursor = Cursors.Hand;
-        p.BackColor = on ? ColorTranslator.FromHtml("#22C55E") : Ink.Surface1;
+        p.BackColor = on ? ColorTranslator.FromHtml("#2BB3F0") : Ink.Surface1;
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
             if (on) Paint2.SoftShadow(g, rr, 11);
-            using (GraphicsPath gp = Paint2.Rounded(rr, 11)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#3ECF6E") : Ink.Surface2, on ? ColorTranslator.FromHtml("#16A34A") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#5EEA8D") : Ink.Line)) g.DrawPath(pen, gp); }
+            using (GraphicsPath gp = Paint2.Rounded(rr, 11)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#4CC3FF") : Ink.Surface2, on ? ColorTranslator.FromHtml("#1B9FEF") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, gp); }
             using (Font f = Paint2.F(11, on ? FontStyle.Bold : FontStyle.Regular))
             using (SolidBrush b = new SolidBrush(on ? Color.White : Ink.Tx2))
             {
@@ -2122,7 +2121,7 @@ class DashboardForm : Form
         btnConnectD.Primary = !S.IsOn;
         btnConnectD.Enabled = !host.IsBusy;
         btnConnectD.Invalidate();
-        lblAccD.Text = S.AccountLabel.Replace("  ·  ", "\n");
+        lblAccD.Text = S.AccountLabel.Replace("  ·  ", "  ·\n");
         SyncDashCombo();
         lblTestD.Text = S.TestMsg;
         double mx = 0;
