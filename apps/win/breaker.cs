@@ -1754,14 +1754,14 @@ class MiniForm : Form
 class SparkCtrl : Control
 {
     public List<double> Data;
-    public Color LineCol = Ink.Cyan;
-    public SparkCtrl() { TabStop = false; BackColor = Ink.Card; }
+    public Color LineCol = Theme.Accent;
+    public SparkCtrl() { TabStop = false; SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true); BackColor = Color.Transparent; }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
         if (Data == null || Data.Count < 2)
         {
-            using (Pen pen = new Pen(Ink.Line, 1)) g.DrawLine(pen, 0, Height - 3, Width - 1, Height - 3);
+            using (Pen pen = new Pen(Theme.Stroke, 1)) g.DrawLine(pen, 0, Height - 3, Width - 1, Height - 3);
             return;
         }
         double max = 0.01;
@@ -1785,19 +1785,19 @@ class SparkCtrl : Control
 class ChartCtrl : Control
 {
     public AppState S;
-    public ChartCtrl() { TabStop = false; BackColor = Ink.Card; }
+    public ChartCtrl() { TabStop = false; SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true); BackColor = Color.Transparent; }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (Pen grid = new Pen(ColorTranslator.FromHtml("#1D3355"), 1))
+        using (Pen grid = new Pen(Theme.Stroke, 1))
             for (int i = 0; i < 4; i++)
             {
                 int y = 6 + i * (Height - 14) / 3;
                 g.DrawLine(grid, 0, y, Width - 1, y);
             }
         if (S == null || S.HistDown.Count < 2) return;
-        DrawSeries(g, S.HistDown, Ink.Cyan);
-        DrawSeries(g, S.HistUp, Ink.Violet);
+        DrawSeries(g, S.HistDown, Theme.Accent);
+        DrawSeries(g, S.HistUp, Theme.Violet);
     }
     void DrawSeries(Graphics g, List<double> data, Color col)
     {
@@ -1823,25 +1823,25 @@ class ChartCtrl : Control
 // Decorative network map panel (visual only; labels carry the real data).
 class MapCtrl : Control
 {
-    public MapCtrl() { TabStop = false; BackColor = ColorTranslator.FromHtml("#0B1526"); }
+    public MapCtrl() { TabStop = false; SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true); BackColor = Color.Transparent; }
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (SolidBrush b = new SolidBrush(ColorTranslator.FromHtml("#27426B")))
+        using (SolidBrush b = new SolidBrush(Theme.StrokeStrong))
             for (int x = 22; x < Width; x += 26)
                 for (int y = 8; y < Height; y += 22)
                     g.FillEllipse(b, x, y, 3, 3);
         int cx = Width / 2, cy = Height / 2 - 6;
-        using (Pen p1 = new Pen(Ink.Cyan, 1.6f)) g.DrawBezier(p1, 60, cy + 16, 170, 6, 240, 16, cx, cy);
-        using (Pen p2 = new Pen(Ink.Violet, 1.6f)) g.DrawBezier(p2, cx, cy, 340, 12, 400, 26, Width - 56, cy + 14);
-        using (Pen p3 = new Pen(Ink.Blue, 1.2f)) g.DrawBezier(p3, 60, cy + 16, 210, Height - 8, 360, Height - 14, Width - 56, cy + 14);
-        using (SolidBrush b = new SolidBrush(Ink.Blue))
+        using (Pen p1 = new Pen(Theme.Accent, 1.6f)) g.DrawBezier(p1, 60, cy + 16, 170, 6, 240, 16, cx, cy);
+        using (Pen p2 = new Pen(Theme.Violet, 1.6f)) g.DrawBezier(p2, cx, cy, 340, 12, 400, 26, Width - 56, cy + 14);
+        using (Pen p3 = new Pen(Theme.Info, 1.2f)) g.DrawBezier(p3, 60, cy + 16, 210, Height - 8, 360, Height - 14, Width - 56, cy + 14);
+        using (SolidBrush b = new SolidBrush(Theme.Info))
         {
             g.FillEllipse(b, 56, cy + 12, 8, 8);
             g.FillEllipse(b, Width - 60, cy + 10, 8, 8);
         }
-        using (SolidBrush b = new SolidBrush(Ink.Cyan)) g.FillEllipse(b, cx - 5, cy - 5, 10, 10);
-        using (Pen p = new Pen(Ink.Cyan, 1.2f)) g.DrawEllipse(p, cx - 12, cy - 12, 24, 24);
+        using (SolidBrush b = new SolidBrush(Theme.Ok)) g.FillEllipse(b, cx - 5, cy - 5, 10, 10);
+        using (Pen p = new Pen(Theme.Ok, 1.2f)) g.DrawEllipse(p, cx - 12, cy - 12, 24, 24);
     }
 }
 
@@ -1850,18 +1850,19 @@ class MapCtrl : Control
 class DashboardForm : Form
 {
     CompactForm host;
-    PulseDot dotD;
-    Label lblStatusD, lblTimerD, lblCardSub, lblDCard, lblUpCard, lblPingCard, lblSrvSub;
+    StatusChip chipStatus;
+    InfoBar errBarD;
+    Label lblTimerD, lblCardSub, lblDCard, lblUpCard, lblPingCard, lblSrvSub;
     Label lblSessBig, lblSessSub, lblIPD, lblRegD, lblMapSub, lblTip2, lblSrvMs, lblSrvState, lblDetailD;
-    Label lblSessBig2, lblSessSince, lblDurD, lblErrD, lblElevD, lblSideStatus, lblChartMax, lblAccD, lblTestD;
-    DarkBtn btnConnectD;
-    LinkTextBox txtLinkD;
-    ComboBox cboAccD;
+    Label lblSessBig2, lblSessSince, lblDurD, lblElevD, lblSideStatus, lblChartMax, lblAccD, lblTestD;
+    FluentButton btnConnectD;
+    FluentTextBox txtLinkD;
     bool syncingD;
     SparkCtrl sparkD, sparkU, sparkP;
     ChartCtrl chart;
     System.Windows.Forms.Timer uiT;
     Panel barFill;
+    FluentCard cChart;
 
     public DashboardForm(CompactForm hostForm)
     {
@@ -1872,157 +1873,159 @@ class DashboardForm : Form
         MinimumSize = new Size(1200, 800);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
-        BackColor = Ink.Bg;
-        Font = Paint2.F(11, FontStyle.Regular);
+        BackColor = Theme.Bg;
+        Font = Theme.Font(11, FontStyle.Regular);
 
         // ---- sidebar ----
-        Panel side = new Panel(); side.Location = new Point(0, 0); side.Size = new Size(208, 800); side.BackColor = Ink.Bg2;
-        side.Paint += delegate(object s, PaintEventArgs e) { using (Pen pen = new Pen(Ink.Line)) e.Graphics.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height); };
+        Panel side = new Panel(); side.Location = new Point(0, 0); side.Size = new Size(208, 800); side.BackColor = Theme.CardAlt;
+        side.Paint += delegate(object s, PaintEventArgs e) { using (Pen pen = new Pen(Theme.Stroke)) e.Graphics.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height); };
         Controls.Add(side);
-        Panel mark = new Panel(); mark.Location = new Point(16, 18); mark.Size = new Size(36, 36); mark.BackColor = ColorTranslator.FromHtml("#0E5F86");
+        Panel mark = new Panel(); mark.Location = new Point(16, 18); mark.Size = new Size(36, 36); mark.BackColor = Color.Transparent;
         mark.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(mark.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(mark.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Cyan, 2)) { pen.LineJoin = LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(7, 24), new Point(14, 24), new Point(18, 12), new Point(22, 24), new Point(29, 24) }); } }
+            int mw = Math.Min(mark.Width, mark.Height);
+            Rectangle mr = new Rectangle((mark.Width - mw) / 2, (mark.Height - mw) / 2, mw, mw);
+            using (GraphicsPath p = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, 8))
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, p);
+            }
+            using (Font f = Theme.Font(11, FontStyle.Bold))
+            using (SolidBrush b = new SolidBrush(Theme.OnAccent))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString("AB", f, b, mr, sf);
+            }
         };
         side.Controls.Add(mark);
-        Lab(side, 60, 20, "Atlan Breaker", 12, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        Lab(side, 60, 44, UiText.Tagline, 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        Lab(side, 54, 23, UiText.AppTitle, 9, FontStyle.Bold, Theme.Text).BackColor = Theme.CardAlt;
+        Lab(side, 54, 42, UiText.Tagline, 7.5f, FontStyle.Regular, Theme.Text2).BackColor = Theme.CardAlt;
         NavItem(side, 92, UiText.Dashboard, true, null);
         NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); });
         NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); });
         NavItem(side, 224, UiText.Accounts, false, delegate { });
         BuildSidebarAccounts(side);
-        lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Ink.Tx2); lblSideStatus.BackColor = Ink.Bg2;
+        lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Theme.Text2); lblSideStatus.BackColor = Theme.CardAlt;
 
         // ---- topbar ----
-        Panel chip = new Panel(); chip.BackColor = Ink.OkWeak; chip.Location = new Point(228, 14); chip.Size = new Size(240, 30);
-        chip.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(chip.ClientRectangle, 15)) { using (SolidBrush b = new SolidBrush(chip.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#0E5F86"))) g.DrawPath(pen, p); }
-        };
-        dotD = new PulseDot(); dotD.Location = new Point(12, 9); chip.Controls.Add(dotD);
-        lblStatusD = Lab(chip, 30, 5, UiText.StatusFull(host.State.IsOn, host.State.AnyOn, host.State.HasAdapters), 10.5f, FontStyle.Bold, Ink.Tx); lblStatusD.BackColor = Ink.OkWeak;
-        Controls.Add(chip);
-        lblTimerD = Lab(this, 480, 19, "00:00:00", 12, FontStyle.Regular, Ink.Tx2); lblTimerD.BackColor = Ink.Bg;
-        DashModeCell(822, UiText.Dashboard, true, null);
-        DashModeCell(946, UiText.Compact, false, delegate { host.FocusCompact(); });
-        DashModeCell(1070, UiText.Mini, false, delegate { host.ShowMini(); });
+        chipStatus = new StatusChip(); chipStatus.Location = new Point(228, 14); chipStatus.Size = new Size(240, 30);
+        chipStatus.SetState(host.State.IsOn, host.State.AnyOn, host.State.HasAdapters);
+        Controls.Add(chipStatus);
+        lblTimerD = Lab(this, 480, 19, "00:00:00", 12, FontStyle.Regular, Theme.Text2); lblTimerD.BackColor = Theme.Bg;
+        DashModeCell(788, UiText.Dashboard, true, 156, null);
+        DashModeCell(948, UiText.Compact, false, 128, delegate { host.FocusCompact(); });
+        DashModeCell(1080, UiText.Mini, false, 104, delegate { host.ShowMini(); });
 
         // ---- metric cards ----
-        Panel cConn = Card(228, 70, 240, 104);
-        Panel check = new Panel(); check.Location = new Point(16, 29); check.Size = new Size(46, 46); check.BackColor = Ink.Card;
+        FluentCard cConn = Card(228, 70, 240, 104);
+        Panel check = new Panel(); check.Location = new Point(16, 29); check.Size = new Size(46, 46); check.BackColor = Color.Transparent;
         check.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Pen pen = new Pen(Ink.Cyan, 2.5f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; g.DrawEllipse(pen, 2, 2, 42, 42); g.DrawLines(pen, new Point[] { new Point(14, 24), new Point(21, 31), new Point(33, 16) }); }
+            using (SolidBrush fb = new SolidBrush(Theme.AccentWeak)) g.FillEllipse(fb, 2, 2, 42, 42);
+            using (Pen pen = new Pen(Theme.Accent, 2.5f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; g.DrawEllipse(pen, 2, 2, 42, 42); g.DrawLines(pen, new Point[] { new Point(14, 24), new Point(21, 31), new Point(33, 16) }); }
         };
         cConn.Controls.Add(check);
-        Lab(cConn, 74, 30, UiText.Connection, 11, FontStyle.Bold, Ink.Tx);
-        lblCardSub = LabW(cConn, 74, 52, 156, 40, "-", 9.5f, FontStyle.Regular, Ink.Tx2);
+        Lab(cConn, 74, 30, UiText.Connection, 11, FontStyle.Bold, Theme.Text);
+        lblCardSub = LabW(cConn, 74, 52, 150, 44, "-", 9f, FontStyle.Regular, Theme.Text2);
 
-        Panel cDown = Card(480, 70, 168, 104);
-        Lab(cDown, 16, 12, UiText.Download, 10, FontStyle.Regular, Ink.Tx2);
-        lblDCard = Lab(cDown, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
-        sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 66); sparkD.Size = new Size(136, 26); sparkD.LineCol = Ink.Cyan; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
+        FluentCard cDown = Card(480, 70, 168, 104);
+        Lab(cDown, 16, 12, UiText.Download, 10, FontStyle.Regular, Theme.Text2);
+        lblDCard = Lab(cDown, 16, 30, "-", 20, FontStyle.Bold, Theme.Text);
+        sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 66); sparkD.Size = new Size(136, 26); sparkD.LineCol = Theme.Accent; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
 
-        Panel cUp = Card(660, 70, 168, 104);
-        Lab(cUp, 16, 12, UiText.Upload, 10, FontStyle.Regular, Ink.Tx2);
-        lblUpCard = Lab(cUp, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
-        sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 66); sparkU.Size = new Size(136, 26); sparkU.LineCol = Ink.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
+        FluentCard cUp = Card(660, 70, 168, 104);
+        Lab(cUp, 16, 12, UiText.Upload, 10, FontStyle.Regular, Theme.Text2);
+        lblUpCard = Lab(cUp, 16, 30, "-", 20, FontStyle.Bold, Theme.Text);
+        sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 66); sparkU.Size = new Size(136, 26); sparkU.LineCol = Theme.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
 
-        Panel cPing = Card(840, 70, 168, 104);
-        Lab(cPing, 16, 12, UiText.Latency, 10, FontStyle.Regular, Ink.Tx2);
-        lblPingCard = Lab(cPing, 16, 30, "-", 20, FontStyle.Bold, Ink.Tx);
-        sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 66); sparkP.Size = new Size(136, 26); sparkP.LineCol = Ink.Blue; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
+        FluentCard cPing = Card(840, 70, 168, 104);
+        Lab(cPing, 16, 12, UiText.Latency, 10, FontStyle.Regular, Theme.Text2);
+        lblPingCard = Lab(cPing, 16, 30, "-", 20, FontStyle.Bold, Theme.Text);
+        sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 66); sparkP.Size = new Size(136, 26); sparkP.LineCol = Theme.Info; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
 
-        Panel cSrv = Card(1020, 70, 160, 104);
-        Lab(cSrv, 16, 12, UiText.Server, 10, FontStyle.Regular, Ink.Tx2);
-        Lab(cSrv, 16, 32, "Atlan DNS", 15, FontStyle.Bold, Ink.Tx);
-        lblSrvSub = LabW(cSrv, 16, 58, 132, 36, "-", 9.5f, FontStyle.Regular, Ink.Tx2);
+        FluentCard cSrv = Card(1020, 70, 160, 104);
+        Lab(cSrv, 16, 12, UiText.Server, 10, FontStyle.Regular, Theme.Text2);
+        Lab(cSrv, 16, 32, "Atlan DNS", 15, FontStyle.Bold, Theme.Text);
+        lblSrvSub = LabW(cSrv, 16, 52, 136, 50, "-", 8.5f, FontStyle.Regular, Theme.Text2);
 
         // ---- middle row ----
-        Panel cSess = Card(228, 186, 200, 218);
-        Lab(cSess, 16, 12, UiText.Session, 10, FontStyle.Regular, Ink.Tx2);
-        lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Ink.Tx);
-        lblSessSub = Lab(cSess, 16, 64, UiText.Download + " + " + UiText.Upload, 9.5f, FontStyle.Regular, Ink.Tx2);
-        Lab(cSess, 16, 102, UiText.PublicIP, 10, FontStyle.Bold, Ink.Tx2);
-        lblIPD = Lab(cSess, 16, 124, "...", 13, FontStyle.Bold, Ink.Tx);
-        lblRegD = LabW(cSess, 16, 148, 170, 34, "", 9, FontStyle.Regular, Ink.Tx2);
+        FluentCard cSess = Card(228, 186, 200, 218);
+        Lab(cSess, 16, 12, UiText.Session, 10, FontStyle.Regular, Theme.Text2);
+        lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Theme.Text);
+        lblSessSub = LabW(cSess, 16, 60, 168, 36, UiText.Download + " + " + UiText.Upload, 8.5f, FontStyle.Regular, Theme.Text2);
+        Lab(cSess, 16, 102, UiText.PublicIP, 9, FontStyle.Bold, Theme.Text2);
+        lblIPD = LabW(cSess, 16, 122, 168, 20, "...", 12, FontStyle.Bold, Theme.Text); lblIPD.AutoEllipsis = true;
+        lblRegD = LabW(cSess, 16, 146, 168, 54, "", 9, FontStyle.Regular, Theme.Text2); lblRegD.AutoEllipsis = true;
 
-        Panel cMap = new Panel(); cMap.Location = new Point(440, 186); cMap.Size = new Size(452, 218); cMap.BackColor = ColorTranslator.FromHtml("#0B1526");
-        cMap.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(cMap.ClientRectangle, 14)) { using (SolidBrush b = new SolidBrush(cMap.BackColor)) g.FillPath(b, p); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, p); }
-        };
-        Controls.Add(cMap);
-        Lab(cMap, 16, 12, UiText.ServerPerf, 10, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
-        Lab(cMap, 16, 32, AtlanCore.DnsHost, 17, FontStyle.Bold, Ink.Tx).BackColor = ColorTranslator.FromHtml("#0B1526");
-        lblMapSub = Lab(cMap, 16, 62, "-", 10, FontStyle.Regular, Ink.Tx2); lblMapSub.BackColor = ColorTranslator.FromHtml("#0B1526");
-        MapCtrl map = new MapCtrl(); map.Location = new Point(8, 88); map.Size = new Size(436, 96); cMap.Controls.Add(map);
-        Panel tip = new Panel(); tip.Location = new Point(250, 84); tip.Size = new Size(170, 46); tip.BackColor = Ink.Elev;
-        tip.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(tip.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(Ink.Elev)) g.FillPath(b, p); using (Pen pen = new Pen(ColorTranslator.FromHtml("#4A6FA5"))) g.DrawPath(pen, p); }
-        };
-        cMap.Controls.Add(tip);
-        Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Elev;
-        lblTip2 = Lab(tip, 12, 25, "-", 9, FontStyle.Regular, Ink.Tx2); lblTip2.BackColor = Ink.Elev;
-        Lab(cMap, 16, 192, UiText.PublicIP + "  ->  Atlan DNS", 9.5f, FontStyle.Regular, Ink.Tx2).BackColor = ColorTranslator.FromHtml("#0B1526");
+        FluentCard cMap = Card(440, 186, 452, 218);
+        cMap.Title = UiText.ServerPerf;
+        Lab(cMap, 16, 36, AtlanCore.DnsHost, 17, FontStyle.Bold, Theme.Text);
+        lblMapSub = Lab(cMap, 16, 66, "-", 10, FontStyle.Regular, Theme.Text2);
+        MapCtrl map = new MapCtrl(); map.Location = new Point(8, 96); map.Size = new Size(436, 88); cMap.Controls.Add(map);
+        FluentCard tip = new FluentCard(); tip.Location = new Point(250, 88); tip.Size = new Size(170, 46); cMap.Controls.Add(tip); tip.BringToFront();
+        Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.Card;
+        lblTip2 = Lab(tip, 12, 25, "-", 9, FontStyle.Regular, Theme.Text2); lblTip2.BackColor = Theme.Card;
+        Lab(cMap, 16, 192, UiText.PublicIP + "  ->  Atlan DNS", 9.5f, FontStyle.Regular, Theme.Text2);
 
-        Panel cAct = Card(904, 186, 276, 218);
-        Lab(cAct, 16, 12, UiText.QuickActions, 12, FontStyle.Bold, Ink.Tx);
-        btnConnectD = new DarkBtn(); btnConnectD.Text = UiText.Connect; btnConnectD.Primary = true;
+        FluentCard cAct = Card(904, 186, 276, 218);
+        Lab(cAct, 16, 12, UiText.QuickActions, 12, FontStyle.Bold, Theme.Text);
+        btnConnectD = new FluentButton(); btnConnectD.Text = UiText.Connect; btnConnectD.Variant = FluentButtonVariant.Accent;
         btnConnectD.Location = new Point(16, 42); btnConnectD.Size = new Size(244, 44);
         btnConnectD.Click += delegate { host.TogglePower(); }; cAct.Controls.Add(btnConnectD);
-        DarkBtn bRestore = new DarkBtn(); bRestore.Text = UiText.Restore;
+        FluentButton bRestore = new FluentButton(); bRestore.Text = UiText.Restore; bRestore.Variant = FluentButtonVariant.Standard; bRestore.IconKind = "restore"; bRestore.Font = Theme.Font(9f, FontStyle.Bold);
         bRestore.Location = new Point(16, 94); bRestore.Size = new Size(244, 44);
         bRestore.Click += delegate { host.RestoreDns(); }; cAct.Controls.Add(bRestore);
-        DarkBtn bReg = new DarkBtn(); bReg.Text = UiText.ReRegister;
+        FluentButton bReg = new FluentButton(); bReg.Text = UiText.ReRegister; bReg.Variant = FluentButtonVariant.Standard; bReg.IconKind = "test"; bReg.Font = Theme.Font(9f, FontStyle.Bold);
         bReg.Location = new Point(16, 146); bReg.Size = new Size(244, 44);
         bReg.Click += delegate { host.QueueRefresh(true); }; cAct.Controls.Add(bReg);
 
         // ---- bottom row ----
-        Panel cChart = Card(228, 416, 412, 196);
-        Lab(cChart, 16, 12, UiText.TrafficOverview, 12, FontStyle.Bold, Ink.Tx);
-        Label leg1 = Lab(cChart, 16, 34, UiText.Download, 9.5f, FontStyle.Regular, Ink.Cyan);
-        Label leg2 = Lab(cChart, 96, 34, UiText.Upload, 9.5f, FontStyle.Regular, Ink.Violet);
-        lblChartMax = Lab(cChart, 252, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblChartMax.Location = new Point(cChart.Width - lblChartMax.Width - 16, 34);
-        chart = new ChartCtrl(); chart.Location = new Point(16, 56); chart.Size = new Size(380, 124); chart.S = host.State; cChart.Controls.Add(chart);
+        cChart = Card(228, 416, 412, 196);
+        cChart.Title = UiText.TrafficOverview;
+        Panel legDot1 = new Panel(); legDot1.Location = new Point(16, 42); legDot1.Size = new Size(8, 8); legDot1.BackColor = Color.Transparent;
+        legDot1.Paint += delegate(object s2, PaintEventArgs e2) { using (SolidBrush db = new SolidBrush(Theme.Accent)) e2.Graphics.FillEllipse(db, 0, 0, 8, 8); };
+        cChart.Controls.Add(legDot1);
+        Label leg1 = Lab(cChart, 28, 38, UiText.Download, 9.5f, FontStyle.Regular, Theme.Accent);
+        Panel legDot2 = new Panel(); legDot2.Location = new Point(120, 42); legDot2.Size = new Size(8, 8); legDot2.BackColor = Color.Transparent;
+        legDot2.Paint += delegate(object s2, PaintEventArgs e2) { using (SolidBrush db = new SolidBrush(Theme.Violet)) e2.Graphics.FillEllipse(db, 0, 0, 8, 8); };
+        cChart.Controls.Add(legDot2);
+        Label leg2 = Lab(cChart, 132, 38, UiText.Upload, 9.5f, FontStyle.Regular, Theme.Violet);
+        lblChartMax = Lab(cChart, 252, 38, "", 9, FontStyle.Regular, Theme.Text2); lblChartMax.Location = new Point(cChart.Width - lblChartMax.Width - 16, 38);
+        chart = new ChartCtrl(); chart.Location = new Point(16, 60); chart.Size = new Size(380, 120); chart.S = host.State; cChart.Controls.Add(chart);
 
-        Panel cPerf = Card(652, 416, 320, 196);
-        Lab(cPerf, 16, 12, UiText.ServerPerf, 12, FontStyle.Bold, Ink.Tx);
-        Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Ink.Tx);
-        Lab(cPerf, 16, 58, AtlanCore.ServerIP, 9.5f, FontStyle.Regular, Ink.Tx2);
-        Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(288, 8); track.BackColor = ColorTranslator.FromHtml("#1D3355");
+        FluentCard cPerf = Card(652, 416, 320, 196);
+        cPerf.Title = UiText.ServerPerf;
+        Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Theme.Text);
+        Lab(cPerf, 16, 58, AtlanCore.ServerIP, 9.5f, FontStyle.Regular, Theme.Text2);
+        Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(288, 8); track.BackColor = Theme.Bar;
         track.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(track.ClientRectangle, 4)) { using (SolidBrush b = new SolidBrush(track.BackColor)) g.FillPath(b, p); }
+            using (GraphicsPath p = Theme.RoundRect(0, 0, track.Width, track.Height, 4)) { using (SolidBrush b = new SolidBrush(track.BackColor)) g.FillPath(b, p); }
         };
         cPerf.Controls.Add(track);
-        barFill = new Panel(); barFill.Location = new Point(16, 84); barFill.Size = new Size(288, 8); barFill.BackColor = Ink.Ok;
+        barFill = new Panel(); barFill.Location = new Point(16, 84); barFill.Size = new Size(288, 8); barFill.BackColor = Theme.Ok;
         barFill.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Paint2.Rounded(barFill.ClientRectangle, 4)) { using (SolidBrush b = new SolidBrush(barFill.BackColor)) g.FillPath(b, p); }
+            using (GraphicsPath p = Theme.RoundRect(0, 0, barFill.Width, barFill.Height, 4)) { using (SolidBrush b = new SolidBrush(barFill.BackColor)) g.FillPath(b, p); }
         };
-        cPerf.Controls.Add(barFill);
-        lblSrvMs = Lab(cPerf, 16, 100, "-", 13, FontStyle.Bold, Ink.Tx);
-        lblSrvState = Lab(cPerf, 16, 124, "", 9.5f, FontStyle.Regular, Ink.Ok);
-        lblDetailD = LabW(cPerf, 16, 146, 288, 36, "", 9, FontStyle.Regular, Ink.Tx2);
+        cPerf.Controls.Add(barFill); barFill.BringToFront();
+        lblSrvMs = Lab(cPerf, 16, 100, "-", 13, FontStyle.Bold, Theme.Text);
+        lblSrvState = LabW(cPerf, 16, 124, 288, 18, "", 9.5f, FontStyle.Regular, Theme.Ok);
+        lblDetailD = LabW(cPerf, 16, 146, 288, 36, "", 9, FontStyle.Regular, Theme.Text2);
 
-        Panel cUse = Card(984, 416, 196, 196);
-        Lab(cUse, 16, 12, UiText.Session, 12, FontStyle.Bold, Ink.Tx);
-        lblSessBig2 = Lab(cUse, 16, 46, "-", 19, FontStyle.Bold, Ink.Tx); lblSessBig2.TextAlign = ContentAlignment.MiddleCenter; lblSessBig2.Location = new Point(16, 46); lblSessBig2.Size = new Size(164, 26);
-        lblSessSince = Lab(cUse, 16, 78, "", 9.5f, FontStyle.Regular, Ink.Tx2); lblSessSince.TextAlign = ContentAlignment.MiddleCenter; lblSessSince.Size = new Size(164, 18);
-        lblDurD = Lab(cUse, 16, 118, host.State.DurationText, 10, FontStyle.Regular, Ink.Tx2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.Size = new Size(164, 18);
+        FluentCard cUse = Card(984, 416, 196, 196);
+        cUse.Title = UiText.Session;
+        lblSessBig2 = Lab(cUse, 16, 46, "-", 19, FontStyle.Bold, Theme.Text); lblSessBig2.TextAlign = ContentAlignment.MiddleCenter; lblSessBig2.AutoSize = false; lblSessBig2.Location = new Point(16, 46); lblSessBig2.Size = new Size(164, 26);
+        lblSessSince = Lab(cUse, 16, 80, "", 9.5f, FontStyle.Regular, Theme.Text2); lblSessSince.TextAlign = ContentAlignment.MiddleCenter; lblSessSince.AutoSize = false; lblSessSince.Size = new Size(164, 18);
+        lblDurD = Lab(cUse, 16, 118, host.State.DurationText, 10, FontStyle.Regular, Theme.Text2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.AutoSize = false; lblDurD.Size = new Size(164, 18);
 
-        lblErrD = LabW(this, 228, 628, 700, 20, "", 9.5f, FontStyle.Regular, Ink.Err); lblErrD.BackColor = Ink.Bg;
-        lblElevD = Lab(this, 880, 628, "", 9, FontStyle.Regular, Ink.Tx2); lblElevD.BackColor = Ink.Bg;
+        errBarD = new InfoBar(); errBarD.Location = new Point(228, 628); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
+        lblElevD = Lab(this, 880, 628, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
 
         uiT = new System.Windows.Forms.Timer(); uiT.Interval = 1000;
         uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; lblDurD.Text = host.State.DurationText; };
@@ -2039,21 +2042,16 @@ class DashboardForm : Form
         };
     }
 
-    Panel Card(int x, int y, int w, int h)
+    FluentCard Card(int x, int y, int w, int h)
     {
-        Panel p = new Panel(); p.Location = new Point(x, y); p.Size = new Size(w, h); p.BackColor = Ink.Card;
-        p.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 14)) { using (SolidBrush b = new SolidBrush(Ink.Card)) g.FillPath(b, gp); using (Pen pen = new Pen(Ink.Line)) g.DrawPath(pen, gp); }
-        };
+        FluentCard p = new FluentCard(); p.Location = new Point(x, y); p.Size = new Size(w, h);
         Controls.Add(p);
         return p;
     }
 
     Label Lab(Control parent, int x, int y, string text, float size, FontStyle st, Color col)
     {
-        Label l = new Label(); l.Text = text; l.Font = Paint2.F(size, st); l.ForeColor = col;
+        Label l = new Label(); l.Text = text; l.Font = (parent is FluentCard) ? Theme.FontFa(size, st) : Theme.FontFa(size, st); l.ForeColor = col;
         l.Location = new Point(x, y); l.AutoSize = true; l.BackColor = Color.Transparent;
         parent.Controls.Add(l);
         return l;
@@ -2068,33 +2066,33 @@ class DashboardForm : Form
 
     void NavItem(Panel parent, int y, string text, bool on, EventHandler click)
     {
-        Panel p = new Panel(); p.Location = new Point(14, y); p.Size = new Size(180, 36); p.BackColor = on ? ColorTranslator.FromHtml("#0E5F86") : Ink.Bg2;
-        p.Cursor = Cursors.Hand;
-        p.Paint += delegate(object s, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (on) { using (GraphicsPath gp = Paint2.Rounded(p.ClientRectangle, 10)) { using (SolidBrush b = new SolidBrush(p.BackColor)) g.FillPath(b, gp); using (Pen pen = new Pen(ColorTranslator.FromHtml("#2BB3F0"))) g.DrawPath(pen, gp); } }
-        };
-        Label l = Lab(p, 12, 8, text, 11, on ? FontStyle.Bold : FontStyle.Regular, on ? Color.White : Ink.Tx2);
-        l.BackColor = p.BackColor;
-        if (click != null) p.Click += click;
-        parent.Controls.Add(p);
+        NavItemPanel ni = new NavItemPanel(); ni.Location = new Point(14, y); ni.Size = new Size(180, 36);
+        ni.Text = text;
+        ni.Selected = on;
+        ni.BackColor = Theme.CardAlt;
+        if (click != null) ni.Click += click;
+        parent.Controls.Add(ni);
     }
 
-    void DashModeCell(int x, string text, bool on, EventHandler click)
+    void DashModeCell(int x, string text, bool on, int w, EventHandler click)
     {
-        Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(120, 34); p.Cursor = Cursors.Hand;
-        p.BackColor = on ? ColorTranslator.FromHtml("#2BB3F0") : Ink.Surface1;
+        Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(w, 34); p.Cursor = Cursors.Hand;
+        p.BackColor = Color.Transparent;
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
-            if (on) Paint2.SoftShadow(g, rr, 11);
-            using (GraphicsPath gp = Paint2.Rounded(rr, 11)) { using (LinearGradientBrush br = new LinearGradientBrush(rr, on ? ColorTranslator.FromHtml("#4CC3FF") : Ink.Surface2, on ? ColorTranslator.FromHtml("#1B9FEF") : Ink.Surface1, 90f)) g.FillPath(br, gp); using (Pen pen = new Pen(on ? ColorTranslator.FromHtml("#7DD3FC") : Ink.Line)) g.DrawPath(pen, gp); }
-            using (Font f = Paint2.F(11, on ? FontStyle.Bold : FontStyle.Regular))
-            using (SolidBrush b = new SolidBrush(on ? Color.White : Ink.Tx2))
+            using (GraphicsPath gp = Theme.RoundRect(rr.X, rr.Y, rr.Width, rr.Height, Theme.RadBtn))
             {
-                StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                if (on) { using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, gp); }
+                using (Pen pen = new Pen(on ? Theme.Accent : Theme.Stroke)) g.DrawPath(pen, gp);
+            }
+            using (Font f = Theme.FontFa(11, on ? FontStyle.Bold : FontStyle.Regular))
+            using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Text2))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoWrap; sf.Trimming = StringTrimming.EllipsisCharacter;
                 g.DrawString(text, f, b, p.ClientRectangle, sf);
             }
         };
@@ -2120,18 +2118,13 @@ class DashboardForm : Form
     public void UpdateFromState()
     {
         AppState S = host.State;
-        lblStatusD.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
+        chipStatus.SetState(S.IsOn, S.AnyOn, S.HasAdapters);
         lblTimerD.Text = S.DurationText;
-        if (!S.HasAdapters) { dotD.Dot = Ink.Err; dotD.StartStop(false); }
-        else if (S.IsOn) { dotD.Dot = Ink.Ok; dotD.StartStop(true); }
-        else if (S.AnyOn) { dotD.Dot = Ink.Warn; dotD.StartStop(false); }
-        else { dotD.Dot = Ink.Tx2; dotD.StartStop(false); }
-        dotD.Invalidate();
         lblCardSub.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
         lblDCard.Text = S.DownMbps < 0 ? "-" : S.DownMbps.ToString("0.0") + " Mbps";
         lblUpCard.Text = S.UpMbps < 0 ? "-" : S.UpMbps.ToString("0.0") + " Mbps";
         lblPingCard.Text = S.Ping < 0 ? "-" : S.Ping + " ms";
-        lblSrvSub.Text = AtlanCore.ServerIP + (S.Ping < 0 ? " - " + UiText.NotFound : " - " + S.Ping + " ms");
+        lblSrvSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? UiText.NotFound : S.Ping + " ms");
         lblSessBig.Text = CompactForm.FormatBytes(S.SessionBytes);
         lblSessSub.Text = UiText.Download + " · " + UiText.Upload + (S.Since.HasValue ? " · " + S.Since.Value.ToString("HH:mm") : "");
         lblIPD.Text = S.PublicIP ?? UiText.NotFound;
@@ -2140,19 +2133,20 @@ class DashboardForm : Form
         lblTip2.Text = UiText.StatusShort(S.IsOn, S.AnyOn, S.HasAdapters);
         lblSrvMs.Text = S.Ping < 0 ? UiText.NotFound : S.Ping + " ms";
         lblSrvState.Text = S.Ping < 0 ? UiText.ServerNoReply : UiText.ServerReplying;
-        lblSrvState.ForeColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
-        barFill.BackColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
+        lblSrvState.ForeColor = S.Ping < 0 ? Theme.Err : Theme.Ok;
+        barFill.BackColor = S.Ping < 0 ? Theme.Err : Theme.Ok;
         barFill.Invalidate();
         lblDetailD.Text = S.Detail;
         lblSessBig2.Text = CompactForm.FormatBytes(S.SessionBytes);
         lblSessSince.Text = S.Since.HasValue ? S.Since.Value.ToString("HH:mm") : "";
         lblDurD.Text = S.DurationText;
-        lblErrD.Text = UiText.MapServiceMessage(S.Error ?? "");
+        string errMsg = UiText.MapServiceMessage(S.Error ?? "");
+        if (errMsg.Length > 0) errBarD.ShowError(errMsg); else errBarD.Clear();
         lblElevD.Text = S.Elevated ? UiText.ElevatedNote : UiText.NeedsAdmin;
         lblElevD.Location = new Point(1180 - lblElevD.Width, 628);
         lblSideStatus.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
         btnConnectD.Text = S.IsOn ? UiText.Disconnect : UiText.Connect;
-        btnConnectD.Primary = !S.IsOn;
+        btnConnectD.Variant = S.IsOn ? FluentButtonVariant.Standard : FluentButtonVariant.Accent;
         btnConnectD.Enabled = !host.IsBusy;
         btnConnectD.Invalidate();
         lblAccD.Text = UiText.AccountLabelText(S.AccountLabel).Replace("  ·  ", "  ·\n");
@@ -2162,7 +2156,7 @@ class DashboardForm : Form
         foreach (double v in S.HistDown) if (v > mx) mx = v;
         foreach (double v in S.HistUp) if (v > mx) mx = v;
         lblChartMax.Text = mx > 0 ? UiText.ChartMax + " " + mx.ToString("0.0") + " Mbps" : "";
-        lblChartMax.Location = new Point(cChartWidth() - lblChartMax.Width - 16, 34);
+        lblChartMax.Location = new Point(cChartWidth() - lblChartMax.Width - 16, 38);
         sparkD.Invalidate(); sparkU.Invalidate(); sparkP.Invalidate(); chart.Invalidate();
     }
 
@@ -2170,17 +2164,17 @@ class DashboardForm : Form
     Panel accListD;
     void BuildSidebarAccounts(Panel side)
     {
-        Lab(side, 16, 232, UiText.Accounts, 11, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
-        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; side.Controls.Add(accListD);
-        Lab(side, 16, 398, UiText.AccountLink, 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(92, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        DarkBtn bAddD = new DarkBtn(); bAddD.Text = UiText.AddAccount; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(116, 418); bAddD.Size = new Size(82, 40);
+        Lab(side, 16, 232, UiText.Accounts, 11, FontStyle.Bold, Theme.Text).BackColor = Theme.CardAlt;
+        lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.CardAlt;
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Theme.CardAlt; side.Controls.Add(accListD);
+        Lab(side, 16, 398, UiText.AccountLink, 9.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.CardAlt;
+        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontFa(9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(92, 36); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Font = Theme.Font(9f, FontStyle.Bold); bAddD.Location = new Point(112, 418); bAddD.Size = new Size(84, 36);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        Lab(side, 16, 462, UiText.LinkHelp, 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
-        DarkBtn bTestD = new DarkBtn(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 482); bTestD.Size = new Size(176, 36);
+        LabW(side, 16, 460, 176, 40, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2).BackColor = Theme.CardAlt;
+        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Font = Theme.Font(9f, FontStyle.Bold); bTestD.Location = new Point(16, 504); bTestD.Size = new Size(176, 36);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 524, 176, 64, "", 9, FontStyle.Regular, Ink.Tx2); lblTestD.BackColor = Ink.Bg2;
+        lblTestD = LabW(side, 16, 546, 176, 56, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.CardAlt;
     }
 
     void SyncDashCombo()
@@ -2192,7 +2186,7 @@ class DashboardForm : Form
             accListD.Controls.Clear();
             if (host.AccountCount() == 0)
             {
-                Label none = new Label(); none.Text = UiText.NoAccountYet; none.Font = Paint2.F(9.5f, FontStyle.Regular); none.ForeColor = Ink.Tx2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Ink.Bg2; accListD.Controls.Add(none);
+                Label none = new Label(); none.Text = UiText.NoAccountYet; none.Font = Theme.FontFa(9.5f, FontStyle.Regular); none.ForeColor = Theme.Text2; none.Location = new Point(4, 14); none.AutoSize = true; none.BackColor = Theme.CardAlt; accListD.Controls.Add(none);
             }
             else
             {
