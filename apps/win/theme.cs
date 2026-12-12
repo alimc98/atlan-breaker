@@ -9,13 +9,20 @@ using Microsoft.Win32;
 // Fluent Theme tokens for Atlan Breaker (Windows).
 // Presentation only: palette + fonts. No service logic lives here.
 // Mode is resolved once at startup from HKCU AppsUseLightTheme
-// (1 = light, 0 = dark); any failure falls back to dark. Call Load()
-// early (Program.Main) before any form reads tokens. Until Load() runs,
-// IsDark stays true so tokens are always safe to read.
+// (1 = light, 0 = dark); any failure falls back to dark. A static
+// constructor applies the dark palette so tokens are valid before
+// Load() runs; Load() re-applies the palette by registry value.
 
 static class Theme
 {
     public static bool IsDark = true;
+
+    // Dark palette applied eagerly so tokens are valid before Load()
+    // runs (and if Load() is never called). Load() re-applies by registry.
+    static Theme()
+    {
+        Apply(true);
+    }
 
     // ---- active palette (swapped atomically by Load) ----
     public static Color Bg, Card, CardAlt, CardAlt2, Stroke, StrokeStrong;
@@ -40,6 +47,11 @@ static class Theme
 
     static FontFamily _fontFa;
     static bool _fontFaTried;
+    // Retained for process lifetime: Families[0] stays valid only while
+    // its owning PrivateFontCollection is alive (never disposed).
+    static PrivateFontCollection _fontPfc;
+    static readonly object _fontLock = new object();
+    static FontFamily _fontLatin;
 
     public static void Load()
     {
@@ -141,17 +153,27 @@ static class Theme
     static FontFamily LatinFamily()
     {
         // "Segoe UI Variable Text" ships with Win11; older Windows falls
-        // back to plain Segoe UI. Checked once, cached by the runtime.
-        try
+        // back to plain Segoe UI. Resolved once here and cached in
+        // _fontLatin for the process lifetime (never disposed).
+        if (_fontLatin != null) return _fontLatin;
+        lock (_fontLock)
         {
-            FontFamily f = new FontFamily("Segoe UI Variable Text");
-            using (Font probe = new Font(f, 9f)) { GC.KeepAlive(probe); }
-            return f;
-        }
-        catch
-        {
-            try { return new FontFamily("Segoe UI"); }
-            catch { return FontFamily.GenericSansSerif; }
+            if (_fontLatin != null) return _fontLatin;
+            FontFamily resolved = null;
+            try
+            {
+                FontFamily f = new FontFamily("Segoe UI Variable Text");
+                using (Font probe = new Font(f, 9f)) { GC.KeepAlive(probe); }
+                resolved = f;
+            }
+            catch
+            {
+                if (resolved != null) resolved.Dispose();
+                try { resolved = new FontFamily("Segoe UI"); }
+                catch { resolved = FontFamily.GenericSansSerif; }
+            }
+            _fontLatin = resolved;
+            return _fontLatin;
         }
     }
 
@@ -172,46 +194,64 @@ static class Theme
 
     static FontFamily FaFamily()
     {
-        if (_fontFaTried) return _fontFa;
-        _fontFaTried = true;
-        // 1) Embedded resource (build.ps1: /resource:Vazirmatn.ttf,AtlanFont.ttf)
-        try
+        lock (_fontLock)
         {
-            Assembly asm = Assembly.GetExecutingAssembly();
-            using (Stream s = asm.GetManifestResourceStream("AtlanFont.ttf"))
+            if (_fontFaTried) return _fontFa;
+            _fontFaTried = true;
+            // 1) Embedded resource (build.ps1: /resource:Vazirmatn.ttf,AtlanFont.ttf)
+            try
             {
-                if (s != null)
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream s = asm.GetManifestResourceStream("AtlanFont.ttf"))
                 {
-                    MemoryStream ms = new MemoryStream();
-                    s.CopyTo(ms);
-                    byte[] bytes = ms.ToArray();
-                    IntPtr ptr = Marshal.AllocHGlobal(bytes.Length);
-                    Marshal.Copy(bytes, 0, ptr, bytes.Length);
-                    try
+                    if (s != null)
                     {
-                        PrivateFontCollection pfc = new PrivateFontCollection();
-                        pfc.AddMemoryFont(ptr, bytes.Length);
-                        if (pfc.Families.Length > 0) { _fontFa = pfc.Families[0]; return _fontFa; }
+                        byte[] bytes;
+                        using (MemoryStream ms = new MemoryStream())
+                        {
+                            s.CopyTo(ms);
+                            bytes = ms.ToArray();
+                        }
+                        IntPtr ptr = Marshal.AllocHGlobal(bytes.Length);
+                        Marshal.Copy(bytes, 0, ptr, bytes.Length);
+                        try
+                        {
+                            PrivateFontCollection pfc = new PrivateFontCollection();
+                            pfc.AddMemoryFont(ptr, bytes.Length);
+                            if (pfc.Families.Length > 0)
+                            {
+                                _fontPfc = pfc; // retained: keeps family valid
+                                _fontFa = pfc.Families[0];
+                                return _fontFa;
+                            }
+                            pfc.Dispose();
+                        }
+                        finally { Marshal.FreeHGlobal(ptr); }
                     }
-                    finally { Marshal.FreeHGlobal(ptr); }
                 }
             }
-        }
-        catch { }
-        // 2) Vazirmatn.ttf next to the exe (dev runs without the resource).
-        try
-        {
-            string dir = AppDomain.CurrentDomain.BaseDirectory;
-            string path = Path.Combine(string.IsNullOrEmpty(dir) ? "." : dir, "Vazirmatn.ttf");
-            if (File.Exists(path))
+            catch { }
+            // 2) Vazirmatn.ttf next to the exe (dev runs without the resource).
+            try
             {
-                PrivateFontCollection pfc = new PrivateFontCollection();
-                pfc.AddFontFile(path);
-                if (pfc.Families.Length > 0) { _fontFa = pfc.Families[0]; return _fontFa; }
+                string dir = AppDomain.CurrentDomain.BaseDirectory;
+                string path = Path.Combine(string.IsNullOrEmpty(dir) ? "." : dir, "Vazirmatn.ttf");
+                if (File.Exists(path))
+                {
+                    PrivateFontCollection pfc = new PrivateFontCollection();
+                    pfc.AddFontFile(path);
+                    if (pfc.Families.Length > 0)
+                    {
+                        _fontPfc = pfc; // retained: keeps family valid
+                        _fontFa = pfc.Families[0];
+                        return _fontFa;
+                    }
+                    pfc.Dispose();
+                }
             }
+            catch { }
+            _fontFa = null;
+            return null;
         }
-        catch { }
-        _fontFa = null;
-        return null;
     }
 }

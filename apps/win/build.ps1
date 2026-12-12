@@ -10,7 +10,7 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
 
 $outPath = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $dir $Out }
-$args = @(
+$cscArgs = @(
     "/nologo",
     "/target:winexe",
     "/out:$outPath",
@@ -21,15 +21,15 @@ $args = @(
     "/resource:$(Join-Path $dir 'Vazirmatn.ttf'),AtlanFont.ttf"
 )
 if (Test-Path (Join-Path $dir "icon.ico")) {
-    $args += "/win32icon:$(Join-Path $dir 'icon.ico')"
+    $cscArgs += "/win32icon:$(Join-Path $dir 'icon.ico')"
 }
-$args += @(
+$cscArgs += @(
     (Join-Path $dir "breaker.cs"),
     (Join-Path $dir "theme.cs")
 )
 
-Write-Host "csc $($args -join ' ')"
-& $csc @args
+Write-Host "csc $($cscArgs -join ' ')"
+& $csc @cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }
 
 $item = Get-Item $outPath
