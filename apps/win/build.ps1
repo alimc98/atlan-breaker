@@ -12,6 +12,7 @@ if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
 $outPath = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $dir $Out }
 $cscArgs = @(
     "/nologo",
+    "/codepage:65001",
     "/target:winexe",
     "/out:$outPath",
     "/reference:System.dll",

@@ -804,7 +804,7 @@ class PowerBtn : Control
         using (SolidBrush b = new SolidBrush(IsOn ? Color.White : ColorTranslator.FromHtml("#0A1428")))
         {
             StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-            g.DrawString(Busy ? "..." : (IsOn ? "ON" : "OFF"), f, b, new RectangleF(0, cy + 34, Width, 24), sf);
+            g.DrawString(Busy ? "..." : (IsOn ? UiText.PowerOnShort : UiText.PowerOffShort), f, b, new RectangleF(0, cy + 34, Width, 24), sf);
         }
     }
     protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
@@ -1136,7 +1136,7 @@ class CompactForm : Form
         mark.Location = new Point(16, 15); mark.Size = new Size(38, 26); header.Controls.Add(mark);
         Label name = new Label(); name.Text = "Atlan Breaker"; name.Font = Paint2.F(13, FontStyle.Bold); name.ForeColor = Ink.Tx;
         name.Location = new Point(54, 10); name.AutoSize = true; header.Controls.Add(name);
-        Label tag = new Label(); tag.Text = "Break the Barriers"; tag.Font = Paint2.F(9, FontStyle.Regular); tag.ForeColor = Ink.Tx2;
+        Label tag = new Label(); tag.Text = UiText.Tagline; tag.Font = Paint2.F(9, FontStyle.Regular); tag.ForeColor = Ink.Tx2;
         tag.Location = new Point(54, 32); tag.AutoSize = true; header.Controls.Add(tag);
         Controls.Add(header);
 
@@ -1242,7 +1242,7 @@ class CompactForm : Form
         menu.Items.Add(UiText.Mini, null, delegate { ShowMini(); });
         menu.Items.Add(UiText.Connect + " / " + UiText.Disconnect, null, delegate { TogglePower(); });
         menu.Items.Add("-");
-        menu.Items.Add("Exit", null, delegate { exitApp = true; Close(); });
+        menu.Items.Add(UiText.Exit, null, delegate { exitApp = true; Close(); });
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += delegate { ShowCompactFromTray(); };
 
@@ -1338,13 +1338,14 @@ class CompactForm : Form
         lblDown.Text = S.DownMbps < 0 ? "-" : S.DownMbps.ToString("0.0") + " Mbps";
         lblUp.Text = S.UpMbps < 0 ? "-" : S.UpMbps.ToString("0.0") + " Mbps";
         lblPing.Text = S.Ping < 0 ? "-" : S.Ping + " ms";
-        lblIP.Text = S.PublicIP ?? "· · ·";
+        lblIP.Text = S.PublicIP ?? UiText.NotFound;
         lblReg.Text = UiText.MapServiceMessage(S.RegMsg);
         lblDetail.Text = S.Detail;
         lblErr.Text = UiText.MapServiceMessage(S.Error ?? "");
         lblSession.Text = UiText.Session + ": " + FormatBytes(S.SessionBytes) + (S.Since.HasValue ? "  -  " + S.Since.Value.ToString("HH:mm") : "");
-        lblAccount.Text = S.AccountLabel;
-        if (!string.IsNullOrEmpty(S.TestMsg) && lblNoteMsg.Text != UiText.MapServiceMessage(S.TestMsg).Replace("\r\n", "  ·  ")) lblNoteMsg.Text = UiText.MapServiceMessage(S.TestMsg).Replace("\r\n", "  ·  ");
+        lblAccount.Text = UiText.AccountLabelText(S.AccountLabel);
+        string testMapped = string.IsNullOrEmpty(S.TestMsg) ? null : UiText.MapServiceMessage(S.TestMsg).Replace("\n", "  ·  ");
+        if (testMapped != null && lblNoteMsg.Text != testMapped) lblNoteMsg.Text = testMapped;
         SyncAccountCombo();
         btnRestore.Enabled = !busy;
         btnRecheck.Enabled = !busy;
@@ -1400,11 +1401,11 @@ class CompactForm : Form
                     int idx = i;
                     AccountRow row = new AccountRow();
                     row.Index = idx;
-                    row.LabelText = "Account " + (idx + 1);
+                    row.LabelText = UiText.AccountRowLabel(idx + 1);
                     row.SubText = AtlanCore.ShortToken(svc.Accounts[idx]);
                     row.Selected = idx == svc.ActiveAccount;
                     row.Location = new Point(0, top); row.Size = new Size(332, 48);
-                    row.Pick += delegate { if (svc.SwitchAccount(idx)) { lblNoteMsg.Text = UiText.MapServiceMessage("Account added and selected."); lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); } };
+                    row.Pick += delegate { if (svc.SwitchAccount(idx)) { lblNoteMsg.Text = UiText.MapServiceMessage("Account switched."); lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); } };
                     row.Delete += delegate { if (svc.ActiveAccount != idx) { int cur = svc.ActiveAccount; if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); } } else svc.RemoveActiveAccount(); lblNoteMsg.Text = UiText.MapServiceMessage("Account removed."); lblNoteMsg.ForeColor = Ink.Ok; QueueRefresh(true); };
                     accList.Controls.Add(row);
                     top += 54;
@@ -1455,7 +1456,7 @@ class CompactForm : Form
         // turn on
         if (!AtlanCore.IsAdmin())
         {
-            if (AtlanCore.ElevateMe()) { S.Error = ""; lblErr.Text = ""; MessageBox.Show(this, UiText.NeedsAdmin + "\n\nClick Yes in the Windows prompt.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            if (AtlanCore.ElevateMe()) { S.Error = ""; lblErr.Text = ""; MessageBox.Show(this, UiText.NeedsAdmin + "\n\n" + UiText.ElevateYesNo, "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); }
             else S.Error = "Administrator approval was not given. DNS was not changed.";
             S.Raise(); return;
         }
@@ -1482,7 +1483,7 @@ class CompactForm : Form
         if (busy) return;
         if (!AtlanCore.IsAdmin())
         {
-            if (AtlanCore.ElevateMe()) MessageBox.Show(this, UiText.NeedsAdmin + "\n\nClick Yes in the Windows prompt.", "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (AtlanCore.ElevateMe()) MessageBox.Show(this, UiText.NeedsAdmin + "\n\n" + UiText.ElevateYesNo, "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
             return;
         }
@@ -1607,7 +1608,7 @@ class MiniForm : Form
 
     CompactForm host;
     PulseDot dot;
-    Label lblName, lblDown, lblUp, lblServer;
+    Label lblName, lblDown, lblUp, lblServer, lblStatusMini;
     Button btnPower, btnExpand, btnClose;
     bool dragging; Point dragOff;
 
@@ -1648,6 +1649,9 @@ class MiniForm : Form
         lblName.Location = new Point(46, 14); lblName.AutoSize = true; Controls.Add(lblName);
 
         dot = new PulseDot(); dot.Location = new Point(150, 19); dot.Size = new Size(12, 12); Controls.Add(dot);
+
+        lblStatusMini = new Label(); lblStatusMini.Text = ""; lblStatusMini.Font = Paint2.F(8.5f, FontStyle.Regular); lblStatusMini.ForeColor = Ink.Tx2;
+        lblStatusMini.Location = new Point(166, 17); lblStatusMini.AutoSize = true; Controls.Add(lblStatusMini);
 
         btnPower = new Button(); btnPower.Text = "I"; btnPower.Font = Paint2.F(14, FontStyle.Bold);
         btnPower.Location = new Point(204, 10); btnPower.Size = new Size(38, 38); btnPower.FlatStyle = FlatStyle.Flat;
@@ -1745,6 +1749,7 @@ class MiniForm : Form
         lblUp.Text += S.UpMbps < 0 ? "" : " Mbps";
         dot.Dot = S.IsOn ? Ink.Ok : (S.AnyOn ? Ink.Warn : Ink.Tx2);
         dot.StartStop(S.IsOn);
+        lblStatusMini.Text = UiText.StatusShort(S.IsOn, S.AnyOn, S.HasAdapters);
         btnPower.Invalidate();
         lblName.ForeColor = Ink.Tx;
     }
@@ -1894,7 +1899,7 @@ class DashboardForm : Form
         };
         side.Controls.Add(mark);
         Lab(side, 60, 20, "Atlan Breaker", 12, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        Lab(side, 60, 44, "Break the Barriers", 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
+        Lab(side, 60, 44, UiText.Tagline, 9, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
         NavItem(side, 92, UiText.Dashboard, true, null);
         NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); });
         NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); });
@@ -1913,8 +1918,8 @@ class DashboardForm : Form
         lblStatusD = Lab(chip, 30, 5, UiText.StatusFull(host.State.IsOn, host.State.AnyOn, host.State.HasAdapters), 10.5f, FontStyle.Bold, Ink.Tx); lblStatusD.BackColor = Ink.OkWeak;
         Controls.Add(chip);
         lblTimerD = Lab(this, 480, 19, "00:00:00", 12, FontStyle.Regular, Ink.Tx2); lblTimerD.BackColor = Ink.Bg;
-        DashModeCell(838, UiText.Dashboard, true, null);
-        DashModeCell(954, UiText.Compact, false, delegate { host.FocusCompact(); });
+        DashModeCell(822, UiText.Dashboard, true, null);
+        DashModeCell(946, UiText.Compact, false, delegate { host.FocusCompact(); });
         DashModeCell(1070, UiText.Mini, false, delegate { host.ShowMini(); });
 
         // ---- metric cards ----
@@ -2090,7 +2095,7 @@ class DashboardForm : Form
 
     void DashModeCell(int x, string text, bool on, EventHandler click)
     {
-        Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(110, 34); p.Cursor = Cursors.Hand;
+        Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(120, 34); p.Cursor = Cursors.Hand;
         p.BackColor = on ? ColorTranslator.FromHtml("#2BB3F0") : Ink.Surface1;
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
@@ -2138,15 +2143,15 @@ class DashboardForm : Form
         lblDCard.Text = S.DownMbps < 0 ? "-" : S.DownMbps.ToString("0.0") + " Mbps";
         lblUpCard.Text = S.UpMbps < 0 ? "-" : S.UpMbps.ToString("0.0") + " Mbps";
         lblPingCard.Text = S.Ping < 0 ? "-" : S.Ping + " ms";
-        lblSrvSub.Text = AtlanCore.ServerIP + (S.Ping < 0 ? " - · · ·" : " - " + S.Ping + " ms");
+        lblSrvSub.Text = AtlanCore.ServerIP + (S.Ping < 0 ? " - " + UiText.NotFound : " - " + S.Ping + " ms");
         lblSessBig.Text = CompactForm.FormatBytes(S.SessionBytes);
         lblSessSub.Text = UiText.Download + " · " + UiText.Upload + (S.Since.HasValue ? " · " + S.Since.Value.ToString("HH:mm") : "");
-        lblIPD.Text = S.PublicIP ?? "· · ·";
+        lblIPD.Text = S.PublicIP ?? UiText.NotFound;
         lblRegD.Text = UiText.MapServiceMessage(S.RegMsg);
-        lblMapSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? "· · ·" : S.Ping + " ms");
+        lblMapSub.Text = AtlanCore.ServerIP + "  -  " + (S.Ping < 0 ? UiText.NotFound : S.Ping + " ms");
         lblTip2.Text = UiText.StatusShort(S.IsOn, S.AnyOn, S.HasAdapters);
-        lblSrvMs.Text = S.Ping < 0 ? "· · ·" : S.Ping + " ms";
-        lblSrvState.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters);
+        lblSrvMs.Text = S.Ping < 0 ? UiText.NotFound : S.Ping + " ms";
+        lblSrvState.Text = S.Ping < 0 ? UiText.ServerNoReply : UiText.ServerReplying;
         lblSrvState.ForeColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
         barFill.BackColor = S.Ping < 0 ? Ink.Err : Ink.Ok;
         barFill.Invalidate();
@@ -2162,13 +2167,13 @@ class DashboardForm : Form
         btnConnectD.Primary = !S.IsOn;
         btnConnectD.Enabled = !host.IsBusy;
         btnConnectD.Invalidate();
-        lblAccD.Text = S.AccountLabel.Replace("  ·  ", "  ·\n");
+        lblAccD.Text = UiText.AccountLabelText(S.AccountLabel).Replace("  ·  ", "  ·\n");
         SyncDashCombo();
         lblTestD.Text = UiText.MapServiceMessage(S.TestMsg);
         double mx = 0;
         foreach (double v in S.HistDown) if (v > mx) mx = v;
         foreach (double v in S.HistUp) if (v > mx) mx = v;
-        lblChartMax.Text = mx > 0 ? "max " + mx.ToString("0.0") + " Mbps" : "";
+        lblChartMax.Text = mx > 0 ? UiText.ChartMax + " " + mx.ToString("0.0") + " Mbps" : "";
         lblChartMax.Location = new Point(cChartWidth() - lblChartMax.Width - 16, 34);
         sparkD.Invalidate(); sparkU.Invalidate(); sparkP.Invalidate(); chart.Invalidate();
     }
@@ -2181,8 +2186,8 @@ class DashboardForm : Form
         lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Ink.Tx2); lblAccD.BackColor = Ink.Bg2;
         accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Ink.Bg2; side.Controls.Add(accListD);
         Lab(side, 16, 398, UiText.AccountLink, 9.5f, FontStyle.Bold, Ink.Tx).BackColor = Ink.Bg2;
-        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(108, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        DarkBtn bAddD = new DarkBtn(); bAddD.Text = UiText.AddAccount; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(132, 418); bAddD.Size = new Size(66, 40);
+        txtLinkD = new LinkTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(92, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        DarkBtn bAddD = new DarkBtn(); bAddD.Text = UiText.AddAccount; bAddD.Primary = true; bAddD.IconKind = "add"; bAddD.Location = new Point(116, 418); bAddD.Size = new Size(82, 40);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
         Lab(side, 16, 462, UiText.LinkHelp, 8.5f, FontStyle.Regular, Ink.Tx2).BackColor = Ink.Bg2;
         DarkBtn bTestD = new DarkBtn(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Location = new Point(16, 482); bTestD.Size = new Size(176, 36);
@@ -2209,7 +2214,7 @@ class DashboardForm : Form
                     int idx = i;
                     AccountRow row = new AccountRow();
                     row.Index = idx;
-                    row.LabelText = "Account " + (idx + 1);
+                    row.LabelText = UiText.AccountRowLabel(idx + 1);
                     row.SubText = AtlanCore.ShortToken(host.AccountToken(idx));
                     row.Selected = idx == host.ActiveAccountIndex();
                     row.Location = new Point(0, top); row.Size = new Size(176, 48);

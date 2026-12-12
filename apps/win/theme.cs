@@ -911,23 +911,68 @@ static class UiText
     public const string LinkHelp = "لینک را از پنل می‌گیرید؛ اینجا بچسبانید · Paste your panel link here";
     public const string ElevatedNote = "در حال اجرا با دسترسی مدیر · Running as administrator";
     public const string NeedsAdmin = "تغییر DNS نیاز به مدیر دارد · DNS change needs administrator";
-    // Maps known StateService English messages by prefix; unknown passes through.
+    public const string ServerReplying = "سرور پاسخ می‌دهد · Server is replying";
+    public const string ServerNoReply = "سرور پاسخی نداد · Server did not reply";
+    public const string Tagline = "اتلس بریکر · Break the Barriers";
+    public const string Exit = "خروج · Exit";
+    public const string ChartMax = "بیشترین · max";
+    public const string ElevateYesNo = "در پنجرهٔ ویندوز روی Yes بزنید · Click Yes in the Windows prompt.";
+    public const string NotFound = "یافت نشد · not found";
+    public const string PowerOnShort = "روشن";
+    public const string PowerOffShort = "خاموش";
+    public static string AccountRowLabel(int n) { return "حساب " + n; }
+    // Maps a service-owned AccountLabel ("No account linked" / "Account N of M · token")
+    // to bilingual display text, preserving N/M/token. Unknown passes through.
+    public static string AccountLabelText(string label)
+    {
+        if (string.IsNullOrEmpty(label)) return label;
+        if (label == "No account linked") return "حسابی متصل نیست · No account linked";
+        const string pfx = "Account ";
+        const string mid = " of ";
+        if (label.StartsWith(pfx, StringComparison.Ordinal))
+        {
+            int midIx = label.IndexOf(mid, StringComparison.Ordinal);
+            int dotIx = label.IndexOf("  ·  ", StringComparison.Ordinal);
+            if (midIx > pfx.Length && dotIx > midIx + mid.Length)
+            {
+                string n = label.Substring(pfx.Length, midIx - pfx.Length);
+                string m = label.Substring(midIx + mid.Length, dotIx - midIx - mid.Length);
+                string rest = label.Substring(dotIx + 5);
+                return "حساب " + n + " از " + m + "  ·  " + rest;
+            }
+        }
+        return label;
+    }
+    // Line-based mapping: TestMsg is multi-line ("\r\n" chunks), each line maps on its
+    // own prefix, lines are re-joined with '\n'. Unknown lines pass through unchanged.
     public static string MapServiceMessage(string msg)
     {
         if (string.IsNullOrEmpty(msg)) return msg;
-        if (Prefix(msg, "No account linked")) return "حسابی متصل نیست · No account linked. Paste your link in the app.";
-        if (Prefix(msg, "IP registered")) return "ثبت شد · IP registered in your account.";
-        if (Prefix(msg, "IP registration failed")) return "ناموفق · IP registration failed. Try again.";
-        if (Prefix(msg, "Public IP not found")) return "آدرس عمومی پیدا نشد · Public IP not found. Try again.";
-        if (Prefix(msg, "No account linked yet")) return "حسابی متصل نیست · No account linked yet.";
-        if (Prefix(msg, "Public IP:")) return "آدرس عمومی · " + msg;
-        if (Prefix(msg, "Link not recognized")) return "لینک شناخته نشد · Link not recognized. Paste the DDNS link or your token.";
-        if (Prefix(msg, "Account added")) return "افزوده شد · Account added and selected.";
-        if (Prefix(msg, "That account is already saved")) return "حساب ذخیره است · That account is already saved. Selected it.";
-        if (Prefix(msg, "Administrator approval")) return "مجوز مدیر داده نشد · Administrator approval was not given. DNS was not changed.";
-        if (Prefix(msg, "DNS was not set")) return "DNS تنظیم نشد · DNS was not set. Try again.";
-        if (Prefix(msg, "Panel repl")) return "پنل جواب داد · " + msg;
-        return msg;
+        string[] lines = msg.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++) lines[i] = MapLine(lines[i]);
+        return string.Join("\n", lines);
+    }
+    static string MapLine(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return line;
+        // longest prefixes first so every branch stays reachable
+        if (Prefix(line, "No account linked yet")) return "حسابی متصل نیست · No account linked yet.";
+        if (Prefix(line, "No account linked")) return "حسابی متصل نیست · No account linked. Paste your link in the app.";
+        if (Prefix(line, "That account is already saved")) return "حساب ذخیره است · That account is already saved. Selected it.";
+        if (Prefix(line, "Account switched")) return "تغییر حساب · Account switched.";
+        if (Prefix(line, "Account removed")) return "حذف شد · Account removed.";
+        if (Prefix(line, "Account added")) return "افزوده شد · Account added and selected.";
+        if (Prefix(line, "IP registration failed")) return "ناموفق · IP registration failed. Try again.";
+        if (Prefix(line, "IP registered")) return "ثبت شد · IP registered in your account.";
+        if (Prefix(line, "Public IP not found")) return "آدرس عمومی پیدا نشد · Public IP not found. Try again.";
+        if (Prefix(line, "Public IP:")) return "آدرس عمومی · " + line;
+        if (Prefix(line, "Panel register:")) return "ثبت در پنل · " + line;
+        if (Prefix(line, "DNS server ")) return "سرور DNS · " + line.Substring("DNS server ".Length);
+        if (Prefix(line, "Result:")) return "نتیجه · " + line;
+        if (Prefix(line, "Link not recognized")) return "لینک شناخته نشد · Link not recognized. Paste the DDNS link or your token.";
+        if (Prefix(line, "Administrator approval")) return "مجوز مدیر داده نشد · Administrator approval was not given. DNS was not changed.";
+        if (Prefix(line, "DNS was not set")) return "DNS تنظیم نشد · DNS was not set. Try again.";
+        return line;
     }
     static bool Prefix(string s, string p) { return s != null && s.StartsWith(p, StringComparison.Ordinal); }
 }
