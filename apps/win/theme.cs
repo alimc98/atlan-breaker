@@ -695,6 +695,7 @@ class PowerToggle : Control
         {
             float t = phase / 40f;
             int rr = r + (int)(8 * t);
+            if (Math.Min(Width, Height) < 60) rr = Math.Min(rr, Math.Min(Width, Height) / 2 - 1);
             using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(50 * (1 - t)), Theme.Accent)))
                 g.FillEllipse(b, cx - rr, cy - rr - lift, rr * 2, rr * 2);
         }
@@ -718,13 +719,16 @@ class PowerToggle : Control
             g.DrawArc(pen, cx - gw / 2, cy - gh / 2 - lift, gw, gh, -55, 250);
             g.DrawLine(pen, cx, cy - (int)(30 * s) - lift, cx, cy - (int)(6 * s) - lift);
         }
-        using (Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold))
-        using (SolidBrush b = new SolidBrush(glyph))
-        using (StringFormat sf = new StringFormat())
+        if (Math.Min(Width, Height) >= 60)
         {
-            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-            sf.FormatFlags = StringFormatFlags.NoWrap;
-            g.DrawString(Busy ? "..." : (IsOn ? "ON" : "OFF"), f, b, new RectangleF(0, cy + (int)(30 * s) - lift, Width, 20), sf);
+            using (Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold))
+            using (SolidBrush b = new SolidBrush(glyph))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString(Busy ? "..." : (IsOn ? "ON" : "OFF"), f, b, new RectangleF(0, cy + (int)(30 * s) - lift, Width, 20), sf);
+            }
         }
         if (Busy)
         {
