@@ -907,15 +907,15 @@ class CompactForm : Form
         Controls.Add(power);
 
         lblServer = new Label(); lblServer.Text = "Atlan DNS - " + AtlanCore.DnsHost; lblServer.Font = Theme.Font(10, FontStyle.Regular); lblServer.ForeColor = Theme.Text2;
-        lblServer.Location = new Point(20, y + 208); lblServer.Size = new Size(380, 20); lblServer.TextAlign = ContentAlignment.MiddleCenter; Controls.Add(lblServer);
+        lblServer.Location = new Point(20, y + 208); lblServer.Size = new Size(380, 20); lblServer.TextAlign = ContentAlignment.MiddleCenter; lblServer.AutoEllipsis = true; Controls.Add(lblServer);
 
         // stats row
-        FluentCard stats = new FluentCard(); stats.Location = new Point(20, y + 234); stats.Size = new Size(380, 78);
-        Panel div1 = new Panel(); div1.Location = new Point(134, 16); div1.Size = new Size(1, 46); div1.BackColor = Theme.Stroke; stats.Controls.Add(div1);
-        Panel div2 = new Panel(); div2.Location = new Point(256, 16); div2.Size = new Size(1, 46); div2.BackColor = Theme.Stroke; stats.Controls.Add(div2);
-        lblDown = StatCol(stats, 18, UiText.Download, Theme.Accent, "download");
+        FluentCard stats = new FluentCard(); stats.Location = new Point(20, y + 234); stats.Size = new Size(380, 94);
+        Panel div1 = new Panel(); div1.Location = new Point(128, 16); div1.Size = new Size(1, 54); div1.BackColor = Theme.Stroke; stats.Controls.Add(div1);
+        Panel div2 = new Panel(); div2.Location = new Point(254, 16); div2.Size = new Size(1, 54); div2.BackColor = Theme.Stroke; stats.Controls.Add(div2);
+        lblDown = StatCol(stats, 14, UiText.Download, Theme.Accent, "download");
         lblUp = StatCol(stats, 140, UiText.Upload, Theme.Violet, "upload");
-        lblPing = StatCol(stats, 262, UiText.Latency, Theme.Ok, "latency");
+        lblPing = StatCol(stats, 266, UiText.Latency, Theme.Ok, "latency");
         Controls.Add(stats);
 
         // IP row
@@ -924,7 +924,7 @@ class CompactForm : Form
         // inline feedback; accounts as selectable rows, not a system dropdown)
         FluentCard accCard = new FluentCard(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 308); accCard.Title = UiText.Accounts;
         Controls.Add(accCard);
-        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblAccount.ForeColor = Theme.Text2; lblAccount.Location = new Point(16, 48); lblAccount.AutoSize = true; lblAccount.BackColor = Theme.Card; accCard.Controls.Add(lblAccount);
+        lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblAccount.ForeColor = Theme.Text2; lblAccount.Location = new Point(16, 48); lblAccount.AutoSize = true; lblAccount.AutoEllipsis = true; lblAccount.BackColor = Theme.Card; accCard.Controls.Add(lblAccount);
         accList = new FlatScrollPanel(); accList.Location = new Point(14, 70); accList.Size = new Size(352, 104); accList.BackColor = Theme.Card; accCard.Controls.Add(accList);
         Label capLink = new Label(); capLink.Text = UiText.AccountLink; capLink.Font = Theme.FontAuto(capLink.Text, 9.5f, FontStyle.Bold); capLink.ForeColor = Theme.Text; capLink.Location = new Point(16, 178); capLink.AutoSize = true; capLink.BackColor = Theme.Card; accCard.Controls.Add(capLink);
         txtLink = new FluentTextBox(); txtLink.Placeholder = UiText.Paste; txtLink.Location = new Point(16, 200); txtLink.Size = new Size(112, 36); accCard.Controls.Add(txtLink);
@@ -938,7 +938,7 @@ class CompactForm : Form
         noteBar = new InfoBar(); noteBar.Location = new Point(20, y + 312); noteBar.Size = new Size(380, 36); Controls.Add(noteBar);
         y = y + 348;
         Label capIP = new Label(); capIP.Text = UiText.PublicIP; capIP.Font = Theme.FontAuto(capIP.Text, 10, FontStyle.Bold); capIP.ForeColor = Theme.Text2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
-        lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(15, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(168, 24); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
+        lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(15, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(180, 28); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblReg.ForeColor = Theme.Text2; lblReg.Location = new Point(20, y + 46); lblReg.AutoSize = true; Controls.Add(lblReg);
         btnRecheck = new FluentButton(); btnRecheck.Text = UiText.ReRegister; btnRecheck.IconKind = "refresh"; btnRecheck.Variant = FluentButtonVariant.Standard; btnRecheck.Location = new Point(208, y + 22); btnRecheck.Size = new Size(192, 36);
         btnRecheck.Click += delegate { QueueRefresh(true); }; Controls.Add(btnRecheck);
@@ -951,7 +951,7 @@ class CompactForm : Form
         btnRestore.Click += delegate { RestoreDns(); }; Controls.Add(btnRestore);
 
         lblDetail = new Label(); lblDetail.Font = Theme.FontAuto(S.Detail, 9, FontStyle.Regular); lblDetail.ForeColor = Theme.Text2;
-        lblDetail.Location = new Point(20, y + 132); lblDetail.Size = new Size(380, 18); lblDetail.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(lblDetail);
+        lblDetail.Location = new Point(20, y + 132); lblDetail.Size = new Size(380, 22); lblDetail.TextAlign = ContentAlignment.MiddleLeft; lblDetail.AutoEllipsis = true; Controls.Add(lblDetail);
         errBar = new InfoBar(); errBar.Location = new Point(20, y + 154); errBar.Size = new Size(380, 36); Controls.Add(errBar);
 
         // mode bar: Dashboard, Compact and Mini share one AppState
@@ -1010,6 +1010,7 @@ class CompactForm : Form
         Shown += delegate
         {
             ThemeDwm.RoundWindowCorners(this);
+            Theme.FadeIn(this);
             if (startDash) ShowDashboard();
             else if (startMini) ShowMini();
         };
@@ -1017,21 +1018,40 @@ class CompactForm : Form
         Resize += delegate { if (WindowState == FormWindowState.Minimized) HideToTray(); };
     }
 
+    // Segmented cell with 3-step color fade on select. `on` captured by ref via holder.
     Panel ModeCell(Panel parent, int x, string text, bool on, int w)
     {
         Panel p = new Panel(); p.Location = new Point(x, 0); p.Size = new Size(w, 38); p.Cursor = Cursors.Hand;
         p.BackColor = Color.Transparent;
+        bool[] sel = new bool[] { on };
+        int[] fade = new int[] { on ? 3 : 0 }; // 0..3 lerp AccentWeak/Accent/Stroke
+        System.Windows.Forms.Timer ft = new System.Windows.Forms.Timer(); ft.Interval = 16;
+        ft.Tick += delegate
+        {
+            int target = sel[0] ? 3 : 0;
+            if (fade[0] < target) fade[0]++;
+            else if (fade[0] > target) fade[0]--;
+            else { ft.Stop(); return; }
+            p.Invalidate();
+            if (fade[0] == target) ft.Stop();
+        };
+        p.Disposed += delegate { try { ft.Stop(); ft.Dispose(); } catch { } };
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
+            float t = fade[0] / 3f;
+            Color fill = LerpColor(Color.Transparent, Theme.AccentWeak, t);
+            Color edge = LerpColor(Theme.Stroke, Theme.Accent, t);
             using (GraphicsPath gp = Theme.RoundRect(rr.X, rr.Y, rr.Width, rr.Height, Theme.RadSegCell))
             {
-                if (on) { using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, gp); }
-                using (Pen pen = new Pen(on ? Theme.Accent : Theme.Stroke)) g.DrawPath(pen, gp);
+                if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp); }
+                using (Pen pen = new Pen(edge)) g.DrawPath(pen, gp);
             }
-            Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
-            using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Text2))
+            FontStyle style = fade[0] >= 2 ? FontStyle.Bold : FontStyle.Regular;
+            Font f = Theme.FontAuto(text, 11, style); // cached, not owned
+            Color txc = LerpColor(Theme.Text2, Theme.Accent, t);
+            using (SolidBrush b = new SolidBrush(txc))
             using (StringFormat sf = new StringFormat())
             {
                 sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
@@ -1039,22 +1059,61 @@ class CompactForm : Form
                 g.DrawString(text, f, b, p.ClientRectangle, sf);
             }
         };
+        // Expose select trigger via Tag action (mode switching is exclusive; Compact selected fixed).
+        p.Click += delegate { };
         parent.Controls.Add(p);
         return p;
+    }
+    public static Color LerpColorPub(Color a, Color b, float t) { return LerpColor(a, b, t); }
+    static Color LerpColor(Color a, Color b, float t)
+    {
+        if (t <= 0) return a;
+        if (t >= 1) return b;
+        return Color.FromArgb(
+            (int)(a.A + (b.A - a.A) * t),
+            (int)(a.R + (b.R - a.R) * t),
+            (int)(a.G + (b.G - a.G) * t),
+            (int)(a.B + (b.B - a.B) * t));
     }
 
     Label StatCol(Panel parent, int x, string cap, Color col, string iconKind)
     {
-        string glyph = Theme.IconGlyph(iconKind);
+        // Compact 3-col row: 24px tile (IconLg glyph scaled into tile) + stacked caption/value below.
+        string glyph = Theme.IconGlyph(icKind(iconKind));
         int tx = x;
         if (glyph != null)
         {
-            Label ic = new Label(); ic.Text = glyph; ic.Font = Theme.IconFont(13f); ic.ForeColor = Theme.Text2; ic.Location = new Point(x, 10); ic.AutoSize = true; ic.BackColor = Theme.Card; parent.Controls.Add(ic);
-            tx = x + 22;
+            Panel tile = new Panel(); tile.Location = new Point(x, 6); tile.Size = new Size(24, 24); tile.BackColor = Color.Transparent;
+            tile.Paint += delegate(object ss, PaintEventArgs e)
+            {
+                Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, 8))
+                using (SolidBrush b = new SolidBrush(tileTint(iconKind))) g.FillPath(b, gp);
+                Font iconFont = Theme.IconFont(Theme.IconSm + 2f);
+                if (iconFont != null)
+                {
+                    using (SolidBrush b2 = new SolidBrush(col))
+                    using (StringFormat sf = new StringFormat())
+                    {
+                        sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                        sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+                        g.DrawString(glyph, iconFont, b2, tile.ClientRectangle, sf);
+                    }
+                }
+            };
+            parent.Controls.Add(tile);
+            tx = x;
         }
-        Label c = new Label(); c.Text = cap; c.Font = Theme.FontAuto(c.Text, 9.5f, FontStyle.Regular); c.ForeColor = Theme.Text2; c.Location = new Point(tx, 10); c.AutoSize = true; c.BackColor = Theme.Card; parent.Controls.Add(c);
-        Label v = new Label(); v.Text = "-"; v.Font = Theme.Font(16, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(tx, 28); v.AutoSize = true; v.BackColor = Theme.Card; parent.Controls.Add(v);
+        Label c = new Label(); c.Text = cap; c.Font = Theme.FontAuto(c.Text, 8.5f, FontStyle.Regular); c.ForeColor = Theme.Text2; c.Location = new Point(tx, 36); c.AutoSize = false; c.Size = new Size(108, 16); c.AutoEllipsis = true; c.BackColor = Theme.Card; parent.Controls.Add(c);
+        Label v = new Label(); v.Text = "-"; v.Font = Theme.Font(14, FontStyle.Bold); v.ForeColor = col; v.Location = new Point(tx, 54); v.AutoSize = false; v.Size = new Size(108, 24); v.BackColor = Theme.Card; v.AutoEllipsis = true; parent.Controls.Add(v);
         return v;
+    }
+    static string icKind(string k) { return k; }
+    static Color tileTint(string kind)
+    {
+        if (kind == "upload") return Theme.Tint(Theme.Violet, 38);
+        if (kind == "latency") return Theme.Tint(Theme.Ok, 38);
+        return Theme.AccentWeak;
     }
 
     void Compact_KeyDown(object sender, KeyEventArgs e)
@@ -1409,11 +1468,11 @@ class MiniForm : Form
         lblUp = MiniStat(this, 118, UiText.Upload, Theme.Violet);
 
         lblServer = new Label(); lblServer.Text = AtlanCore.DnsHost; lblServer.Font = Theme.Font(8.5f, FontStyle.Bold); lblServer.ForeColor = Theme.Text;
-        lblServer.Location = new Point(204, 68); lblServer.Size = new Size(92, 18); Controls.Add(lblServer);
+        lblServer.Location = new Point(204, 68); lblServer.Size = new Size(92, 18); lblServer.AutoEllipsis = true; Controls.Add(lblServer);
         Label capS = new Label(); capS.Text = UiText.Server; capS.Font = Theme.FontAuto(capS.Text, 8.5f, FontStyle.Regular); capS.ForeColor = Theme.Text2;
         capS.Location = new Point(204, 52); capS.AutoSize = true; Controls.Add(capS);
 
-        Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); Theme.FadeIn(this); };
 
         // drag by background areas
         MouseDown += Mini_DragDown;
@@ -1662,31 +1721,31 @@ class DashboardForm : Form
         };
         cConn.Controls.Add(check);
         Lab(cConn, 74, 30, UiText.Connection, 11, FontStyle.Bold, Theme.Text);
-        lblCardSub = LabW(cConn, 74, 52, 150, 44, "-", 9f, FontStyle.Regular, Theme.Text2);
+        lblCardSub = LabW(cConn, 74, 52, 150, 48, "-", 9f, FontStyle.Regular, Theme.Text2); lblCardSub.AutoEllipsis = true;
 
         FluentCard cDown = Card(480, 70, 168, 104);
         int gxDown = CardGlyph(cDown, 16, 12, "download");
-        Lab(cDown, gxDown, 12, UiText.Download, 10, FontStyle.Regular, Theme.Text2);
-        lblDCard = Lab(cDown, gxDown, 30, "-", 20, FontStyle.Bold, Theme.Text);
-        sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 66); sparkD.Size = new Size(136, 26); sparkD.LineCol = Theme.Accent; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
+        Label capDown = LabW(cDown, gxDown, 14, 112, 20, UiText.Download, 9f, FontStyle.Regular, Theme.Text2); capDown.AutoEllipsis = true;
+        lblDCard = LabW(cDown, 16, 50, 136, 28, "-", 18, FontStyle.Bold, Theme.Text); lblDCard.AutoEllipsis = true;
+        sparkD = new SparkCtrl(); sparkD.Location = new Point(16, 82); sparkD.Size = new Size(136, 18); sparkD.LineCol = Theme.Accent; sparkD.Data = host.State.HistDown; cDown.Controls.Add(sparkD);
 
         FluentCard cUp = Card(660, 70, 168, 104);
         int gxUp = CardGlyph(cUp, 16, 12, "upload");
-        Lab(cUp, gxUp, 12, UiText.Upload, 10, FontStyle.Regular, Theme.Text2);
-        lblUpCard = Lab(cUp, gxUp, 30, "-", 20, FontStyle.Bold, Theme.Text);
-        sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 66); sparkU.Size = new Size(136, 26); sparkU.LineCol = Theme.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
+        Label capUp = LabW(cUp, gxUp, 14, 112, 20, UiText.Upload, 9f, FontStyle.Regular, Theme.Text2); capUp.AutoEllipsis = true;
+        lblUpCard = LabW(cUp, 16, 50, 136, 28, "-", 18, FontStyle.Bold, Theme.Text); lblUpCard.AutoEllipsis = true;
+        sparkU = new SparkCtrl(); sparkU.Location = new Point(16, 82); sparkU.Size = new Size(136, 18); sparkU.LineCol = Theme.Violet; sparkU.Data = host.State.HistUp; cUp.Controls.Add(sparkU);
 
         FluentCard cPing = Card(840, 70, 168, 104);
         int gxPing = CardGlyph(cPing, 16, 12, "latency");
-        Lab(cPing, gxPing, 12, UiText.Latency, 10, FontStyle.Regular, Theme.Text2);
-        lblPingCard = Lab(cPing, gxPing, 30, "-", 20, FontStyle.Bold, Theme.Text);
-        sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 66); sparkP.Size = new Size(136, 26); sparkP.LineCol = Theme.Info; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
+        Label capPing = LabW(cPing, gxPing, 14, 112, 20, UiText.Latency, 9f, FontStyle.Regular, Theme.Text2); capPing.AutoEllipsis = true;
+        lblPingCard = LabW(cPing, 16, 50, 136, 28, "-", 18, FontStyle.Bold, Theme.Text); lblPingCard.AutoEllipsis = true;
+        sparkP = new SparkCtrl(); sparkP.Location = new Point(16, 82); sparkP.Size = new Size(136, 18); sparkP.LineCol = Theme.Info; sparkP.Data = host.State.HistPing; cPing.Controls.Add(sparkP);
 
         FluentCard cSrv = Card(1020, 70, 160, 104);
         int gxSrv = CardGlyph(cSrv, 16, 12, "globe");
-        Lab(cSrv, gxSrv, 12, UiText.Server, 10, FontStyle.Regular, Theme.Text2);
-        Lab(cSrv, gxSrv, 32, "Atlan DNS", 15, FontStyle.Bold, Theme.Text);
-        lblSrvSub = LabW(cSrv, 16, 52, 136, 50, "-", 8.5f, FontStyle.Regular, Theme.Text2); lblSrvSub.AutoEllipsis = true;
+        Label capSrv = LabW(cSrv, gxSrv, 14, 96, 20, UiText.Server, 10, FontStyle.Regular, Theme.Text2); capSrv.AutoEllipsis = true;
+        Lab(cSrv, gxSrv, 44, "Atlan DNS", 13, FontStyle.Bold, Theme.Text);
+        lblSrvSub = LabW(cSrv, 16, 68, 136, 32, "-", 8.5f, FontStyle.Regular, Theme.Text2); lblSrvSub.AutoEllipsis = true;
 
         // ---- middle row ----
         FluentCard cSess = Card(228, 186, 200, 218);
@@ -1694,13 +1753,13 @@ class DashboardForm : Form
         lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Theme.Text);
         lblSessSub = LabW(cSess, 16, 60, 168, 36, UiText.Download + " + " + UiText.Upload, 8.5f, FontStyle.Regular, Theme.Text2); lblSessSub.AutoEllipsis = true;
         Lab(cSess, 16, 102, UiText.PublicIP, 9, FontStyle.Bold, Theme.Text2);
-        lblIPD = LabW(cSess, 16, 122, 168, 20, "...", 12, FontStyle.Bold, Theme.Text); lblIPD.AutoEllipsis = true;
-        lblRegD = LabW(cSess, 16, 146, 168, 54, "", 9, FontStyle.Regular, Theme.Text2); lblRegD.AutoEllipsis = true;
+        lblIPD = LabW(cSess, 16, 122, 168, 24, "...", 12, FontStyle.Bold, Theme.Text); lblIPD.AutoEllipsis = true;
+        lblRegD = LabW(cSess, 16, 148, 168, 52, "", 9, FontStyle.Regular, Theme.Text2); lblRegD.AutoEllipsis = true;
 
         FluentCard cMap = Card(440, 186, 452, 218);
         cMap.Title = UiText.ServerPerf;
         Lab(cMap, 16, 36, AtlanCore.DnsHost, 17, FontStyle.Bold, Theme.Text);
-        lblMapSub = Lab(cMap, 16, 66, "-", 10, FontStyle.Regular, Theme.Text2);
+        lblMapSub = LabW(cMap, 16, 66, 420, 20, "-", 10, FontStyle.Regular, Theme.Text2); lblMapSub.AutoEllipsis = true;
         MapCtrl map = new MapCtrl(); map.Location = new Point(8, 96); map.Size = new Size(436, 88); cMap.Controls.Add(map);
         FluentCard tip = new FluentCard(); tip.Flat = true; tip.Location = new Point(250, 88); tip.Size = new Size(170, 64); cMap.Controls.Add(tip); tip.BringToFront();
         Lab(tip, 12, 6, AtlanCore.ServerIP, 10.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.Card;
@@ -1750,14 +1809,14 @@ class DashboardForm : Form
         };
         cPerf.Controls.Add(barFill); barFill.BringToFront();
         lblSrvMs = Lab(cPerf, 16, 100, "-", 13, FontStyle.Bold, Theme.Text);
-        lblSrvState = LabW(cPerf, 16, 124, 288, 18, "", 9.5f, FontStyle.Regular, Theme.Ok);
-        lblDetailD = LabW(cPerf, 16, 146, 288, 36, "", 9, FontStyle.Regular, Theme.Text2);
+        lblSrvState = LabW(cPerf, 16, 124, 288, 20, "", 9.5f, FontStyle.Regular, Theme.Ok); lblSrvState.AutoEllipsis = true;
+        lblDetailD = LabW(cPerf, 16, 148, 288, 36, "", 9, FontStyle.Regular, Theme.Text2); lblDetailD.AutoEllipsis = true;
 
         FluentCard cUse = Card(984, 416, 196, 196);
         cUse.Title = UiText.Session;
-        lblSessBig2 = Lab(cUse, 16, 46, "-", 19, FontStyle.Bold, Theme.Text); lblSessBig2.TextAlign = ContentAlignment.MiddleCenter; lblSessBig2.AutoSize = false; lblSessBig2.Location = new Point(16, 46); lblSessBig2.Size = new Size(164, 26);
-        lblSessSince = Lab(cUse, 16, 80, "", 9.5f, FontStyle.Regular, Theme.Text2); lblSessSince.TextAlign = ContentAlignment.MiddleCenter; lblSessSince.AutoSize = false; lblSessSince.Size = new Size(164, 18);
-        lblDurD = Lab(cUse, 16, 118, host.State.DurationText, 10, FontStyle.Regular, Theme.Text2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.AutoSize = false; lblDurD.Size = new Size(164, 18);
+        lblSessBig2 = Lab(cUse, 16, 46, "-", 19, FontStyle.Bold, Theme.Text); lblSessBig2.TextAlign = ContentAlignment.MiddleCenter; lblSessBig2.AutoSize = false; lblSessBig2.Location = new Point(16, 46); lblSessBig2.Size = new Size(164, 30); lblSessBig2.AutoEllipsis = true;
+        lblSessSince = Lab(cUse, 16, 80, "", 9.5f, FontStyle.Regular, Theme.Text2); lblSessSince.TextAlign = ContentAlignment.MiddleCenter; lblSessSince.AutoSize = false; lblSessSince.Size = new Size(164, 20); lblSessSince.AutoEllipsis = true;
+        lblDurD = Lab(cUse, 16, 118, host.State.DurationText, 10, FontStyle.Regular, Theme.Text2); lblDurD.TextAlign = ContentAlignment.MiddleCenter; lblDurD.AutoSize = false; lblDurD.Size = new Size(164, 20); lblDurD.AutoEllipsis = true;
 
         errBarD = new InfoBar(); errBarD.Location = new Point(228, 628); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
         lblElevD = Lab(this, 880, 628, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
@@ -1767,7 +1826,7 @@ class DashboardForm : Form
         uiT.Start();
 
         UiFix.Fix(this);
-        Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); Theme.FadeIn(this); };
         KeyPreview = true;
         KeyDown += delegate(object s, KeyEventArgs e)
         {
@@ -1784,15 +1843,47 @@ class DashboardForm : Form
         return p;
     }
 
-    // Small Fluent glyph left of a metric caption; returns caption x (shifted right when glyph present).
+    // Tinted 32px tile with IconLg glyph; returns caption x (shifted right when glyph present).
+    // Tile occupies (x,y)..(x+32,y+32); caption/value sit beside it.
+    // Compact-mode tiles: tile left, caption+value stacked right (no overlap).
+    int CardGlyph(Control parent, int x, int y, string kind, out int capX, out int capY, out int valY)
+    {
+        capX = x; capY = y; valY = y + 30;
+        return CardGlyph(parent, x, y, kind);
+    }
     int CardGlyph(Control parent, int x, int y, string kind)
     {
         string glyph = Theme.IconGlyph(kind);
         if (glyph == null) return x;
-        Label ic = new Label(); ic.Text = glyph; ic.Font = Theme.IconFont(14f); ic.ForeColor = Theme.Text2;
-        ic.Location = new Point(x, y); ic.AutoSize = true; ic.BackColor = Color.Transparent;
-        parent.Controls.Add(ic);
-        return x + 24;
+        Color tint = kind == "upload" ? Theme.Tint(Theme.Violet, 38)
+            : kind == "latency" ? Theme.Tint(Theme.Ok, 38)
+            : kind == "globe" ? Theme.Tint(Theme.Info, 38)
+            : Theme.AccentWeak;
+        Color glyphCol = kind == "upload" ? Theme.Violet
+            : kind == "download" ? Theme.Accent
+            : kind == "latency" ? Theme.Ok
+            : kind == "globe" ? Theme.Info
+            : Theme.Text2;
+        Panel tile = new Panel(); tile.Location = new Point(x, y); tile.Size = new Size(Theme.IconTile, Theme.IconTile); tile.BackColor = Color.Transparent;
+        tile.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, 8))
+            using (SolidBrush b = new SolidBrush(tint)) g.FillPath(b, gp);
+            Font iconFont = Theme.IconFont(Theme.IconLg);
+            if (iconFont != null)
+            {
+                using (SolidBrush b2 = new SolidBrush(glyphCol))
+                using (StringFormat sf = new StringFormat())
+                {
+                    sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                    sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+                    g.DrawString(glyph, iconFont, b2, tile.ClientRectangle, sf);
+                }
+            }
+        };
+        parent.Controls.Add(tile);
+        return x + Theme.IconTile + 8;
     }
 
     Label Lab(Control parent, int x, int y, string text, float size, FontStyle st, Color col)
@@ -1825,17 +1916,33 @@ class DashboardForm : Form
     {
         Panel p = new Panel(); p.Location = new Point(x, 13); p.Size = new Size(w, 34); p.Cursor = Cursors.Hand;
         p.BackColor = Color.Transparent;
+        int[] fade = new int[] { on ? 3 : 0 };
+        System.Windows.Forms.Timer ft = new System.Windows.Forms.Timer(); ft.Interval = 16;
+        ft.Tick += delegate
+        {
+            int target = on ? 3 : 0;
+            if (fade[0] < target) fade[0]++;
+            else if (fade[0] > target) fade[0]--;
+            else { ft.Stop(); return; }
+            p.Invalidate();
+            if (fade[0] == target) ft.Stop();
+        };
+        p.Disposed += delegate { try { ft.Stop(); ft.Dispose(); } catch { } };
         p.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
+            float t = fade[0] / 3f;
+            Color fill = CompactForm.LerpColorPub(Color.Transparent, Theme.AccentWeak, t);
+            Color edge = CompactForm.LerpColorPub(Theme.Stroke, Theme.Accent, t);
             using (GraphicsPath gp = Theme.RoundRect(rr.X, rr.Y, rr.Width, rr.Height, Theme.RadSegCell))
             {
-                if (on) { using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, gp); }
-                using (Pen pen = new Pen(on ? Theme.Accent : Theme.Stroke)) g.DrawPath(pen, gp);
+                if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp); }
+                using (Pen pen = new Pen(edge)) g.DrawPath(pen, gp);
             }
-            Font f = Theme.FontAuto(text, 11, on ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
-            using (SolidBrush b = new SolidBrush(on ? Theme.Accent : Theme.Text2))
+            Font f = Theme.FontAuto(text, 11, fade[0] >= 2 ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+            Color txc = CompactForm.LerpColorPub(Theme.Text2, Theme.Accent, t);
+            using (SolidBrush b = new SolidBrush(txc))
             using (StringFormat sf = new StringFormat())
             {
                 sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
@@ -1912,16 +2019,16 @@ class DashboardForm : Form
     void BuildSidebarAccounts(Panel side)
     {
         Lab(side, 16, 232, UiText.Accounts, 11, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
-        lblAccD = LabW(side, 16, 254, 176, 34, "", 9, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.SideBg;
-        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 292); accListD.Size = new Size(184, 100); accListD.BackColor = Theme.SideBg; side.Controls.Add(accListD);
+        lblAccD = LabW(side, 16, 254, 176, 44, "", 9, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.SideBg; lblAccD.AutoEllipsis = true;
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 302); accListD.Size = new Size(184, 90); accListD.BackColor = Theme.SideBg; side.Controls.Add(accListD);
         Lab(side, 16, 398, UiText.AccountLink, 9.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
         txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(84, 36); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
         FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(104, 418); bAddD.Size = new Size(92, 36);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        LabW(side, 16, 460, 176, 40, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2).BackColor = Theme.SideBg;
+        Label helpD = LabW(side, 16, 460, 176, 40, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2); helpD.BackColor = Theme.SideBg; helpD.AutoEllipsis = true;
         FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 504); bTestD.Size = new Size(176, 36);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 546, 176, 56, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.SideBg;
+        lblTestD = LabW(side, 16, 546, 176, 56, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.SideBg; lblTestD.AutoEllipsis = true;
     }
 
     void SyncDashCombo()

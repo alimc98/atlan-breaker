@@ -58,6 +58,13 @@ static class Theme
     public const int SpacingXxl = 24;
     public const int CardPadding = 16;
     public const int Gap = 12;
+    // Icon glyph sizes (pt, for IconFont). FluentButton=IconMd,
+    // metric tiles=IconLg, inline caption glyphs=IconSm.
+    public const float IconSm = 14f;
+    public const float IconMd = 16f;
+    public const float IconLg = 20f;
+    public const int IconBoxMd = 24;  // fixed glyph box in buttons/nav (px)
+    public const int IconTile = 32;   // metric card tinted tile (px)
 
     static FontFamily _fontFa;
     static bool _fontFaTried;
@@ -202,6 +209,53 @@ static class Theme
             using (System.Drawing.Drawing2D.GraphicsPath sp = RoundRect(s.X, s.Y, s.Width, s.Height, radius + ex[i]))
             using (SolidBrush sb = new SolidBrush(Color.FromArgb(al[i], 0, 0, 0))) g.FillPath(sb, sp);
         }
+    }
+
+    // Violet tint derived by alpha from Violet token (upload tile).
+    public static Color Tint(Color c, int alpha) { return Color.FromArgb(alpha, c.R, c.G, c.B); }
+
+    // Reduced motion: true = user prefers less animation. Default animate.
+    struct AnimInfo { public uint cbSize; public int iAnimate; }
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    static extern bool SystemParametersInfo(uint action, uint param, ref AnimInfo v, uint winIni);
+    static bool? _reducedMotion;
+    public static bool ReducedMotion()
+    {
+        if (_reducedMotion.HasValue) return _reducedMotion.Value;
+        bool reduced = false;
+        try
+        {
+            AnimInfo ai = new AnimInfo();
+            ai.cbSize = (uint)Marshal.SizeOf(typeof(AnimInfo));
+            // SPI_GETANIMATION (0x0048); iAnimate=1 if animations on.
+            if (SystemParametersInfo(0x48, ai.cbSize, ref ai, 0)) reduced = ai.iAnimate == 0;
+        }
+        catch { reduced = false; }
+        _reducedMotion = reduced;
+        return reduced;
+    }
+
+    // Starts opacity 0->1 over ~200ms (12 steps, 16ms) on `form`.
+    // No-op when reduced motion. Timer disposed on finish/dispose.
+    public static void FadeIn(Form form)
+    {
+        if (form == null || ReducedMotion()) return;
+        int step = 0;
+        System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+        t.Interval = 16;
+        try { form.Opacity = 0; } catch { t.Dispose(); return; }
+        t.Tick += delegate
+        {
+            step++;
+            try { form.Opacity = Math.Min(1.0, step / 12.0); } catch { }
+            if (step >= 12)
+            {
+                t.Stop(); t.Dispose();
+                try { form.Opacity = 1.0; } catch { }
+            }
+        };
+        form.Disposed += delegate { try { t.Stop(); t.Dispose(); } catch { } };
+        t.Start();
     }
 
     // ---- fonts ----
@@ -485,6 +539,8 @@ class FluentButton : Button
         set { iconKind = value ?? ""; Invalidate(); }
     }
     bool hover, down, focused;
+    int pressStep; // 0..3 lerp toward down state (state-layer tint)
+    System.Windows.Forms.Timer pressTimer;
 
     public FluentButton()
     {
@@ -498,12 +554,31 @@ class FluentButton : Button
         Height = 36;
         TabStop = true;
         MouseEnter += delegate { hover = true; Invalidate(); };
-        MouseLeave += delegate { hover = false; down = false; Invalidate(); };
-        MouseDown += delegate { down = true; Invalidate(); };
-        MouseUp += delegate { down = false; Invalidate(); };
+        MouseLeave += delegate { hover = false; down = false; StartPressLerp(); };
+        MouseDown += delegate { down = true; StartPressLerp(); };
+        MouseUp += delegate { down = false; StartPressLerp(); };
         GotFocus += delegate { focused = true; Invalidate(); };
         LostFocus += delegate { focused = false; Invalidate(); };
+        pressTimer = new System.Windows.Forms.Timer();
+        pressTimer.Interval = 16;
+        pressTimer.Tick += delegate
+        {
+            int target = (down && Enabled && !Theme.ReducedMotion()) ? 3 : 0;
+            if (pressStep < target) pressStep++;
+            else if (pressStep > target) pressStep--;
+            else { pressTimer.Stop(); return; }
+            Invalidate();
+            if (pressStep == target) pressTimer.Stop();
+        };
     }
+
+    void StartPressLerp()
+    {
+        Invalidate();
+        if (Theme.ReducedMotion()) { pressStep = (down && Enabled) ? 3 : 0; Invalidate(); return; }
+        if (pressTimer != null && !pressTimer.Enabled) pressTimer.Start();
+    }
+    protected override void Dispose(bool d) { if (d && pressTimer != null) pressTimer.Dispose(); base.Dispose(d); }
 
     static void DrawIcon(Graphics g, string kind, int x, int y, Color c)
     {
@@ -553,6 +628,12 @@ class FluentButton : Button
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(body.X, body.Y, body.Width, body.Height, rad))
         {
             if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p); }
+            if (Enabled && pressStep > 0)
+            {
+                Color dark = Variant == FluentButtonVariant.Accent ? Theme.AccentHover : Color.Black;
+                int a = Variant == FluentButtonVariant.Accent ? pressStep * 8 : pressStep * 10;
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(a, dark))) g.FillPath(b, p);
+            }
             if (edge.A > 0) { using (Pen pen = new Pen(edge)) g.DrawPath(pen, p); }
         }
         if (focused && Enabled)
@@ -598,20 +679,23 @@ class FluentButton : Button
                     tr = new Rectangle(body.X + (rtl ? -13 : 13), body.Y, body.Width, body.Height);
                     ix = Math.Max(body.X + 2, Math.Min(ix, body.X + body.Width - (rtl ? 28 : 24)));
                 }
-                int iy = body.Y + (body.Height - 20) / 2 + (down ? 1 : 0) + 2;
+                // IconMd glyph in fixed 24px box, centered vs text block,
+                // +1px optical nudge down (glyph fonts sit high).
+                int box = Theme.IconBoxMd;
+                int iy = body.Y + (body.Height - box) / 2 + (down ? 1 : 0) + 1;
                 string glyph = Theme.IconGlyph(IconKind);
-                Font iconFont = glyph != null ? Theme.IconFont(15f) : null; // cached, not owned
+                Font iconFont = glyph != null ? Theme.IconFont(Theme.IconMd) : null; // cached, not owned
                 {
                     if (iconFont != null)
                     {
                         using (StringFormat isf = new StringFormat())
                         {
-                            isf.Alignment = StringAlignment.Near; isf.LineAlignment = StringAlignment.Near;
+                            isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
                             isf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
-                            g.DrawString(glyph, iconFont, b, new RectangleF(ix, iy, 20, 20), isf);
+                            g.DrawString(glyph, iconFont, b, new RectangleF(ix, iy, box, box), isf);
                         }
                     }
-                    else DrawIcon(g, IconKind, ix, iy - 2, txc);
+                    else DrawIcon(g, IconKind, ix + box / 2, iy + box / 2 - 2, txc);
                 }
             }
             g.DrawString(Text, f, b, tr, sf);
@@ -890,7 +974,18 @@ class PowerToggle : Control
     bool isOn;
     bool busy;
     bool pulse = true;
-    public bool IsOn { get { return isOn; } set { isOn = value; UpdateTimerState(); Invalidate(); } }
+    int pulseStep = -1; // toggle overshoot ring, -1 = idle; 0..12 decay over ~200ms
+    public bool IsOn
+    {
+        get { return isOn; }
+        set
+        {
+            bool changed = isOn != value;
+            isOn = value;
+            if (changed && !Theme.ReducedMotion()) { pulseStep = 0; if (timer != null && !timer.Enabled) timer.Start(); }
+            UpdateTimerState(); Invalidate();
+        }
+    }
     public bool Busy { get { return busy; } set { busy = value; UpdateTimerState(); Invalidate(); } }
     bool hover;
     int phase = 0;
@@ -903,7 +998,12 @@ class PowerToggle : Control
         TabStop = false;
         timer = new System.Windows.Forms.Timer();
         timer.Interval = 50;
-        timer.Tick += delegate { phase = (phase + 1) % 40; Invalidate(); };
+        timer.Tick += delegate
+        {
+            phase = (phase + 1) % 40;
+            if (pulseStep >= 0) { pulseStep++; if (pulseStep > 12) { pulseStep = -1; UpdateTimerState(); } }
+            Invalidate();
+        };
     }
     // Single timer helper. Pulse halo animates only when IsOn && !Busy && pulse
     // (SetPulse(true) while off/busy no longer spins timer needlessly for halo).
@@ -918,7 +1018,7 @@ class PowerToggle : Control
     void UpdateTimerState()
     {
         if (timer == null) return;
-        bool shouldRun = Busy || (IsOn && !Busy && pulse);
+        bool shouldRun = Busy || pulseStep >= 0 || (IsOn && !Busy && pulse);
         if (shouldRun) { if (!timer.Enabled) timer.Start(); }
         else timer.Stop();
     }
@@ -936,6 +1036,16 @@ class PowerToggle : Control
         int r = d / 2;
         Rectangle disc = new Rectangle(cx - r, cy - r - lift, d, d);
 
+        if (pulseStep >= 0 && Width > 0)
+        {
+            // Toggle pulse: ring starts +6px overshoot, decays to 0 over 12 ticks.
+            float t = pulseStep / 12f;
+            int rr = r + (int)Math.Round(6 * (1 - t)) + 2;
+            if (rr > Math.Min(Width, Height) / 2 - 1) rr = Math.Min(Width, Height) / 2 - 1;
+            if (rr > r)
+                using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(90 * (1 - t) * (1 - t)), Theme.Accent)))
+                    g.FillEllipse(b, cx - rr, cy - rr - lift, rr * 2, rr * 2);
+        }
         if (IsOn && pulse && !Busy && timer.Enabled)
         {
             float t = phase / 40f;
@@ -1052,15 +1162,15 @@ class NavItemPanel : Panel
         int textX = 14;
         if (glyph != null)
         {
-            Font iconFont = Theme.IconFont(14f); // cached, not owned
+            Font iconFont = Theme.IconFont(Theme.IconMd); // cached, not owned
             using (SolidBrush b = new SolidBrush(txc))
             using (StringFormat isf = new StringFormat())
             {
-                isf.Alignment = StringAlignment.Near; isf.LineAlignment = StringAlignment.Center;
+                isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
                 isf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
-                g.DrawString(glyph, iconFont, b, new RectangleF(14, 0, 22, Height), isf);
+                g.DrawString(glyph, iconFont, b, new RectangleF(14, 0, Theme.IconBoxMd, Height), isf);
             }
-            textX = 42;
+            textX = 14 + Theme.IconBoxMd + 4;
         }
         Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
         using (SolidBrush b = new SolidBrush(txc))
