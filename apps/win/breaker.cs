@@ -508,7 +508,6 @@ class AppState
     public event Action Changed;
     public bool Elevated;
 
-    public string StatusText { get { return !HasAdapters ? "No adapter" : (IsOn ? "Connected" : (AnyOn ? "Partially on" : "Disconnected")); } }
     public string DurationText
     {
         get
@@ -871,7 +870,6 @@ class CompactForm : Form
     FluentButton btnRestore, btnRecheck, btnAddLink, btnTestLink, btnPasteLink;
     FluentTextBox txtLink;
     Panel accList;
-    bool syncingAccounts;
     Panel modeDashboard, modeCompact, modeMini;
     Dictionary<string, object> settings;
 
@@ -1207,7 +1205,6 @@ class CompactForm : Form
     void SyncAccountCombo()
     {
         if (accList == null) return;
-        syncingAccounts = true;
         try
         {
             accList.Controls.Clear();
@@ -1234,7 +1231,7 @@ class CompactForm : Form
                 }
             }
         }
-        finally { syncingAccounts = false; }
+        finally { }
     }
 
     void AddLinkFromBox()
@@ -1751,7 +1748,6 @@ class DashboardForm : Form
     Label lblSessBig2, lblSessSince, lblDurD, lblElevD, lblSideStatus, lblChartMax, lblAccD, lblTestD;
     FluentButton btnConnectD;
     FluentTextBox txtLinkD;
-    bool syncingD;
     SparkCtrl sparkD, sparkU, sparkP;
     ChartCtrl chart;
     System.Windows.Forms.Timer uiT;
@@ -2118,7 +2114,6 @@ class DashboardForm : Form
     void SyncDashCombo()
     {
         if (accListD == null) return;
-        syncingD = true;
         try
         {
             accListD.Controls.Clear();
@@ -2145,7 +2140,7 @@ class DashboardForm : Form
                 }
             }
         }
-        finally { syncingD = false; }
+        finally { }
     }
 
     void AddDashLink()

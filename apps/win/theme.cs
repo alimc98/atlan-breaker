@@ -53,14 +53,8 @@ static class Theme
     public const int ShadowPadBottom = 10;
     // Card stroke in light ("rgba(15,23,42,0.08)") — derived from Stroke token.
     internal static readonly Color CardEdgeLight = Color.FromArgb(20, 15, 23, 42);
-    public const int SpacingXs = 4;
     public const int SpacingSm = 8;
-    public const int SpacingMd = 12;
-    public const int SpacingLg = 16;
-    public const int SpacingXl = 20;
-    public const int SpacingXxl = 24;
     public const int CardPadding = 16;
-    public const int Gap = 12;
     // Icon glyph sizes (pt, for IconFont). FluentButton=IconMd,
     // metric tiles=IconLg, inline caption glyphs=IconSm.
     public const float IconSm = 14f;
@@ -1119,94 +1113,6 @@ class InfoBar : Panel
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
-class ProgressRing : Control
-{
-    int phase = 0;
-    bool spinning;
-    System.Windows.Forms.Timer timer;
-    int diameter = 40;
-    bool settingSize;
-    Color ringColor = Theme.Accent;
-    public int Diameter
-    {
-        get { return diameter; }
-        set
-        {
-            if (value < 0) value = 0;
-            diameter = value;
-            if (!settingSize && (Size.Width != diameter || Size.Height != diameter))
-            {
-                settingSize = true;
-                try { Size = new Size(diameter, diameter); }
-                finally { settingSize = false; }
-            }
-            Invalidate();
-        }
-    }
-    public Color RingColor
-    {
-        get { return ringColor; }
-        set { ringColor = value; Invalidate(); }
-    }
-    public ProgressRing()
-    {
-        DoubleBuffered = true;
-        Size = new Size(40, 40);
-        TabStop = false;
-        timer = new System.Windows.Forms.Timer();
-        timer.Interval = 50;
-        timer.Tick += delegate { phase = (phase + 6) % 360; Invalidate(); };
-    }
-    public void Start()
-    {
-        spinning = true;
-        Visible = true;
-        if (!timer.Enabled) timer.Start();
-        Invalidate();
-    }
-    public void Stop()
-    {
-        // Contract: Start() shows, Stop() hides (no orphan static track).
-        spinning = false;
-        timer.Stop();
-        phase = 0;
-        Visible = false;
-        Invalidate();
-    }
-    public bool IsSpinning { get { return spinning; } }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        Graphics g = e.Graphics;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        int d = Diameter;
-        if (d > Width) d = Width;
-        if (d > Height) d = Height;
-        if (d < 8) return;
-        int x = (Width - d) / 2, y = (Height - d) / 2;
-        float w = Math.Max(2f, d / 10f);
-        using (Pen pen = new Pen(Theme.Bar, w))
-        {
-            pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
-            g.DrawArc(pen, x, y, d, d, 0, 360);
-        }
-        if (spinning)
-        {
-            using (Pen pen = new Pen(RingColor, w))
-            {
-                pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
-                pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
-                g.DrawArc(pen, x, y, d, d, phase, 280);
-            }
-        }
-    }
-    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
-    protected override void Dispose(bool d)
-    {
-        if (d && timer != null) timer.Dispose();
-        base.Dispose(d);
-    }
-}
-
 class PowerToggle : Control
 {
     bool isOn;
@@ -1576,7 +1482,6 @@ static class UiText
     public const string ThemeLight = "روشن · Light";
     public const string ThemeDark = "تیره · Dark";
     public const string Startup = "شروع برنامه · Startup";
-    public const string AnnounceOnStart = "ثبت خودکار IP هنگام باز شدن · Register IP on start";
     // Compact label used in Startup card (278px slot; AutoEllipsis on).
     public const string AnnounceOnStartShort = "ثبت خودکار IP · Auto-register IP";
     public const string RememberWindow = "حفظ مد پنجره · Remember window";
@@ -1585,8 +1490,6 @@ static class UiText
     public const string ChartMax = "بیشترین · max";
     public const string ElevateYesNo = "در پنجرهٔ ویندوز روی Yes بزنید · Click Yes in the Windows prompt.";
     public const string NotFound = "یافت نشد · not found";
-    public const string PowerOnShort = "روشن";
-    public const string PowerOffShort = "خاموش";
     public static string AccountRowLabel(int n) { return "حساب " + n; }
     // Maps a service-owned AccountLabel ("No account linked" / "Account N of M · token")
     // to bilingual display text, preserving N/M/token. Unknown passes through.
