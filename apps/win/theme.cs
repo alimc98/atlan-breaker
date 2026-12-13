@@ -33,7 +33,7 @@ static class Theme
 
     // ---- active palette (swapped atomically by Load) ----
     public static Color Bg, Card, CardAlt, CardAlt2, Stroke, StrokeStrong, SideBg;
-    public static Color Text, Text2, Accent, AccentHover, OnAccent;
+    public static Color Text, Text2, Accent, AccentHover, OnAccent, AccentText;
     public static Color Ok, OkWeak, Warn, WarnWeak, Err, ErrWeak, Info, Bar;
     // Extra series/UI tokens shared by painters + controls (Task 2+).
     public static Color Violet, AccentWeak;
@@ -48,11 +48,13 @@ static class Theme
     public const int RadSegCell = 6;  // segmented inner cell
     public const int RadRow = 10;     // account row
     // Shadow extent reserved inside FluentCard bounds (fill inset).
+    // Bottom must exceed the largest bottom expansion (14) or the
+    // shadow clips at the card edge as a hard line.
     public const int ShadowPadX = 10;
     public const int ShadowPadTop = 2;
-    public const int ShadowPadBottom = 10;
-    // Card stroke in light ("rgba(15,23,42,0.08)") — derived from Stroke token.
-    internal static readonly Color CardEdgeLight = Color.FromArgb(20, 15, 23, 42);
+    public const int ShadowPadBottom = 16;
+    // Card stroke in light ("rgba(15,23,42,0.05)") — derived from Stroke token.
+    internal static readonly Color CardEdgeLight = Color.FromArgb(12, 15, 23, 42);
     public const int SpacingSm = 8;
     public const int CardPadding = 16;
     // Icon glyph sizes (pt, for IconFont). FluentButton=IconMd,
@@ -185,7 +187,7 @@ static class Theme
     {
         if (dark)
         {
-            Bg = C("#202020");
+            Bg = C("#17191D");
             Card = C("#2B2B2B");      // Fluent Layer
             CardAlt = C("#323232");
             CardAlt2 = C("#3B3B3B");
@@ -193,10 +195,11 @@ static class Theme
             Stroke = Color.FromArgb(23, 255, 255, 255);
             StrokeStrong = Color.FromArgb(46, 255, 255, 255);
             Text = C("#FFFFFF");
-            Text2 = C("#A3A3A3");
+            Text2 = C("#B5B5B5");
             Accent = C("#2563EB");
             AccentHover = C("#1D4ED8");
             OnAccent = C("#FFFFFF");
+            AccentText = C("#7DB3FF"); // Accent as text on Card/AccentWeak (dark pale)
             Ok = C("#6CCB5F");
             OkWeak = Color.FromArgb(41, 108, 203, 95); // rgba(108,203,95,.16)
             Warn = C("#F7B500");
@@ -210,7 +213,7 @@ static class Theme
         }
         else
         {
-            Bg = C("#EEF1F6");
+            Bg = C("#E9ECF1");
             Card = C("#FFFFFF");
             CardAlt = C("#F5F7FB");
             CardAlt2 = C("#EFEFEF");
@@ -222,6 +225,7 @@ static class Theme
             Accent = C("#2563EB");
             AccentHover = C("#1D4ED8");
             OnAccent = C("#FFFFFF");
+            AccentText = C("#1D4ED8"); // Accent as text on AccentWeak fill
             Ok = C("#107C10");
             OkWeak = C("#E6F4EA");
             Warn = C("#9D5D00");
@@ -259,19 +263,23 @@ static class Theme
         return p;
     }
 
-    // Light-mode card elevation: 3 layered expanded rounded rects drawn
-    // BEFORE the card fill so the shadow peeks OUTSIDE `r`. Callers must
-    // leave >= ShadowPadX/ShadowPadBottom margin around `r` (FluentCard
-    // insets its painted body by those pads). Dark mode: no-op.
+    // Light-mode card elevation: 3 layered asymmetric rounded rects
+    // drawn BEFORE the card fill. No top expansion (a top halo reads as
+    // a dirty dark edge); shadow falls below (+y) and slightly to the
+    // sides. Bottom expansion needs ShadowPadBottom margin in the
+    // caller (FluentCard insets its painted body by the pads).
+    // Dark mode: no-op.
     public static void DrawCardShadow(Graphics g, Rectangle r, int radius)
     {
         if (g == null || IsDark) return;
-        int[] al = new int[] { 20, 14, 10 };
-        int[] ex = new int[] { 2, 5, 9 };
+        int[] al = new int[] { 18, 12, 8 };
+        int[] side = new int[] { 2, 3, 4 };
+        int[] bottom = new int[] { 6, 10, 14 };
+        int[] yoff = new int[] { 3, 7, 12 };
         for (int i = 2; i >= 0; i--)
         {
-            Rectangle s = new Rectangle(r.X - ex[i], r.Y - ex[i] + ex[i], r.Width + ex[i] * 2, r.Height + ex[i] * 2);
-            using (System.Drawing.Drawing2D.GraphicsPath sp = RoundRect(s.X, s.Y, s.Width, s.Height, radius + ex[i]))
+            Rectangle s = new Rectangle(r.X - side[i], r.Y + yoff[i], r.Width + side[i] * 2, r.Height + bottom[i] - yoff[i]);
+            using (System.Drawing.Drawing2D.GraphicsPath sp = RoundRect(s.X, s.Y, s.Width, s.Height, radius + side[i]))
             using (SolidBrush sb = new SolidBrush(Color.FromArgb(al[i], 0, 0, 0))) g.FillPath(sb, sp);
         }
     }
@@ -1484,7 +1492,7 @@ class LangSwitch : Control
             using (Pen pen = new Pen(Theme.Accent)) g.DrawPath(pen, p);
         }
         Font f = Theme.FontAuto(text, 10f, sel ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
-        Color col = sel ? Theme.Accent : Theme.Text2;
+        Color col = sel ? Theme.AccentText : Theme.Text2;
         using (SolidBrush b = new SolidBrush(col))
         using (StringFormat sf = new StringFormat())
         {
