@@ -341,6 +341,7 @@ static class Theme
             case "compact": cp = '\uE9E9'; break;
             case "mini": cp = '\uE8A7'; break;
             case "accounts": cp = '\uE77B'; break;
+            case "delete": cp = '\uE74D'; break;
             default: return null;
         }
         if (!_fontIconIsFluent && GlyphMissing(kind, cp)) return null;

@@ -705,10 +705,10 @@ class AccountRow : Control
     public event EventHandler Delete;
     public AccountRow()
     {
-        Height = 48; Cursor = Cursors.Hand; TabStop = true;
+        Height = 52; Cursor = Cursors.Hand; TabStop = true;
         MouseEnter += delegate { hover = true; Invalidate(); };
         MouseLeave += delegate { hover = false; hoverDel = false; down = false; Invalidate(); };
-        MouseMove += delegate(object ss, MouseEventArgs e) { bool d = e.X >= Width - 44; if (d != hoverDel) { hoverDel = d; Invalidate(); } };
+        MouseMove += delegate(object ss, MouseEventArgs e) { bool d = e.X >= Width - 36; if (d != hoverDel) { hoverDel = d; Invalidate(); } };
         MouseDown += delegate(object ss, MouseEventArgs e) { down = true; Invalidate(); };
         MouseUp += delegate(object ss, MouseEventArgs e) { down = false; Invalidate(); };
         GotFocus += delegate { focused = true; Invalidate(); };
@@ -716,7 +716,7 @@ class AccountRow : Control
         KeyDown += delegate(object ss, KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { EventHandler h = Pick; if (h != null) h(this, EventArgs.Empty); e.Handled = true; } };
         MouseDown += delegate(object ss, MouseEventArgs e)
         {
-            if (e.X >= Width - 44) { EventHandler h = Delete; if (h != null) h(this, EventArgs.Empty); }
+            if (e.X >= Width - 36) { EventHandler h = Delete; if (h != null) h(this, EventArgs.Empty); }
             else { EventHandler h = Pick; if (h != null) h(this, EventArgs.Empty); }
         };
     }
@@ -724,7 +724,7 @@ class AccountRow : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        Rectangle body = new Rectangle(3, 3 + (down ? 1 : 0), Width - 6, Height - 6);
+        Rectangle body = new Rectangle(4, 4 + (down ? 1 : 0), Width - 8, Height - 8);
         Color fill = Selected ? Theme.AccentWeak : (hover ? Theme.CardAlt : Theme.Card);
         Color edge = Selected ? Theme.Accent : Theme.Stroke;
         using (GraphicsPath pp = Theme.RoundRect(body.X, body.Y, body.Width, body.Height, Theme.RadRow))
@@ -734,13 +734,13 @@ class AccountRow : Control
         }
         if (focused)
         {
-            Rectangle fr = new Rectangle(body.X - 2, body.Y - 2, body.Width + 4, body.Height + 4);
-            using (GraphicsPath pp = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, Theme.RadRow + 2))
+            Rectangle fr = new Rectangle(body.X + 1, body.Y + 1, body.Width - 2, body.Height - 2);
+            using (GraphicsPath pp = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, Theme.RadRow))
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, pp);
         }
-        Rectangle av = new Rectangle(body.X + 10, body.Y + 9, 30, 30);
+        Rectangle av = new Rectangle(body.X + 12, body.Y + (body.Height - 32) / 2, 32, 32);
         using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(av); using (SolidBrush b = new SolidBrush(Selected ? Theme.Accent : Theme.CardAlt2)) g.FillPath(b, pp); }
-        Font f = Theme.FontAuto(Initial, 11.5f, FontStyle.Bold); // cached, not owned
+        Font f = Theme.FontAuto(Initial, 12f, FontStyle.Bold); // cached, not owned
         using (SolidBrush b = new SolidBrush(Selected ? Theme.OnAccent : Theme.Text2))
         using (StringFormat sf = new StringFormat())
         {
@@ -748,37 +748,54 @@ class AccountRow : Control
             g.DrawString(Initial, f, b, av, sf);
         }
         bool narrow = Width < 220;
-        int textW = Math.Max(24, Width - (body.X + 48) - (narrow ? 40 : (Selected ? 96 : 48)));
+        int textX = body.X + 52;
+        int textW = Math.Max(24, (Selected && !narrow ? Width - 92 : Width - 44) - textX);
         using (StringFormat tf = new StringFormat())
         {
             tf.Trimming = StringTrimming.EllipsisCharacter; tf.FormatFlags = StringFormatFlags.NoWrap;
             f = Theme.FontAuto(LabelText, narrow ? 10f : 11f, Selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text))
-                g.DrawString(LabelText, f, b, new RectangleF(body.X + 48, body.Y + 6, textW, 19), tf);
+                g.DrawString(LabelText, f, b, new RectangleF(textX, body.Y + 7, textW, 19), tf);
             f = Theme.FontAuto(SubText, 9, FontStyle.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text2))
-                g.DrawString(SubText, f, b, new RectangleF(body.X + 48, body.Y + 27, textW, 16), tf);
+                g.DrawString(SubText, f, b, new RectangleF(textX, body.Y + 28, textW, 15), tf);
         }
         if (Selected && !narrow)
         {
-            Rectangle ck = new Rectangle(Width - 88, body.Y + 12, 24, 24);
+            Rectangle ck = new Rectangle(Width - 64, body.Y + (body.Height - 20) / 2, 20, 20);
             using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(ck); using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp); }
-            using (Pen pen = new Pen(Theme.OnAccent, 2.4f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawLines(pen, new Point[] { new Point(Width - 81, body.Y + 24), new Point(Width - 75, body.Y + 30), new Point(Width - 68, body.Y + 18) }); }
+            // Pen check: "test" glyph (U+E73E) is check+dot — muddy at 20px.
+            using (Pen pen = new Pen(Theme.OnAccent, 2f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; g.DrawLines(pen, new Point[] { new Point(ck.X + 5, ck.Y + 10), new Point(ck.X + 9, ck.Y + 14), new Point(ck.X + 15, ck.Y + 6) }); }
         }
-        Rectangle tb = new Rectangle(Width - 44, body.Y + 2, 40, body.Height - 4);
+        Rectangle tb = new Rectangle(Width - 36, body.Y + (body.Height - 32) / 2, 32, 32);
         if (hoverDel)
         {
             using (GraphicsPath pp = Theme.RoundRect(tb.X, tb.Y, tb.Width, tb.Height, Theme.RadBtn))
             using (SolidBrush b = new SolidBrush(Theme.ErrWeak)) g.FillPath(b, pp);
         }
-        int tx = Width - 24, ty = body.Y + 14;
         Color tc = hoverDel ? Theme.Err : Theme.Text2;
-        using (Pen pen = new Pen(tc, 1.9f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
-            g.DrawLine(pen, tx - 7, ty + 2, tx + 7, ty + 2);
-            g.DrawLine(pen, tx - 2, ty - 2, tx + 2, ty - 2);
-            g.DrawRectangle(pen, tx - 6, ty + 4, 12, 14);
-            g.DrawLine(pen, tx - 2, ty + 8, tx - 2, ty + 14);
-            g.DrawLine(pen, tx + 2, ty + 8, tx + 2, ty + 14);
+        string delGlyph = Theme.IconGlyph("delete");
+        Font delFont = delGlyph != null ? Theme.IconFont(Theme.IconSm) : null; // cached, not owned
+        if (delFont != null)
+        {
+            using (SolidBrush b = new SolidBrush(tc))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+                g.DrawString(delGlyph, delFont, b, tb, sf);
+            }
+        }
+        else
+        {
+            int tx = tb.X + tb.Width / 2, ty = tb.Y + tb.Height / 2 - 8;
+            using (Pen pen = new Pen(tc, 1.9f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
+                g.DrawLine(pen, tx - 7, ty + 2, tx + 7, ty + 2);
+                g.DrawLine(pen, tx - 2, ty - 2, tx + 2, ty - 2);
+                g.DrawRectangle(pen, tx - 6, ty + 4, 12, 14);
+                g.DrawLine(pen, tx - 2, ty + 8, tx - 2, ty + 14);
+                g.DrawLine(pen, tx + 2, ty + 8, tx + 2, ty + 14);
+            }
         }
     }
 }
@@ -1173,11 +1190,11 @@ class CompactForm : Form
                     row.LabelText = UiText.AccountRowLabel(idx + 1);
                     row.SubText = AtlanCore.ShortToken(svc.Accounts[idx]);
                     row.Selected = idx == svc.ActiveAccount;
-                    row.Location = new Point(0, top); row.Size = new Size(332, 48);
+                    row.Location = new Point(0, top); row.Size = new Size(332, 52);
                     row.Pick += delegate { if (svc.SwitchAccount(idx)) { noteBar.ShowOk(UiText.MapServiceMessage("Account switched.")); QueueRefresh(true); } };
                     row.Delete += delegate { if (svc.ActiveAccount != idx) { int cur = svc.ActiveAccount; if (svc.SwitchAccount(idx)) { svc.RemoveActiveAccount(); if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1)); } } else svc.RemoveActiveAccount(); noteBar.ShowOk(UiText.MapServiceMessage("Account removed.")); QueueRefresh(true); };
                     accList.Controls.Add(row);
-                    top += 54;
+                    top += 58;
                 }
             }
         }
@@ -1974,15 +1991,15 @@ class DashboardForm : Form
     {
         Lab(side, 16, 232, UiText.Accounts, 11, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
         lblAccD = LabW(side, 16, 254, 176, 44, "", 9, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.SideBg; lblAccD.AutoEllipsis = true;
-        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 302); accListD.Size = new Size(184, 90); accListD.BackColor = Theme.SideBg; side.Controls.Add(accListD);
-        Lab(side, 16, 398, UiText.AccountLink, 9.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
-        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 418); txtLinkD.Size = new Size(84, 36); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(104, 418); bAddD.Size = new Size(92, 36);
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 302); accListD.Size = new Size(184, 110); accListD.BackColor = Theme.SideBg; side.Controls.Add(accListD);
+        Lab(side, 16, 418, UiText.AccountLink, 9.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
+        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 444); txtLinkD.Size = new Size(176, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(16, 492); bAddD.Size = new Size(176, 40);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        Label helpD = LabW(side, 16, 460, 176, 40, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2); helpD.BackColor = Theme.SideBg; helpD.AutoEllipsis = true;
-        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 504); bTestD.Size = new Size(176, 36);
+        Label helpD = LabW(side, 16, 538, 176, 34, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2); helpD.BackColor = Theme.SideBg; helpD.AutoEllipsis = true;
+        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 578); bTestD.Size = new Size(176, 40);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 546, 176, 56, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.SideBg; lblTestD.AutoEllipsis = true;
+        lblTestD = LabW(side, 16, 624, 176, 56, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.SideBg; lblTestD.AutoEllipsis = true;
     }
 
     void SyncDashCombo()
@@ -2007,11 +2024,11 @@ class DashboardForm : Form
                     row.LabelText = UiText.AccountRowLabel(idx + 1);
                     row.SubText = AtlanCore.ShortToken(host.AccountToken(idx));
                     row.Selected = idx == host.ActiveAccountIndex();
-                    row.Location = new Point(0, top); row.Size = new Size(176, 48);
+                    row.Location = new Point(0, top); row.Size = new Size(184, 52);
                     row.Pick += delegate { if (host.SwitchAccountFrom(idx)) host.QueueRefresh(true); };
                     row.Delete += delegate { host.RemoveAccountFrom(idx); host.QueueRefresh(true); };
                     accListD.Controls.Add(row);
-                    top += 54;
+                    top += 58;
                 }
             }
         }
