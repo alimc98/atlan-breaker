@@ -1645,6 +1645,7 @@ static class UiText
     public static string ReRegister { get { return IsFa ? "ثبت دوباره IP" : "Register IP again"; } }
     public static string TestConn { get { return IsFa ? "تست اتصال" : "Test connection"; } }
     public static string AddAccount { get { return IsFa ? "افزودن" : "Add"; } }
+    public static string Cancel { get { return IsFa ? "انصراف" : "Cancel"; } }
     public static string Paste { get { return IsFa ? "چسباندن" : "Paste"; } }
     public static string AccountLink { get { return IsFa ? "لینک حساب" : "Account link"; } }
     public static string Accounts { get { return IsFa ? "حساب‌ها" : "Accounts"; } }

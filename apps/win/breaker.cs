@@ -875,8 +875,8 @@ class CompactForm : Form
     InfoBar noteBar, errBar;
     Label lblTimer, lblServer, lblDown, lblUp, lblPing, lblIP, lblReg, lblDetail, lblSession, lblAccount;
     PowerToggle power;
-    FluentButton btnRestore, btnRecheck, btnAddLink, btnTestLink, btnPasteLink;
-    FluentTextBox txtLink;
+    FluentButton btnRestore, btnRecheck, btnTestLink, bShowAdd;
+    public AddAccountDialog addDlg;
     Panel accList;
     Panel modeDashboard, modeCompact, modeMini;
     Dictionary<string, object> settings;
@@ -966,18 +966,15 @@ class CompactForm : Form
         langRefreshers.Add(delegate { accCard.Title = UiText.Accounts; accCard.Invalidate(); });
         Controls.Add(accCard);
         lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblAccount.ForeColor = Theme.Text2; lblAccount.Location = new Point(16, 44); lblAccount.AutoSize = true; lblAccount.AutoEllipsis = true; lblAccount.BackColor = Theme.Card; accCard.Controls.Add(lblAccount);
-        accList = new FlatScrollPanel(); accList.Location = new Point(14, 62); accList.Size = new Size(352, 100); accList.BackColor = Theme.Card; accCard.Controls.Add(accList);
-        Label capLink = new Label(); capLink.Text = UiText.AccountLink; capLink.Font = Theme.FontAuto(capLink.Text, 9.5f, FontStyle.Bold); capLink.ForeColor = Theme.Text; capLink.Location = new Point(16, 166); capLink.AutoSize = true; capLink.BackColor = Theme.Card; accCard.Controls.Add(capLink);
+        accList = new FlatScrollPanel(); accList.Location = new Point(14, 62); accList.Size = new Size(352, 92); accList.BackColor = Theme.Card; accCard.Controls.Add(accList);
+        Label capLink = new Label(); capLink.Text = UiText.AccountLink; capLink.Font = Theme.FontAuto(capLink.Text, 9.5f, FontStyle.Bold); capLink.ForeColor = Theme.Text; capLink.Location = new Point(16, 160); capLink.AutoSize = true; capLink.BackColor = Theme.Card; accCard.Controls.Add(capLink);
         langRefreshers.Add(delegate { SetCap(capLink, UiText.AccountLink); });
-        txtLink = new FluentTextBox(); txtLink.Placeholder = UiText.Paste; txtLink.Location = new Point(16, 184); txtLink.Size = new Size(112, 34); accCard.Controls.Add(txtLink);
-        langRefreshers.Add(delegate { txtLink.Placeholder = UiText.Paste; });
-        btnPasteLink = new FluentButton(); btnPasteLink.Text = UiText.Paste; btnPasteLink.IconKind = "link"; btnPasteLink.Variant = FluentButtonVariant.Standard; btnPasteLink.Location = new Point(136, 184); btnPasteLink.Size = new Size(112, 34);
-        btnPasteLink.Click += delegate { try { txtLink.Text = Clipboard.GetText(); txtLink.Focus(); } catch { } }; accCard.Controls.Add(btnPasteLink);
-        btnAddLink = new FluentButton(); btnAddLink.Text = UiText.AddAccount; btnAddLink.Variant = FluentButtonVariant.Accent; btnAddLink.IconKind = "add"; btnAddLink.Location = new Point(256, 184); btnAddLink.Size = new Size(108, 34);
-        btnAddLink.Click += delegate { AddLinkFromBox(); }; accCard.Controls.Add(btnAddLink);
-        Label helpLink = new Label(); helpLink.Text = UiText.LinkHelp; helpLink.Font = Theme.FontAuto(helpLink.Text, 8.5f, FontStyle.Regular); helpLink.ForeColor = Theme.Text2; helpLink.Location = new Point(16, 220); helpLink.AutoSize = true; helpLink.BackColor = Theme.Card; accCard.Controls.Add(helpLink);
+        bShowAdd = new FluentButton(); bShowAdd.Text = UiText.AddAccount; bShowAdd.Variant = FluentButtonVariant.Accent; bShowAdd.IconKind = "add"; bShowAdd.Location = new Point(16, 182); bShowAdd.Size = new Size(348, 36);
+        bShowAdd.Click += delegate { ShowAddDialog(); }; accCard.Controls.Add(bShowAdd);
+        langRefreshers.Add(delegate { bShowAdd.Text = UiText.AddAccount; });
+        Label helpLink = new Label(); helpLink.Text = UiText.LinkHelp; helpLink.Font = Theme.FontAuto(helpLink.Text, 8.5f, FontStyle.Regular); helpLink.ForeColor = Theme.Text2; helpLink.Location = new Point(16, 222); helpLink.AutoSize = true; helpLink.BackColor = Theme.Card; accCard.Controls.Add(helpLink);
         langRefreshers.Add(delegate { SetCap(helpLink, UiText.LinkHelp); });
-        btnTestLink = new FluentButton(); btnTestLink.Text = UiText.TestConn; btnTestLink.IconKind = "test"; btnTestLink.Variant = FluentButtonVariant.Standard; btnTestLink.Location = new Point(16, 236); btnTestLink.Size = new Size(348, 30);
+        btnTestLink = new FluentButton(); btnTestLink.Text = UiText.TestConn; btnTestLink.IconKind = "test"; btnTestLink.Variant = FluentButtonVariant.Standard; btnTestLink.Location = new Point(16, 240); btnTestLink.Size = new Size(348, 30);
         btnTestLink.Click += delegate { RunTestUi(); }; accCard.Controls.Add(btnTestLink);
         noteBar = new InfoBar(); noteBar.Location = new Point(20, y + 292); noteBar.Size = new Size(380, 36); Controls.Add(noteBar);
         y = y + 328;
@@ -1038,7 +1035,7 @@ class CompactForm : Form
         langSwitch.LangChanged += delegate { ApplyLanguage(); };
         header.Controls.Add(langSwitch);
         langSwitch.BringToFront();
-        langRefreshers.Add(delegate { btnPasteLink.Text = UiText.Paste; btnAddLink.Text = UiText.AddAccount; btnTestLink.Text = UiText.TestConn; btnRecheck.Text = UiText.ReRegister; btnRestore.Text = UiText.Restore; });
+        langRefreshers.Add(delegate { btnTestLink.Text = UiText.TestConn; btnRecheck.Text = UiText.ReRegister; btnRestore.Text = UiText.Restore; });
 
         // tray
         tray = new NotifyIcon();
@@ -1284,22 +1281,11 @@ class CompactForm : Form
         finally { }
     }
 
-    void AddLinkFromBox()
+    public void ShowAddDialog()
     {
-        string msg;
-        string raw = txtLink.RealText;
-        if (svc.AddAccountByLink(raw, out msg))
-        {
-            txtLink.Clear();
-            noteBar.ShowOk(UiText.MapServiceMessage(msg));
-            QueueRefresh(true);
-        }
-        else
-        {
-            noteBar.ShowError(UiText.MapServiceMessage(msg));
-            txtLink.Focus();
-        }
-        UpdateUi();
+        if (addDlg == null || addDlg.IsDisposed) addDlg = new AddAccountDialog(this);
+        addDlg.ResetForShow();
+        if (addDlg.ShowDialog(this) == DialogResult.OK) QueueRefresh(true);
     }
 
     void RunTestUi()
@@ -1488,6 +1474,7 @@ class CompactForm : Form
         if (mini != null) { ApplyFormDirection(mini); mini.Invalidate(true); }
         if (dash != null) { ApplyFormDirection(dash); dash.Invalidate(true); }
         if (settingsForm != null) { ApplyFormDirection(settingsForm); settingsForm.Invalidate(true); }
+        if (addDlg != null && !addDlg.IsDisposed) { ApplyFormDirection(addDlg); addDlg.Invalidate(true); }
         foreach (Action a in langRefreshers) { try { a(); } catch { } }
         UpdateUi();
     }
@@ -1571,6 +1558,7 @@ class CompactForm : Form
         if (mini != null) mini.Close();
         if (dash != null) dash.Close();
         if (settingsForm != null) settingsForm.Close();
+        if (addDlg != null && !addDlg.IsDisposed) addDlg.Close();
         if (tickTimer != null) tickTimer.Stop();
         if (uiTimer != null) uiTimer.Stop();
     }
@@ -1894,7 +1882,6 @@ class DashboardForm : Form
     Label lblSessBig, lblSessSub, lblIPD, lblRegD, lblMapSub, lblTip2, lblSrvMs, lblSrvState, lblDetailD;
     Label lblElevD, lblSideStatus, lblChartMax, lblAccD, lblTestD;
     FluentButton btnConnectD;
-    FluentTextBox txtLinkD;
     SparkCtrl sparkD, sparkU, sparkP;
     ChartCtrl chart;
     System.Windows.Forms.Timer uiT;
@@ -2298,23 +2285,19 @@ class DashboardForm : Form
     void BuildAccountsCard(FluentCard card)
     {
         // 240h card; face bottom = 240-17 = 223. Internals end inside:
-        // lblAccD y40/18, list y62-158 (96, 2 rows visible), field row
-        // y166 h36 (field 112 + Add 84 + test icon-button 40, gaps 6/6),
-        // feedback lblTestD y198 h16 -> ends 214, 9px above face bottom.
-        // Test is icon-only (40x36; FluentButton empty-Text branch draws
-        // glyph centered, theme.cs) — separate full-width test row plus
-        // lblAccD/96/36/36/32 does not fit with gaps 8 (204 > 187).
+        // lblAccD y40/18, list y62-158 (96, 2 rows visible), button row
+        // y164 h36 (Add 200 + test icon-button 46, gap 6), feedback
+        // lblTestD y204 h16 -> ends 220, 3px above face bottom.
+        // Add opens the shared AddAccountDialog (field lives there).
         lblAccD = LabW(card, 16, 40, 252, 18, "", 8.5f, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.Card; lblAccD.AutoEllipsis = true;
         accListD = new FlatScrollPanel(); accListD.Location = new Point(16, 62); accListD.Size = new Size(252, 96); accListD.BackColor = Theme.Card; card.Controls.Add(accListD);
-        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 166); txtLinkD.Size = new Size(112, 36); txtLinkD.Enter += delegate { AddDashLink(); }; card.Controls.Add(txtLinkD);
-        host.RegisterLangRefresher(delegate { txtLinkD.Placeholder = UiText.Paste; });
-        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(134, 166); bAddD.Size = new Size(84, 36);
-        bAddD.Click += delegate { AddDashLink(); }; card.Controls.Add(bAddD);
-        FluentButton bTestD = new FluentButton(); bTestD.Text = ""; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(224, 166); bTestD.Size = new Size(40, 36); bTestD.AccessibleName = UiText.TestConn;
+        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(16, 164); bAddD.Size = new Size(200, 36);
+        bAddD.Click += delegate { host.ShowAddDialog(); }; card.Controls.Add(bAddD);
+        FluentButton bTestD = new FluentButton(); bTestD.Text = ""; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(222, 164); bTestD.Size = new Size(46, 36); bTestD.AccessibleName = UiText.TestConn;
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; card.Controls.Add(bTestD);
         System.Windows.Forms.ToolTip toolTipD = new System.Windows.Forms.ToolTip(); toolTipD.SetToolTip(bTestD, UiText.TestConn);
         host.RegisterLangRefresher(delegate { bAddD.Text = UiText.AddAccount; toolTipD.SetToolTip(bTestD, UiText.TestConn); bTestD.AccessibleName = UiText.TestConn; });
-        lblTestD = LabW(card, 16, 198, 252, 16, "", 8.5f, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.Card; lblTestD.AutoEllipsis = true;
+        lblTestD = LabW(card, 16, 204, 252, 16, "", 8.5f, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.Card; lblTestD.AutoEllipsis = true;
     }
 
     void SyncDashCombo()
@@ -2347,13 +2330,6 @@ class DashboardForm : Form
             }
         }
         finally { }
-    }
-
-    void AddDashLink()
-    {
-        string msg;
-        if (host.AddAccountFrom(txtLinkD.RealText, out msg)) { txtLinkD.Clear(); lblTestD.Text = UiText.MapServiceMessage(msg); host.QueueRefresh(true); }
-        else lblTestD.Text = UiText.MapServiceMessage(msg);
     }
 
     int cChartWidth() { return 356; }
@@ -2609,6 +2585,156 @@ class SettingsForm : Form
         // Settings never truly closes the app; hide instead (host tray owns lifetime).
         if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; SavePos(); Hide(); return; }
         base.OnFormClosing(e);
+    }
+}
+
+// Add-account dialog: wide link field + Paste/Add/Cancel. Shared by Compact
+// and Dashboard; host owns the single lazy instance (addDlg). Feedback stays
+// in-dialog (lblMsg); OK bubbles to host (QueueRefresh + UpdateUi paths).
+class AddAccountDialog : Form
+{
+    CompactForm host;
+    FluentTextBox txtDlg;
+    FluentButton btnPasteDlg, btnAddDlg, btnCancelDlg;
+    Label capDlg, helpDlg, lblMsg, nameDlg;
+    FluentCard cardDlg;
+
+    public AddAccountDialog(CompactForm hostForm)
+    {
+        host = hostForm;
+        Text = "Atlan Breaker";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        ClientSize = new Size(420, 280);
+        MinimumSize = new Size(428, 311);
+        MaximumSize = new Size(2000, 2000);
+        MaximizeBox = false; MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterParent;
+        BackColor = Theme.Bg;
+        Font = Theme.Font(11, FontStyle.Regular);
+        ShowInTaskbar = false;
+        CompactForm.ApplyFormDirection(this);
+
+        // header (mirrors SettingsForm header, h58)
+        Panel header = new Panel(); header.Dock = DockStyle.Top; header.Height = 58; header.BackColor = Theme.SideBg;
+        Panel mark = new Panel(); mark.Location = new Point(16, 11); mark.Size = new Size(36, 36); mark.BackColor = Color.Transparent;
+        mark.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle mr = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
+            using (GraphicsPath pp = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, Theme.RadBtn))
+            using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp);
+            Font f = Theme.Font(11, FontStyle.Bold); // cached, not owned
+            using (SolidBrush b = new SolidBrush(Theme.OnAccent))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString("AB", f, b, mr, sf);
+            }
+        };
+        header.Controls.Add(mark);
+        nameDlg = new Label(); nameDlg.Text = UiText.AppTitle; nameDlg.Font = Theme.FontAuto(nameDlg.Text, 14, FontStyle.Bold);
+        nameDlg.ForeColor = Theme.Text; nameDlg.BackColor = Theme.SideBg;
+        nameDlg.Location = new Point(60, 8); nameDlg.AutoSize = true; header.Controls.Add(nameDlg);
+        Label tagDlg = new Label(); tagDlg.Text = AtlanCore.DnsHost; tagDlg.Font = Theme.Font(9, FontStyle.Regular);
+        tagDlg.ForeColor = Theme.Text2; tagDlg.BackColor = Theme.SideBg;
+        tagDlg.Location = new Point(60, 34); tagDlg.AutoSize = true; header.Controls.Add(tagDlg);
+        FluentButton btnClose = new FluentButton();
+        btnClose.Text = "x"; btnClose.Variant = FluentButtonVariant.Subtle;
+        btnClose.Font = Theme.Font(11, FontStyle.Bold);
+        btnClose.Location = new Point(ClientSize.Width - 52, 11); btnClose.Size = new Size(36, 36);
+        btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnClose.Click += delegate { DialogResult = DialogResult.Cancel; };
+        header.Controls.Add(btnClose);
+        btnClose.BringToFront();
+        Controls.Add(header);
+
+        // body card: heading, wide field (h40, full inner width), help,
+        // feedback, buttons row. Card (20,74,380,190); face bottom =
+        // 74+190-7 = 257; contents end 250.
+        cardDlg = new FluentCard(); cardDlg.Location = new Point(20, 74); cardDlg.Size = new Size(380, 190);
+        cardDlg.Title = "";
+        Controls.Add(cardDlg);
+
+        capDlg = new Label(); capDlg.Text = UiText.AccountLink; capDlg.Font = Theme.FontAuto(capDlg.Text, 9.5f, FontStyle.Bold);
+        capDlg.ForeColor = Theme.Text; capDlg.BackColor = Theme.Card;
+        capDlg.Location = new Point(16, 40); capDlg.AutoSize = true; cardDlg.Controls.Add(capDlg);
+
+        txtDlg = new FluentTextBox(); txtDlg.Placeholder = UiText.Paste;
+        txtDlg.Font = Theme.FontAuto(UiText.Paste, 10.5f, FontStyle.Regular);
+        txtDlg.Location = new Point(16, 62); txtDlg.Size = new Size(348, 40);
+        txtDlg.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { TryAdd(); e.Handled = true; } };
+        cardDlg.Controls.Add(txtDlg);
+        // BackColor for h40 field: FluentTextBox paints its own bounds;
+        // anchor so RTL container flip keeps it full inner width.
+        txtDlg.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+
+        helpDlg = new Label(); helpDlg.Text = UiText.LinkHelp; helpDlg.Font = Theme.FontAuto(helpDlg.Text, 8.5f, FontStyle.Regular);
+        helpDlg.ForeColor = Theme.Text2; helpDlg.BackColor = Theme.Card;
+        helpDlg.Location = new Point(16, 106); helpDlg.AutoSize = true; cardDlg.Controls.Add(helpDlg);
+
+        lblMsg = new Label(); lblMsg.Text = "";
+        lblMsg.Font = Theme.FontAuto("", 9f, FontStyle.Regular); lblMsg.ForeColor = Theme.Text2;
+        lblMsg.Location = new Point(16, 122); lblMsg.Size = new Size(348, 18); lblMsg.AutoEllipsis = true; lblMsg.BackColor = Theme.Card;
+        cardDlg.Controls.Add(lblMsg);
+
+        btnPasteDlg = new FluentButton(); btnPasteDlg.Text = UiText.Paste; btnPasteDlg.IconKind = "link"; btnPasteDlg.Variant = FluentButtonVariant.Standard;
+        btnPasteDlg.Location = new Point(16, 144); btnPasteDlg.Size = new Size(112, 36);
+        btnPasteDlg.Click += delegate { try { txtDlg.Text = Clipboard.GetText(); txtDlg.Focus(); } catch { } };
+        cardDlg.Controls.Add(btnPasteDlg);
+
+        btnAddDlg = new FluentButton(); btnAddDlg.Text = UiText.AddAccount; btnAddDlg.IconKind = "add"; btnAddDlg.Variant = FluentButtonVariant.Accent;
+        btnAddDlg.Location = new Point(134, 144); btnAddDlg.Size = new Size(112, 36);
+        btnAddDlg.Click += delegate { TryAdd(); };
+        cardDlg.Controls.Add(btnAddDlg);
+
+        btnCancelDlg = new FluentButton(); btnCancelDlg.Text = UiText.Cancel; btnCancelDlg.Variant = FluentButtonVariant.Standard;
+        btnCancelDlg.Location = new Point(252, 144); btnCancelDlg.Size = new Size(112, 36);
+        btnCancelDlg.Click += delegate { DialogResult = DialogResult.Cancel; };
+        cardDlg.Controls.Add(btnCancelDlg);
+
+        host.RegisterLangRefresher(delegate
+        {
+            CompactForm.SetCap(capDlg, UiText.AccountLink);
+            CompactForm.SetCap(helpDlg, UiText.LinkHelp);
+            CompactForm.SetCap(nameDlg, UiText.AppTitle);
+            if (txtDlg != null) txtDlg.Placeholder = UiText.Paste;
+            if (btnPasteDlg != null) btnPasteDlg.Text = UiText.Paste;
+            if (btnAddDlg != null) btnAddDlg.Text = UiText.AddAccount;
+            if (btnCancelDlg != null) btnCancelDlg.Text = UiText.Cancel;
+            Invalidate(true);
+        });
+
+        KeyPreview = true;
+        KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; e.Handled = true; }
+        };
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); txtDlg.Focus(); };
+        Load += delegate { UiFix.Fix(this); };
+    }
+
+    public void ResetForShow()
+    {
+        CompactForm.ApplyFormDirection(this);
+        if (txtDlg != null) txtDlg.Clear();
+        if (lblMsg != null) { lblMsg.Text = ""; lblMsg.ForeColor = Theme.Text2; }
+        DialogResult = DialogResult.None;
+    }
+
+    void TryAdd()
+    {
+        string msg;
+        if (host.AddAccountFrom(txtDlg.RealText, out msg))
+        {
+            if (lblMsg != null) { lblMsg.Text = UiText.MapServiceMessage(msg); lblMsg.ForeColor = Theme.Ok; }
+            DialogResult = DialogResult.OK;
+        }
+        else
+        {
+            if (lblMsg != null) { lblMsg.Text = UiText.MapServiceMessage(msg); lblMsg.ForeColor = Theme.Err; lblMsg.Font = Theme.FontAuto(lblMsg.Text, 9f, FontStyle.Regular); }
+            txtDlg.Focus();
+        }
     }
 }
 
