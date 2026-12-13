@@ -19,7 +19,11 @@ $cscArgs = @(
     "/reference:System.Drawing.dll",
     "/reference:System.Windows.Forms.dll",
     "/reference:System.Web.dll",
-    "/resource:$(Join-Path $dir 'Vazirmatn.ttf'),AtlanFont.ttf"
+    "/resource:$(Join-Path $dir 'Vazirmatn.ttf'),AtlanFont.ttf",
+    "/resource:$(Join-Path $dir 'assets\logo-on-dark.png'),LogoOnDark.png",
+    "/resource:$(Join-Path $dir 'assets\logo-on-light.png'),LogoOnLight.png",
+    "/resource:$(Join-Path $dir 'assets\logo-mono-on-dark.png'),LogoMonoOnDark.png",
+    "/resource:$(Join-Path $dir 'assets\logo-mono-on-light.png'),LogoMonoOnLight.png"
 )
 if (Test-Path (Join-Path $dir "icon.ico")) {
     $cscArgs += "/win32icon:$(Join-Path $dir 'icon.ico')"

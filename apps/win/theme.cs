@@ -36,7 +36,7 @@ static class Theme
     public static Color Text, Text2, Accent, AccentHover, OnAccent, AccentText;
     public static Color Ok, OkWeak, Warn, WarnWeak, Err, ErrWeak, Info, Bar;
     // Extra series/UI tokens shared by painters + controls (Task 2+).
-    public static Color Violet, AccentWeak;
+    public static Color Violet, AccentWeak, CardGradTop, CardGradBottom;
 
     // ---- shape / spacing (Fluent) ----
     public const int RadCard = 12;
@@ -81,6 +81,48 @@ static class Theme
     static readonly Dictionary<string, Font> _fontCache = new Dictionary<string, Font>();
     // MDL2-fallback glyph probe results per kind (true = missing/tofu).
     static readonly Dictionary<string, bool> _glyphMissing = new Dictionary<string, bool>();
+    // Embedded logo bitmaps (process lifetime, never disposed). Both theme
+    // variants cached lazily so a theme switch needs no reload.
+    static Bitmap _logoDark, _logoLight, _logoMonoDark, _logoMonoLight;
+    static bool _logoTried, _logoMonoTried;
+    static Bitmap LoadLogoRes(string resName)
+    {
+        try
+        {
+            using (Stream s = typeof(Theme).Assembly.GetManifestResourceStream(resName))
+            {
+                if (s == null) return null;
+                return new Bitmap(s);
+            }
+        }
+        catch { return null; }
+    }
+    public static Bitmap LogoBitmap
+    {
+        get
+        {
+            if (!_logoTried)
+            {
+                _logoDark = LoadLogoRes("LogoOnDark.png");
+                _logoLight = LoadLogoRes("LogoOnLight.png");
+                _logoTried = true;
+            }
+            return IsDark ? _logoDark : _logoLight;
+        }
+    }
+    public static Bitmap LogoMonoBitmap
+    {
+        get
+        {
+            if (!_logoMonoTried)
+            {
+                _logoMonoDark = LoadLogoRes("LogoMonoOnDark.png");
+                _logoMonoLight = LoadLogoRes("LogoMonoOnLight.png");
+                _logoMonoTried = true;
+            }
+            return IsDark ? _logoMonoDark : _logoMonoLight;
+        }
+    }
 
     public static void Load()
     {
@@ -210,6 +252,8 @@ static class Theme
             Bar = C("#3B3B3B");
             Violet = C("#B394FF"); // lightened for >=4.5:1 text on dark Card (was #9A6BF5 ~3.9:1)
             AccentWeak = Color.FromArgb(38, 37, 99, 235); // rgba(37,99,235,.15)
+            // Dark: CardAlt lighter than Card -> top lighter, bottom one step deeper.
+            CardGradTop = CardAlt; CardGradBottom = Card;
         }
         else
         {
@@ -236,6 +280,8 @@ static class Theme
             Bar = C("#E6E6E6");
             Violet = C("#7C4DDB"); // darkened for >=4.5:1 text value on light Card (was #9A6BF5 ~3.6:1)
             AccentWeak = C("#D9E4FC");
+            // Light: Card white lighter than CardAlt -> top lighter, bottom one step deeper.
+            CardGradTop = Card; CardGradBottom = CardAlt;
         }
     }
 
@@ -718,7 +764,16 @@ class FluentButton : Button
         }
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(body.X, body.Y, body.Width, body.Height, rad))
         {
-            if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p); }
+            if (fill.A > 0)
+            {
+                // Vertical gradient: accent Accent->AccentHover (flat at hover/down),
+                // standard CardGradTop->CardGradBottom. Press tint overlays after.
+                Color gTop = fill, gBot = fill;
+                if (Enabled && Variant == FluentButtonVariant.Accent && !hover && !down) { gTop = Theme.Accent; gBot = Theme.AccentHover; }
+                else if (Enabled && Variant == FluentButtonVariant.Standard && !down) { gTop = Theme.CardGradTop; gBot = Theme.CardGradBottom; if (hover) { gTop = LerpColor(gTop, Theme.Text, 0.06); gBot = LerpColor(gBot, Theme.Text, 0.06); } }
+                if (gTop == gBot) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p); }
+                else using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(body, gTop, gBot, System.Drawing.Drawing2D.LinearGradientMode.Vertical)) g.FillPath(gb, p);
+            }
             if (Enabled && pressStep > 0)
             {
                 Color dark = Variant == FluentButtonVariant.Accent ? Theme.AccentHover : Color.Black;
@@ -949,6 +1004,31 @@ class FluentSwitch : Control
     protected override void Dispose(bool d) { if (d && slideTimer != null) slideTimer.Dispose(); base.Dispose(d); }
 }
 
+// Logo image control: paints Theme logo bitmap (full lockup or monogram)
+// per-paint by theme, aspect-preserved Zoom into client rect. Never disposes
+// cached bitmap. Invalidate via tree walk on theme/lang switch repaints.
+class LogoPicture : Control
+{
+    public bool Mono;
+    public LogoPicture() { TabStop = false; SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true); BackColor = Color.Transparent; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Bitmap bmp = Mono ? Theme.LogoMonoBitmap : Theme.LogoBitmap;
+        if (bmp == null) return;
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        Rectangle cr = ClientRectangle;
+        float scale = Math.Min((float)cr.Width / bmp.Width, (float)cr.Height / bmp.Height);
+        int dw = Math.Max(1, (int)(bmp.Width * scale));
+        int dh = Math.Max(1, (int)(bmp.Height * scale));
+        Rectangle dst = new Rectangle((cr.Width - dw) / 2, (cr.Height - dh) / 2, dw, dh);
+        g.DrawImage(bmp, dst);
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
 class FluentCard : Panel
 {
     // When true, body paints edge-to-edge (no shadow inset) — for tiny
@@ -1001,7 +1081,7 @@ class FluentCard : Panel
         Color edgeCol = Theme.IsDark ? Theme.Stroke : Theme.CardEdgeLight;
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadCard))
         {
-            using (SolidBrush b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
+            using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(r, Theme.CardGradTop, Theme.CardGradBottom, System.Drawing.Drawing2D.LinearGradientMode.Vertical)) g.FillPath(gb, p);
             using (Pen pen = new Pen(edgeCol)) g.DrawPath(pen, p);
         }
         if (Title != null && Title.Length > 0)
@@ -1668,16 +1748,14 @@ static class UiText
     public static string NeedsAdmin { get { return IsFa ? "تغییر DNS نیاز به مدیر دارد" : "DNS change needs administrator"; } }
     public static string ServerReplying { get { return IsFa ? "سرور پاسخ می‌دهد" : "Server is replying"; } }
     public static string ServerNoReply { get { return IsFa ? "سرور پاسخی نداد" : "Server did not reply"; } }
-    public static string Tagline { get { return IsFa ? "اتلس بریکر" : "Break the Barriers"; } }
-    public static string AppTitle { get { return IsFa ? "اتلس بریکر" : "Atlan Breaker"; } }
+    public static string Tagline { get { return IsFa ? "Break the Barriers" : "Break the Barriers"; } }
+    public static string AppTitle { get { return IsFa ? "Atlan Breaker" : "Atlan Breaker"; } }
     public static string SettingsTitle { get { return IsFa ? "تنظیمات" : "Settings"; } }
     public static string Appearance { get { return IsFa ? "ظاهر" : "Appearance"; } }
     public static string ThemeAuto { get { return IsFa ? "خودکار" : "Auto"; } }
     public static string ThemeLight { get { return IsFa ? "روشن" : "Light"; } }
     public static string ThemeDark { get { return IsFa ? "تیره" : "Dark"; } }
     public static string Startup { get { return IsFa ? "شروع برنامه" : "Startup"; } }
-    // Compact label used in Startup card (278px slot; AutoEllipsis on).
-    public static string AnnounceOnStartShort { get { return IsFa ? "ثبت خودکار IP" : "Auto-register IP"; } }
     public static string RememberWindow { get { return IsFa ? "حفظ مد پنجره" : "Remember window"; } }
     public static string VersionText { get { return IsFa ? "v2.0" : "v2.0"; } }
     public static string Exit { get { return IsFa ? "خروج" : "Exit"; } }
