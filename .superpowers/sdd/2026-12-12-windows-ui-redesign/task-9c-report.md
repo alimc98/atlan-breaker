@@ -81,3 +81,48 @@ Hard-coded colors in breaker.cs paints: grep `FromHtml` → **none** (only `Puls
 
 ## Commit
 See git log: `feat(win): polish4C halo fix, accounts card relocation, dark contrast` (this report committed with it).
+
+## Fix round — Polish 4 review findings (2026-12-13)
+
+**Scope:** `apps/win/theme.cs` + `apps/win/breaker.cs` only. C# 5 throughout. Temp-out build only; owner exe (pid 21032) never killed, confirmed alive after.
+
+### 1. HIGH — LangSwitch mouse inverted in EN mode (theme.cs)
+- Root cause: `FaOnRight = UiText.IsFa`; click handler mapped right cell → `SetFa(FaOnRight)`. In EN mode right cell returned `SetFa(false)` — clicking فارسی did nothing (already EN). Paint was correct (left=EN, right=فارسی, selected follows `UiText.IsFa`).
+- Fix: removed `FaOnRight`; click mapping now absolute — left cell `SetFa(false)`, right cell `SetFa(true)` in both modes. Paint selected logic unchanged (verified in FA/EN screenshots: فارسی selected right in FA, EN selected left in EN).
+- Live proof: EN-seeded Compact, synthetic click (mouse_event/SetCursorPos) on right half → `atlan-breaker.json` rewritten `lang:"en"` → `lang:"fa"`; post-click screenshot shows full FA UI with فارسی selected. Harness reliable this round.
+
+### 2. MED — Compact Accounts card title never refreshed (breaker.cs)
+- `accCard.Title` set once at construction; `accCardRef` stored, never read.
+- Fix: refresher added at card creation (`accCard.Title = UiText.Accounts; accCard.Invalidate();`); `accCardRef` field deleted (now unused). Dashboard `cAccCard` title already had a refresher (kept).
+
+### 3. MED — Container-level mirroring (breaker.cs `ApplyFormDirection`)
+- Extended: `ApplyContainerDirection` walks each form's control tree (Compact host calls it for itself/mini/dash/settings via existing `ApplyFormDirection` sites) and sets `RightToLeftLayout` on descendant containers when FA.
+- **Framework limit found by probe:** `RightToLeftLayout` exists only on `Form` in .NET Framework — `ScrollableControl`/`Panel` expose `RightToLeft` only (reflection-verified). Direct assignment does not compile (CS1061). Walk therefore uses reflection `TrySetRtlLayout`: sets the property where present (Form subclasses / future runtimes), no-op on plain Panels. Practical effect on this csc target: nested Panels keep LTR child coords, form-level flip still mirrors each container as a whole (the pre-existing behavior). No double-mirror artifacts possible on Framework; screenshots confirm FA sidebar/content layout unchanged and clean. If the app is ever retargeted to a runtime exposing Panel `RightToLeftLayout`, the walk activates automatically — skips below then matter.
+- Skips (for that future activation + safety): `FlatScrollPanel` (scroll viewport), `AccountRow` (own paint mirrors), `LangSwitch` (fixed order), `TextBoxBase`/`FluentTextBox`, and the Perf-card `track`/`barFill` pair (named `track`/`barFill` this round) whose fill must stay anchored to the track edge. Hand-painted children (glyphs/charts/marks) have no child controls — flip is a no-op for paint, verified in screenshots (header mark, stat dividers, sidebar, accounts card all render correctly in FA).
+- Child forms are separate Forms — each walked separately via existing `ApplyFormDirection(this/mini/dash/settingsForm)` calls.
+
+### 4. LOW — Dashboard accounts viewport 1 row (breaker.cs)
+- Chosen option: card 200h → **216h**, list 48px → **96px** (2 rows of 44h @ pitch 50), errBarD + lblElevD shifted +16 (628 → 644; bottom margin to 800 client still fine).
+- Internals: lblAccD y34/14, list y50/96, field+Add y150/32, feedback y184/12, test button y196 — at full 30px it straddled the face bottom (screenshot-verified clip in FA+EN), so **test button squeezed to 19px** (ends y215, fully on-face). Trade-off: shorter test button; if owner wants full height, grow card to ~240 instead (noted in code comment). All controls kept; `RunTestFromDashboard` handler unchanged.
+
+### 5. LOW — Violet dark contrast ~3.9:1 (theme.cs)
+- Dark `Violet #9A6BF5` → **`#B394FF`**: 5.80:1 on dark Card `#2B2B2B`, 7.20:1 on Bg `#17191D`, 4.59:1 on CardAlt2 (computed, sRGB luminance).
+- Light pair checked: `#9A6BF5` on white Card was only 3.62:1 → light `Violet` → **`#7C4DDB`**: 5.33:1 on white. Upload stat values/legend/sparkline use the token, so both modes now pass ≥4.5:1 for text use.
+
+### 6. LOW — dead code
+- `accCardRef` deleted (see #2). `cSessCard` nil-check comment branch (old line ~2067) removed. `cSessCard` field itself kept (still assigned; harmless, flagged for owner if they want it dropped too).
+
+### Verification
+- **Build:** `powershell -ExecutionPolicy Bypass -File apps/win/build.ps1 -Out $TEMP/AtlanBreaker-polish4fix.exe` → exit 0, 399,360 bytes (only pre-existing CS0414 `LangSwitch.hover`). Owner exe pid 21032 alive after.
+- **Screenshots** (temp dirs, seeded `atlan-breaker.json`, exe + icon.ico copied):
+  - `ab4fix-fa-dash2.png` — FA dark dashboard: sidebar right, nav/icons right, LangSwitch top-left «EN | فارسی» فارسی selected, accounts card bottom-left with row + field/Add + test button on-face.
+  - `ab4fix-en-dash2.png` — EN dark dashboard: sidebar left, EN selected in pill, accounts card bottom-right, everything inside faces.
+  - `ab4fix-fa-compact.png` — FA dark compact: mirrored, single-lang Persian, فارسی selected; accounts title «حساب‌ها» present.
+  - `ab4fix-en-light-compact.png` — EN light compact: **halo unchanged** (soft bottom shadow only, no top/side dark halo); EN selected; violet upload value darker for contrast.
+  - `ab4fix-after-click.png` — post-click FA frame from the live EN→FA click test (see #1).
+- No `final` keyword slips; C# 5 only (reflection helper uses classic syntax).
+
+### Concerns
+1. Container mirroring is a **no-op for nested Panels on .NET Framework** (property is Form-only) — walk + skips are in place and activate automatically if retargeted; today the form-level flip carries FA mirroring, as before. Owner may want true nested RTL (e.g. sidebar-internal flip) via manual coordinate mirroring later — larger change, out of this fix scope.
+2. Dashboard test button is 19px tall to fit the 216h card with a 96px list; full-height option is card 240h (one-line change, noted in code).
+3. `LangSwitch.hover` CS0414 warning pre-existing, untouched.

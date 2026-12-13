@@ -208,7 +208,7 @@ static class Theme
             ErrWeak = C("#44272A");
             Info = C("#60A5FA");
             Bar = C("#3B3B3B");
-            Violet = C("#9A6BF5");
+            Violet = C("#B394FF"); // lightened for >=4.5:1 text on dark Card (was #9A6BF5 ~3.9:1)
             AccentWeak = Color.FromArgb(38, 37, 99, 235); // rgba(37,99,235,.15)
         }
         else
@@ -234,7 +234,7 @@ static class Theme
             ErrWeak = C("#FDE7E9");
             Info = C("#2563EB");
             Bar = C("#E6E6E6");
-            Violet = C("#9A6BF5");
+            Violet = C("#7C4DDB"); // darkened for >=4.5:1 text value on light Card (was #9A6BF5 ~3.6:1)
             AccentWeak = C("#D9E4FC");
         }
     }
@@ -1397,7 +1397,8 @@ class LangSwitch : Control
         LostFocus += delegate { Invalidate(); };
     }
 
-    bool FaOnRight { get { return UiText.IsFa; } } // visual order identical in both modes: EN left, فارسی right
+    // Visual order fixed in both modes: left cell always EN, right cell always FA.
+    // FaOnRight no longer used for hit mapping (was UiText.IsFa: inverted in EN mode).
 
     void SetFa(bool fa)
     {
@@ -1423,9 +1424,8 @@ class LangSwitch : Control
         Focus();
         Rectangle left, right;
         CellRects(out left, out right);
-        bool faRight = FaOnRight; // right cell = فارسی, left cell = EN
-        if (right.Contains(e.Location)) SetFa(faRight);
-        else if (left.Contains(e.Location)) SetFa(!faRight);
+        if (right.Contains(e.Location)) SetFa(true); // right cell always = FA
+        else if (left.Contains(e.Location)) SetFa(false); // left cell always = EN
     }
 
     protected override bool IsInputKey(Keys keyData)

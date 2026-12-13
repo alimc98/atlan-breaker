@@ -884,8 +884,6 @@ class CompactForm : Form
     LangSwitch langSwitch;
     public LangSwitch langSwitchMini;
     string modeDashText, modeCompactText, modeMiniText; // live mode-cell texts (paint closures read fields)
-    FluentCard accCardRef;
-
     public CompactForm(bool elevatedFlag, bool startMini, bool startDashFlag)
     {
         elevated = elevatedFlag; S.Elevated = elevatedFlag; startDash = startDashFlag;
@@ -965,7 +963,7 @@ class CompactForm : Form
         // account card (ui-ux-pro-max forms: heading, labeled field, helper text,
         // inline feedback; accounts as selectable rows, not a system dropdown)
         FluentCard accCard = new FluentCard(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 288); accCard.Title = UiText.Accounts;
-        accCardRef = accCard;
+        langRefreshers.Add(delegate { accCard.Title = UiText.Accounts; accCard.Invalidate(); });
         Controls.Add(accCard);
         lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblAccount.ForeColor = Theme.Text2; lblAccount.Location = new Point(16, 44); lblAccount.AutoSize = true; lblAccount.AutoEllipsis = true; lblAccount.BackColor = Theme.Card; accCard.Controls.Add(lblAccount);
         accList = new FlatScrollPanel(); accList.Location = new Point(14, 62); accList.Size = new Size(352, 100); accList.BackColor = Theme.Card; accCard.Controls.Add(accList);
@@ -1424,6 +1422,51 @@ class CompactForm : Form
             f.RightToLeftLayout = UiText.IsFa;
         }
         catch { }
+        // Container mirroring: every descendant container flips its child
+        // x-coords in FA so nested labels/buttons/cards read RTL too.
+        // Skips: FlatScrollPanel (scroll-viewport rows stay LTR-identical,
+        // x=0 full-width anyway), AccountRow (own paint handles mirroring),
+        // LangSwitch (fixed in both modes), FluentTextBox (TextBox layout:
+        // flipping moves caret/scroll in unexpected ways), track/barFill
+        // pair in Perf card (barFill width-set rides the track's left edge;
+        // nested flip would anchor it right and grow rightwards — visually
+        // wrong for a progress bar). Hand-painted children (glyphs, icons,
+        // charts) have no child controls, so the flip is a no-op for paint.
+        try { ApplyContainerDirection(f); } catch { }
+    }
+
+    static void TrySetRtlLayout(Control c, bool on)
+    {
+        // .NET Framework: RightToLeftLayout lives on Form only (reflection-
+        // verified: ScrollableControl/Panel expose RightToLeft but not
+        // RightToLeftLayout). Set it when present; harmless no-op otherwise
+        // (nested Panels then keep LTR child coords — form-level flip still
+        // mirrors the container as a whole, which is the fallback behavior).
+        try
+        {
+            System.Reflection.PropertyInfo pi = c.GetType().GetProperty("RightToLeftLayout");
+            if (pi != null && pi.CanWrite) pi.SetValue(c, on, null);
+        }
+        catch { }
+    }
+
+    static void ApplyContainerDirection(Control root)
+    {
+        foreach (Control c in root.Controls)
+        {
+            bool skip = c is FlatScrollPanel || c is AccountRow || c is LangSwitch
+                || c is System.Windows.Forms.TextBoxBase
+                || (c is Panel && !(c is FluentCard) && (c.Name == "track" || c.Name == "barFill"));
+            if (!skip && c.Controls.Count > 0)
+            {
+                // RightToLeftLayout is Form-only in .NET Framework; Panels
+                // expose only RightToLeft (ScrollableControl). Set via
+                // reflection so the call compiles on Framework csc and the
+                // nested flip applies wherever the property exists.
+                TrySetRtlLayout(c, UiText.IsFa);
+                ApplyContainerDirection(c);
+            }
+        }
     }
 
     public void RegisterLangRefresher(Action a)
@@ -2026,14 +2069,14 @@ class DashboardForm : Form
         cPerfCard = cPerf;
         Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Theme.Text);
         Lab(cPerf, 16, 58, AtlanCore.ServerIP, 9.5f, FontStyle.Regular, Theme.Text2);
-        Panel track = new Panel(); track.Location = new Point(16, 84); track.Size = new Size(256, 8); track.BackColor = Theme.Bar;
+        Panel track = new Panel(); track.Name = "track"; track.Location = new Point(16, 84); track.Size = new Size(256, 8); track.BackColor = Theme.Bar;
         track.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath p = Theme.RoundRect(0, 0, track.Width, track.Height, Theme.RadChip)) { using (SolidBrush b = new SolidBrush(track.BackColor)) g.FillPath(b, p); }
         };
         cPerf.Controls.Add(track);
-        barFill = new Panel(); barFill.Location = new Point(16, 84); barFill.Size = new Size(256, 8); barFill.BackColor = Theme.Ok;
+        barFill = new Panel(); barFill.Name = "barFill"; barFill.Location = new Point(16, 84); barFill.Size = new Size(256, 8); barFill.BackColor = Theme.Ok;
         barFill.Paint += delegate(object s, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -2046,13 +2089,15 @@ class DashboardForm : Form
 
         // Accounts card (bottom-right; replaced the SessionTraffic card,
         // whose data duplicates the Session card in the middle row).
-        FluentCard cAcc = Card(896, 416, 284, 200);
+        // Card +16h (200->216) to fit a 2-row account list; errBar/lblElev
+        // shifted down the same amount (see BuildAccountsCard layout).
+        FluentCard cAcc = Card(896, 416, 284, 216); // +16 vs 200; test btn fits w/ 19px squeeze (see BuildAccountsCard)
         cAcc.Title = UiText.Accounts;
         cAccCard = cAcc;
         BuildAccountsCard(cAcc);
 
-        errBarD = new InfoBar(); errBarD.Location = new Point(228, 628); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
-        lblElevD = Lab(this, 880, 628, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
+        errBarD = new InfoBar(); errBarD.Location = new Point(228, 644); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
+        lblElevD = Lab(this, 880, 644, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
 
         uiT = new System.Windows.Forms.Timer(); uiT.Interval = 1000;
         uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; };
@@ -2064,7 +2109,6 @@ class DashboardForm : Form
             if (cMapCard != null) cMapCard.Title = UiText.ServerPerf;
             if (cPerfCard != null) cPerfCard.Title = UiText.ServerPerf;
             if (cAccCard != null) cAccCard.Title = UiText.Accounts;
-            if (cSessCard != null) { /* session caption handled by its own refresher */ }
             if (langSwitchD != null) langSwitchD.Invalidate();
             Invalidate(true);
         });
@@ -2230,7 +2274,7 @@ class DashboardForm : Form
         string errMsg = UiText.MapServiceMessage(S.Error ?? "");
         if (errMsg.Length > 0) errBarD.ShowError(errMsg); else errBarD.Clear();
         lblElevD.Text = S.Elevated ? UiText.ElevatedNote : UiText.NeedsAdmin; lblElevD.Font = Theme.FontAuto(lblElevD.Text, lblElevD.Font.Size, lblElevD.Font.Style);
-        lblElevD.Location = new Point(1180 - lblElevD.Width, 628);
+        lblElevD.Location = new Point(1180 - lblElevD.Width, 644);
         lblSideStatus.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters); lblSideStatus.Font = Theme.FontAuto(lblSideStatus.Text, lblSideStatus.Font.Size, lblSideStatus.Font.Style);
         btnConnectD.Text = S.IsOn ? UiText.Disconnect : UiText.Connect;
         btnConnectD.Variant = S.IsOn ? FluentButtonVariant.Standard : FluentButtonVariant.Accent;
@@ -2252,16 +2296,22 @@ class DashboardForm : Form
     Panel accListD;
     void BuildAccountsCard(FluentCard card)
     {
+        // 2-row list (96px) in 216h card. Fit: lblAccD y34/14, list y50/96,
+        // field+Add y150 h32, feedback y184/12, test y196/19 -> ends 215.
+        // Screenshots (ab4fix-fa-dash2, ab4fix-en-dash2): 30px test button
+        // at y196 straddled the face bottom; squeezing to 19px puts it
+        // fully on-face. Card stays 216 (+16 vs 200); errBar/lblElev +16.
+        // Trade-off: shorter test button (icon+text still legible).
         lblAccD = LabW(card, 16, 34, 252, 14, "", 8.5f, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.Card; lblAccD.AutoEllipsis = true;
-        accListD = new FlatScrollPanel(); accListD.Location = new Point(16, 50); accListD.Size = new Size(252, 48); accListD.BackColor = Theme.Card; card.Controls.Add(accListD);
-        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 102); txtLinkD.Size = new Size(150, 32); txtLinkD.Enter += delegate { AddDashLink(); }; card.Controls.Add(txtLinkD);
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(16, 50); accListD.Size = new Size(252, 96); accListD.BackColor = Theme.Card; card.Controls.Add(accListD);
+        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 150); txtLinkD.Size = new Size(150, 32); txtLinkD.Enter += delegate { AddDashLink(); }; card.Controls.Add(txtLinkD);
         host.RegisterLangRefresher(delegate { txtLinkD.Placeholder = UiText.Paste; });
-        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(172, 102); bAddD.Size = new Size(100, 32);
+        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(172, 150); bAddD.Size = new Size(100, 32);
         bAddD.Click += delegate { AddDashLink(); }; card.Controls.Add(bAddD);
-        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 150); bTestD.Size = new Size(252, 30);
+        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 196); bTestD.Size = new Size(252, 19);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; card.Controls.Add(bTestD);
         host.RegisterLangRefresher(delegate { bAddD.Text = UiText.AddAccount; bTestD.Text = UiText.TestConn; });
-        lblTestD = LabW(card, 16, 136, 252, 12, "", 8.5f, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.Card; lblTestD.AutoEllipsis = true;
+        lblTestD = LabW(card, 16, 184, 252, 12, "", 8.5f, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.Card; lblTestD.AutoEllipsis = true;
     }
 
     void SyncDashCombo()
