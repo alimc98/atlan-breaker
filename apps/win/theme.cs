@@ -1429,72 +1429,88 @@ class FluentTextBox : TextBox
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
-// Bilingual UI strings (FA · EN). StatusShort = Persian only (mini).
+// UI strings: FA (default) / EN selected by IsFa (settings "lang").
 static class UiText
 {
+    public static bool IsFa = true;
     public static string StatusFull(bool on, bool any, bool has)
     {
-        if (!has) return "آداپتر شبکه پیدا نشد · No adapter";
-        if (on) return "متصل · Connected";
-        if (any) return "بخشی فعال است · Partial";
-        return "قطع · Disconnected";
+        if (IsFa)
+        {
+            if (!has) return "آداپتر شبکه پیدا نشد";
+            if (on) return "متصل";
+            if (any) return "بخشی فعال است";
+            return "قطع";
+        }
+        if (!has) return "No adapter";
+        if (on) return "Connected";
+        if (any) return "Partial";
+        return "Disconnected";
     }
     public static string StatusShort(bool on, bool any, bool has)
     {
-        if (!has) return "قطع";
-        if (on) return "متصل";
-        if (any) return "جزئی";
-        return "قطع";
+        if (IsFa)
+        {
+            if (!has) return "بدون آداپتر";
+            if (on) return "متصل";
+            if (any) return "جزئی";
+            return "قطع";
+        }
+        if (!has) return "No adapter";
+        if (on) return "Connected";
+        if (any) return "Partial";
+        return "Disconnected";
     }
-    public const string Connect = "اتصال DNS · Connect";
-    public const string Disconnect = "قطع اتصال · Disconnect";
-    public const string Restore = "بازگردانی DNS قبلی · Restore previous DNS";
-    public const string ReRegister = "ثبت دوباره IP · Register IP again";
-    public const string TestConn = "تست اتصال · Test connection";
-    public const string AddAccount = "افزودن · Add";
-    public const string Paste = "چسباندن · Paste";
-    public const string AccountLink = "لینک حساب · Account link";
-    public const string Accounts = "حساب‌ها · Accounts";
-    public const string PublicIP = "آدرس عمومی این خط · Public IP";
-    public const string Session = "ترافیک نشست · Session";
-    public const string Download = "دانلود · Download";
-    public const string Upload = "آپلود · Upload";
-    public const string Latency = "تأخیر · Latency";
-    public const string Server = "سرور · Server";
-    public const string Connection = "اتصال · Connection";
-    public const string QuickActions = "اقدام سریع · Quick actions";
-    public const string TrafficOverview = "نمای ترافیک · Traffic";
-    public const string ServerPerf = "عملکرد سرور · Server";
-    public const string Dashboard = "داشبورد · Dashboard";
-    public const string Compact = "فشرده · Compact";
-    public const string Mini = "مینی · Mini";
-    public const string NoAccountYet = "حسابی نیست · No account yet";
-    public const string LinkHelp = "لینک را از پنل می‌گیرید؛ اینجا بچسبانید · Paste your panel link here";
-    public const string ElevatedNote = "در حال اجرا با دسترسی مدیر · Running as administrator";
-    public const string NeedsAdmin = "تغییر DNS نیاز به مدیر دارد · DNS change needs administrator";
-    public const string ServerReplying = "سرور پاسخ می‌دهد · Server is replying";
-    public const string ServerNoReply = "سرور پاسخی نداد · Server did not reply";
-    public const string Tagline = "اتلس بریکر · Break the Barriers";
-    public const string AppTitle = "اتلس بریکر · Atlan Breaker";
-    public const string SettingsTitle = "تنظیمات · Settings";
-    public const string Appearance = "ظاهر · Appearance";
-    public const string ThemeAuto = "خودکار · Auto";
-    public const string ThemeLight = "روشن · Light";
-    public const string ThemeDark = "تیره · Dark";
-    public const string Startup = "شروع برنامه · Startup";
+    public static string Connect { get { return IsFa ? "اتصال DNS" : "Connect"; } }
+    public static string Disconnect { get { return IsFa ? "قطع اتصال" : "Disconnect"; } }
+    public static string Restore { get { return IsFa ? "بازگردانی DNS قبلی" : "Restore previous DNS"; } }
+    public static string ReRegister { get { return IsFa ? "ثبت دوباره IP" : "Register IP again"; } }
+    public static string TestConn { get { return IsFa ? "تست اتصال" : "Test connection"; } }
+    public static string AddAccount { get { return IsFa ? "افزودن" : "Add"; } }
+    public static string Paste { get { return IsFa ? "چسباندن" : "Paste"; } }
+    public static string AccountLink { get { return IsFa ? "لینک حساب" : "Account link"; } }
+    public static string Accounts { get { return IsFa ? "حساب‌ها" : "Accounts"; } }
+    public static string PublicIP { get { return IsFa ? "آدرس عمومی این خط" : "Public IP"; } }
+    public static string Session { get { return IsFa ? "ترافیک نشست" : "Session"; } }
+    public static string Download { get { return IsFa ? "دانلود" : "Download"; } }
+    public static string Upload { get { return IsFa ? "آپلود" : "Upload"; } }
+    public static string Latency { get { return IsFa ? "تأخیر" : "Latency"; } }
+    public static string Server { get { return IsFa ? "سرور" : "Server"; } }
+    public static string Connection { get { return IsFa ? "اتصال" : "Connection"; } }
+    public static string QuickActions { get { return IsFa ? "اقدام سریع" : "Quick actions"; } }
+    public static string TrafficOverview { get { return IsFa ? "نمای ترافیک" : "Traffic"; } }
+    public static string ServerPerf { get { return IsFa ? "عملکرد سرور" : "Server"; } }
+    public static string Dashboard { get { return IsFa ? "داشبورد" : "Dashboard"; } }
+    public static string Compact { get { return IsFa ? "فشرده" : "Compact"; } }
+    public static string Mini { get { return IsFa ? "مینی" : "Mini"; } }
+    public static string NoAccountYet { get { return IsFa ? "حسابی نیست" : "No account yet"; } }
+    public static string LinkHelp { get { return IsFa ? "لینک را از پنل می‌گیرید؛ اینجا بچسبانید" : "Paste your panel link here"; } }
+    public static string ElevatedNote { get { return IsFa ? "در حال اجرا با دسترسی مدیر" : "Running as administrator"; } }
+    public static string NeedsAdmin { get { return IsFa ? "تغییر DNS نیاز به مدیر دارد" : "DNS change needs administrator"; } }
+    public static string ServerReplying { get { return IsFa ? "سرور پاسخ می‌دهد" : "Server is replying"; } }
+    public static string ServerNoReply { get { return IsFa ? "سرور پاسخی نداد" : "Server did not reply"; } }
+    public static string Tagline { get { return IsFa ? "اتلس بریکر" : "Break the Barriers"; } }
+    public static string AppTitle { get { return IsFa ? "اتلس بریکر" : "Atlan Breaker"; } }
+    public static string SettingsTitle { get { return IsFa ? "تنظیمات" : "Settings"; } }
+    public static string Appearance { get { return IsFa ? "ظاهر" : "Appearance"; } }
+    public static string ThemeAuto { get { return IsFa ? "خودکار" : "Auto"; } }
+    public static string ThemeLight { get { return IsFa ? "روشن" : "Light"; } }
+    public static string ThemeDark { get { return IsFa ? "تیره" : "Dark"; } }
+    public static string Startup { get { return IsFa ? "شروع برنامه" : "Startup"; } }
     // Compact label used in Startup card (278px slot; AutoEllipsis on).
-    public const string AnnounceOnStartShort = "ثبت خودکار IP · Auto-register IP";
-    public const string RememberWindow = "حفظ مد پنجره · Remember window";
-    public const string VersionText = "v2.0";
-    public const string Exit = "خروج · Exit";
-    public const string ChartMax = "بیشترین · max";
-    public const string ElevateYesNo = "در پنجرهٔ ویندوز روی Yes بزنید · Click Yes in the Windows prompt.";
-    public const string NotFound = "یافت نشد · not found";
-    public static string AccountRowLabel(int n) { return "حساب " + n; }
+    public static string AnnounceOnStartShort { get { return IsFa ? "ثبت خودکار IP" : "Auto-register IP"; } }
+    public static string RememberWindow { get { return IsFa ? "حفظ مد پنجره" : "Remember window"; } }
+    public static string VersionText { get { return IsFa ? "v2.0" : "v2.0"; } }
+    public static string Exit { get { return IsFa ? "خروج" : "Exit"; } }
+    public static string ChartMax { get { return IsFa ? "بیشترین" : "max"; } }
+    public static string ElevateYesNo { get { return IsFa ? "در پنجرهٔ ویندوز روی Yes بزنید" : "Click Yes in the Windows prompt."; } }
+    public static string NotFound { get { return IsFa ? "یافت نشد" : "not found"; } }
+    public static string AccountRowLabel(int n) { return IsFa ? "حساب " + n : "Account " + n; }
     // Maps a service-owned AccountLabel ("No account linked" / "Account N of M · token")
     // to bilingual display text, preserving N/M/token. Unknown passes through.
     public static string AccountLabelText(string label)
     {
+        if (!IsFa) return label;
         if (string.IsNullOrEmpty(label)) return label;
         if (label == "No account linked") return "حسابی متصل نیست · No account linked";
         const string pfx = "Account ";
@@ -1517,6 +1533,7 @@ static class UiText
     // own prefix, lines are re-joined with '\n'. Unknown lines pass through unchanged.
     public static string MapServiceMessage(string msg)
     {
+        if (!IsFa) return msg;
         if (string.IsNullOrEmpty(msg)) return msg;
         string[] lines = msg.Replace("\r\n", "\n").Split('\n');
         for (int i = 0; i < lines.Length; i++) lines[i] = MapLine(lines[i]);

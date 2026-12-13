@@ -2394,6 +2394,7 @@ class Program2
         {
             Dictionary<string, object> s = AtlanCore.LoadSettings();
             themeKey = AtlanCore.GetStr(s, "theme", "auto");
+            UiText.IsFa = AtlanCore.GetStr(s, "lang", "fa") != "en";
             if (AtlanCore.GetStr(s, "start_last_mode", "1") != "0")
             {
                 string last = AtlanCore.GetStr(s, "last_mode", "compact");
@@ -2405,6 +2406,7 @@ class Program2
         {
             Dictionary<string, object> s2 = AtlanCore.LoadSettings();
             themeKey = AtlanCore.GetStr(s2, "theme", "auto");
+            UiText.IsFa = AtlanCore.GetStr(s2, "lang", "fa") != "en";
         }
 
         ServicePointManager.Expect100Continue = false;
