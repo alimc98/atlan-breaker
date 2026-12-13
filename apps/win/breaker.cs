@@ -1900,7 +1900,7 @@ class DashboardForm : Form
     System.Windows.Forms.Timer uiT;
     Panel barFill;
     FluentCard cChart;
-    FluentCard cMapCard, cPerfCard, cAccCard, cSessCard;
+    FluentCard cMapCard, cPerfCard, cAccCard;
     LangSwitch langSwitchD;
     string dashModeDashText, dashModeCompactText, dashModeMiniText;
     readonly System.Collections.Generic.List<NavItemPanel> navItems = new System.Collections.Generic.List<NavItemPanel>();
@@ -2014,7 +2014,6 @@ class DashboardForm : Form
 
         // ---- middle row ----
         FluentCard cSess = Card(228, 186, 200, 224);
-        cSessCard = cSess;
         Label sessCapD = Lab(cSess, 16, 12, UiText.Session, 10, FontStyle.Regular, Theme.Text2);
         host.RegisterLangRefresher(delegate { CompactForm.SetCap(sessCapD, UiText.Session); });
         lblSessBig = Lab(cSess, 16, 32, "-", 19, FontStyle.Bold, Theme.Text);
@@ -2048,8 +2047,10 @@ class DashboardForm : Form
         bReg.Click += delegate { host.QueueRefresh(true); }; cAct.Controls.Add(bReg);
         host.RegisterLangRefresher(delegate { bRestore.Text = UiText.Restore; bReg.Text = UiText.ReRegister; });
 
-        // ---- bottom row ----
-        cChart = Card(228, 416, 356, 200);
+        // ---- bottom row (all 240h so bottoms align; Accounts 240h lets
+        // its internals end inside the face: face bottom = 240-17 = 223;
+        // test icon-button sits in the field row, lblTestD ends 214) ----
+        cChart = Card(228, 416, 356, 240);
         cChart.Title = UiText.TrafficOverview;
         Panel legDot1 = new Panel(); legDot1.Location = new Point(16, 42); legDot1.Size = new Size(8, 8); legDot1.BackColor = Color.Transparent;
         legDot1.Paint += delegate(object s2, PaintEventArgs e2) { using (SolidBrush db = new SolidBrush(Theme.Accent)) e2.Graphics.FillEllipse(db, 0, 0, 8, 8); };
@@ -2064,7 +2065,7 @@ class DashboardForm : Form
         lblChartMax = Lab(cChart, 252, 38, "", 9, FontStyle.Regular, Theme.Text2); lblChartMax.Location = new Point(cChart.Width - lblChartMax.Width - 16, 38);
         chart = new ChartCtrl(); chart.Location = new Point(16, 60); chart.Size = new Size(324, 120); chart.S = host.State; cChart.Controls.Add(chart);
 
-        FluentCard cPerf = Card(596, 416, 288, 200);
+        FluentCard cPerf = Card(596, 416, 288, 240);
         cPerf.Title = UiText.ServerPerf;
         cPerfCard = cPerf;
         Lab(cPerf, 16, 38, AtlanCore.DnsHost, 12, FontStyle.Bold, Theme.Text);
@@ -2089,15 +2090,15 @@ class DashboardForm : Form
 
         // Accounts card (bottom-right; replaced the SessionTraffic card,
         // whose data duplicates the Session card in the middle row).
-        // Card +16h (200->216) to fit a 2-row account list; errBar/lblElev
-        // shifted down the same amount (see BuildAccountsCard layout).
-        FluentCard cAcc = Card(896, 416, 284, 216); // +16 vs 200; test btn fits w/ 19px squeeze (see BuildAccountsCard)
+        // 240h like Traffic/Perf (bottoms align at 656); errBar/lblElev
+        // at 668 (see BuildAccountsCard layout).
+        FluentCard cAcc = Card(896, 416, 284, 240);
         cAcc.Title = UiText.Accounts;
         cAccCard = cAcc;
         BuildAccountsCard(cAcc);
 
-        errBarD = new InfoBar(); errBarD.Location = new Point(228, 644); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
-        lblElevD = Lab(this, 880, 644, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
+        errBarD = new InfoBar(); errBarD.Location = new Point(228, 668); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
+        lblElevD = Lab(this, 880, 668, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
 
         uiT = new System.Windows.Forms.Timer(); uiT.Interval = 1000;
         uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; };
@@ -2274,7 +2275,7 @@ class DashboardForm : Form
         string errMsg = UiText.MapServiceMessage(S.Error ?? "");
         if (errMsg.Length > 0) errBarD.ShowError(errMsg); else errBarD.Clear();
         lblElevD.Text = S.Elevated ? UiText.ElevatedNote : UiText.NeedsAdmin; lblElevD.Font = Theme.FontAuto(lblElevD.Text, lblElevD.Font.Size, lblElevD.Font.Style);
-        lblElevD.Location = new Point(1180 - lblElevD.Width, 644);
+        lblElevD.Location = new Point(1180 - lblElevD.Width, 668);
         lblSideStatus.Text = UiText.StatusFull(S.IsOn, S.AnyOn, S.HasAdapters); lblSideStatus.Font = Theme.FontAuto(lblSideStatus.Text, lblSideStatus.Font.Size, lblSideStatus.Font.Style);
         btnConnectD.Text = S.IsOn ? UiText.Disconnect : UiText.Connect;
         btnConnectD.Variant = S.IsOn ? FluentButtonVariant.Standard : FluentButtonVariant.Accent;
@@ -2296,22 +2297,24 @@ class DashboardForm : Form
     Panel accListD;
     void BuildAccountsCard(FluentCard card)
     {
-        // 2-row list (96px) in 216h card. Fit: lblAccD y34/14, list y50/96,
-        // field+Add y150 h32, feedback y184/12, test y196/19 -> ends 215.
-        // Screenshots (ab4fix-fa-dash2, ab4fix-en-dash2): 30px test button
-        // at y196 straddled the face bottom; squeezing to 19px puts it
-        // fully on-face. Card stays 216 (+16 vs 200); errBar/lblElev +16.
-        // Trade-off: shorter test button (icon+text still legible).
-        lblAccD = LabW(card, 16, 34, 252, 14, "", 8.5f, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.Card; lblAccD.AutoEllipsis = true;
-        accListD = new FlatScrollPanel(); accListD.Location = new Point(16, 50); accListD.Size = new Size(252, 96); accListD.BackColor = Theme.Card; card.Controls.Add(accListD);
-        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 150); txtLinkD.Size = new Size(150, 32); txtLinkD.Enter += delegate { AddDashLink(); }; card.Controls.Add(txtLinkD);
+        // 240h card; face bottom = 240-17 = 223. Internals end inside:
+        // lblAccD y40/18, list y62-158 (96, 2 rows visible), field row
+        // y166 h36 (field 112 + Add 84 + test icon-button 40, gaps 6/6),
+        // feedback lblTestD y198 h16 -> ends 214, 9px above face bottom.
+        // Test is icon-only (40x36; FluentButton empty-Text branch draws
+        // glyph centered, theme.cs) — separate full-width test row plus
+        // lblAccD/96/36/36/32 does not fit with gaps 8 (204 > 187).
+        lblAccD = LabW(card, 16, 40, 252, 18, "", 8.5f, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.Card; lblAccD.AutoEllipsis = true;
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(16, 62); accListD.Size = new Size(252, 96); accListD.BackColor = Theme.Card; card.Controls.Add(accListD);
+        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 166); txtLinkD.Size = new Size(112, 36); txtLinkD.Enter += delegate { AddDashLink(); }; card.Controls.Add(txtLinkD);
         host.RegisterLangRefresher(delegate { txtLinkD.Placeholder = UiText.Paste; });
-        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(172, 150); bAddD.Size = new Size(100, 32);
+        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(134, 166); bAddD.Size = new Size(84, 36);
         bAddD.Click += delegate { AddDashLink(); }; card.Controls.Add(bAddD);
-        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 196); bTestD.Size = new Size(252, 19);
+        FluentButton bTestD = new FluentButton(); bTestD.Text = ""; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(224, 166); bTestD.Size = new Size(40, 36); bTestD.AccessibleName = UiText.TestConn;
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; card.Controls.Add(bTestD);
-        host.RegisterLangRefresher(delegate { bAddD.Text = UiText.AddAccount; bTestD.Text = UiText.TestConn; });
-        lblTestD = LabW(card, 16, 184, 252, 12, "", 8.5f, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.Card; lblTestD.AutoEllipsis = true;
+        System.Windows.Forms.ToolTip toolTipD = new System.Windows.Forms.ToolTip(); toolTipD.SetToolTip(bTestD, UiText.TestConn);
+        host.RegisterLangRefresher(delegate { bAddD.Text = UiText.AddAccount; toolTipD.SetToolTip(bTestD, UiText.TestConn); bTestD.AccessibleName = UiText.TestConn; });
+        lblTestD = LabW(card, 16, 198, 252, 16, "", 8.5f, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.Card; lblTestD.AutoEllipsis = true;
     }
 
     void SyncDashCombo()

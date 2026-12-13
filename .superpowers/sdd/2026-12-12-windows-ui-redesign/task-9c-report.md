@@ -126,3 +126,31 @@ See git log: `feat(win): polish4C halo fix, accounts card relocation, dark contr
 1. Container mirroring is a **no-op for nested Panels on .NET Framework** (property is Form-only) — walk + skips are in place and activate automatically if retargeted; today the form-level flip carries FA mirroring, as before. Owner may want true nested RTL (e.g. sidebar-internal flip) via manual coordinate mirroring later — larger change, out of this fix scope.
 2. Dashboard test button is 19px tall to fit the 216h card with a 96px list; full-height option is card 240h (one-line change, noted in code).
 3. `LangSwitch.hover` CS0414 warning pre-existing, untouched.
+
+---
+
+## Fix round 2 — dashboard bottom row 240h alignment + test button inside face (2026-12-13)
+
+**Scope:** `apps/win/breaker.cs` only. C# 5. Temp-out build only; owner exe (pid 21032) never killed, confirmed alive after.
+
+### Defect (reviewer finding)
+Accounts card 216h vs Traffic/Perf 200h → ragged bottom row; test button y196 h19 ends 215, hanging 16px past face bottom (216-17=199). Straddle.
+
+### Fix
+- All three bottom-row cards → **240h** (Traffic `Card(228,416,356,240)`, ServerPerf `Card(596,416,288,240)`, Accounts `Card(896,416,284,240)`); bottoms align at y656.
+- `errBarD`/`lblElevD` 644 → **668** (= 416+240+12) at both init and `UpdateFromState` right-anchor assignment (anchor `1180-Width` kept); sidebar `lblSideStatus` y742 unchanged.
+- Accounts internals reflowed for face bottom 223: `lblAccD` (16,40,252,18); `accListD` (16,62,252,96) ends 158; field row y166 h36 ends 202 — txtLinkD 112 + Add 84 + test icon-button 40 (gaps 6/8), right edge 264 = inner margin; `lblTestD` (16,198,252,16) ends 214, 9px above face bottom. Full-width test row (lbl 18 + list 94-96 + field 36 + test 32 + gaps 8 = 204) exceeds available 187, so test became icon-only three-across.
+- Icon-only paint verified, no theme.cs change needed: `FluentButton` empty-Text branch (theme.cs ~793-812) already draws `IconKind` glyph centered; `"test"` → `\uE73E` (`IconGlyph` ~407). `bTestD.Text=""`, `IconKind="test"`, `AccessibleName=UiText.TestConn`, ToolTip set + refreshed on lang switch.
+- Reviewer nit: write-only `cSessCard` field + assignment deleted (grep verified zero reads before removal).
+
+### Verification
+- **Build:** `powershell -ExecutionPolicy Bypass -File apps/win/build.ps1 -Out $TEMP/AtlanBreaker-polish4fix2.exe` → exit 0, 399,360 bytes (only pre-existing CS0414 `LangSwitch.hover`). Owner exe pid 21032 alive after.
+- **Screenshots** (temp dirs, seeded `atlan-breaker.json`, exe + icon.ico copied):
+  - `ab4fix2-fa-dash.png` — FA dark: bottom row aligned, Accounts bottom-left (mirrored) with field/Add/test icon-button inside face, check glyph visible.
+  - `ab4fix2-en-dash.png` — EN dark: Traffic/Perf/Accounts aligned at same bottom, Paste/Add/test row inside Accounts face.
+  - `ab4fix2-fa-dashlt.png` — FA light: same alignment + icon button legible; black bands = known screen-copy artifact over desktop edge, not app.
+
+### Concerns
+1. Test action is now icon-only (plus tooltip/accessible name) to fit three-across; full-text label lost in Dashboard (Compact keeps full button).
+2. `lblTestD` ends 214 vs face bottom 223 — 9px margin, tightest element in card.
+3. Traffic and Perf cards gain 40px dead space at bottom (chart height unchanged 120).
