@@ -47,3 +47,20 @@ Entry points: Compact header gear `FluentButton` (IconKind `"gear"` → new glyp
 Screenshots in `.superpowers/sdd/2026-12-12-windows-ui-redesign/`: `task8c-compact-light.png`, `task8c-compact-dark.png`, `task8c-compact-dark2.png`, `task8c-compact-light-back.png`, `task8c-compact-rememberoff.png`, `task8c-settings-light.png`, `task8c-settings-dark.png`, `task8c-settings-dark2.png`, `task8c-settings-dark-toggles.png`, `task8c-settings-fromdash.png`, `task8c-settings-light-final.png`, `task8c-dashboard-dark.png`, `task8c-dashboard-light.png` (last = pre-click dark frame, superseded by dark2).
 
 Commit: `feat(win): polish3C settings page + live theme switch + startup toggles` (see git log).
+
+## Polish 3 review Lows — fix round (this commit)
+
+1. **Announce label fit**: `UiText.AnnounceOnStartShort` shortened to «ثبت خودکار IP · Auto-register IP» (was «ثبت IP هنگام باز شدن · Register IP on start», clipped in 278px slot); `lblAnn.AutoEllipsis=true` as belt-and-suspenders. Full `AnnounceOnStart` const + `announce_on_start` key contract unchanged.
+2. **Compact drawer clip**: `accList` 352×104→352×116 (2 rows × 58 pitch), following controls (capLink, txtLink row, helpLink, btnTestLink) +12px, `accCard` 308→320, `noteBar` +12, `y+=348`→`360` so IP block keeps its gap below card. Form `ClientSize` 1004→1016 (+12; `MinimumSize` 964→976; modes bar/note anchor to `ClientSize.Height`, gaps preserved) — card bottom vs capIP verified in smoke screenshot, no collision/overflow.
+3. **Dark→light color-map collision**: `Theme.SnapshotColorMap` now registers priority fields `SideBg`, `Bar` first (`ColorMapPriority` + `AddColorMapEntry`), then rest first-wins. Dark `SideBg` (== CardAlt value) now maps to light `SideBg #E6EBF2`, not light `CardAlt #F5F7FB`; same for `Bar` vs `CardAlt2`. Header/sidebar painted with those tokens repaint exact.
+4. **PulseDot remap**: `RefreshThemeColors` walk now also remaps `PulseDot.Dot` via the same map (`c is PulseDot`), alongside existing `SparkCtrl.LineCol` handling. Mini dot follows live theme switch.
+5. **Launch probe race**: display probe chained into the refresh work item — `QueueRefresh(announce, probeAfter: !announce)` runs `RefreshAll(false)` then `ProbePublicIPOnly()` sequentially in one ThreadPool item, so a failed probe can never null a `S.PublicIP` set by a concurrent refresh. `QueueRefresh(bool)` overload kept (all other callers unchanged); `announce_on_start=1` path untouched (no probe).
+6. **Nit cleanup**: dead `ShowSettings(bool sendToBackHidden)` param removed → `ShowSettings()` (3 callers updated: compact gear, tray menu, dashboard nav); unused `"sun"`/`"moon"` glyph entries removed from `Theme.IconGlyph` (grep: no `IconKind` references anywhere).
+
+### Verification
+
+- Build: `build.ps1 -Out %TEMP%\ab8cfix\AtlanBreaker.exe` exit 0 (389,632 bytes; only 2 pre-existing CS0414). Owner exe untouched.
+- Smoke (temp exe, seeded 2 accounts + light theme):
+  - `fix8c-compact-2rows.png`: both account rows fully visible (row 2 bottom + gap inside card), IP block below card with clear gap, modes bar intact.
+  - `fix8c-settings-dark.png`: settings light, announce label «ثبت خودکار IP · Auto-register IP» fully visible, no ellipsis/clip.
+  - Dark-switch click in this harness missed the segment (synthetic click landed on card edge; settings stayed light, JSON `theme` unchanged) — live-switch rendering itself unchanged by this round except map priority/PulseDot remap, both verified by code audit; dark start path unaffected (same `ApplyMode`+walk).

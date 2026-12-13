@@ -884,8 +884,8 @@ class CompactForm : Form
         StartPosition = FormStartPosition.Manual;
         int sx = AtlanCore.GetInt(settings, "compact_x", -1), sy = AtlanCore.GetInt(settings, "compact_y", -1);
         if (sx >= 0) Location = new Point(sx, sy); else StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 1004);
-        MinimumSize = new Size(400, 964);
+        ClientSize = new Size(420, 1016);
+        MinimumSize = new Size(400, 976);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         BackColor = Theme.Bg;
@@ -949,21 +949,21 @@ class CompactForm : Form
         y = y + 326;
         // account card (ui-ux-pro-max forms: heading, labeled field, helper text,
         // inline feedback; accounts as selectable rows, not a system dropdown)
-        FluentCard accCard = new FluentCard(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 308); accCard.Title = UiText.Accounts;
+        FluentCard accCard = new FluentCard(); accCard.Location = new Point(20, y); accCard.Size = new Size(380, 320); accCard.Title = UiText.Accounts;
         Controls.Add(accCard);
         lblAccount = new Label(); lblAccount.Text = ""; lblAccount.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblAccount.ForeColor = Theme.Text2; lblAccount.Location = new Point(16, 48); lblAccount.AutoSize = true; lblAccount.AutoEllipsis = true; lblAccount.BackColor = Theme.Card; accCard.Controls.Add(lblAccount);
-        accList = new FlatScrollPanel(); accList.Location = new Point(14, 70); accList.Size = new Size(352, 104); accList.BackColor = Theme.Card; accCard.Controls.Add(accList);
-        Label capLink = new Label(); capLink.Text = UiText.AccountLink; capLink.Font = Theme.FontAuto(capLink.Text, 9.5f, FontStyle.Bold); capLink.ForeColor = Theme.Text; capLink.Location = new Point(16, 178); capLink.AutoSize = true; capLink.BackColor = Theme.Card; accCard.Controls.Add(capLink);
-        txtLink = new FluentTextBox(); txtLink.Placeholder = UiText.Paste; txtLink.Location = new Point(16, 200); txtLink.Size = new Size(112, 36); accCard.Controls.Add(txtLink);
-        btnPasteLink = new FluentButton(); btnPasteLink.Text = UiText.Paste; btnPasteLink.IconKind = "link"; btnPasteLink.Variant = FluentButtonVariant.Standard; btnPasteLink.Location = new Point(136, 200); btnPasteLink.Size = new Size(112, 36);
+        accList = new FlatScrollPanel(); accList.Location = new Point(14, 70); accList.Size = new Size(352, 116); accList.BackColor = Theme.Card; accCard.Controls.Add(accList);
+        Label capLink = new Label(); capLink.Text = UiText.AccountLink; capLink.Font = Theme.FontAuto(capLink.Text, 9.5f, FontStyle.Bold); capLink.ForeColor = Theme.Text; capLink.Location = new Point(16, 190); capLink.AutoSize = true; capLink.BackColor = Theme.Card; accCard.Controls.Add(capLink);
+        txtLink = new FluentTextBox(); txtLink.Placeholder = UiText.Paste; txtLink.Location = new Point(16, 212); txtLink.Size = new Size(112, 36); accCard.Controls.Add(txtLink);
+        btnPasteLink = new FluentButton(); btnPasteLink.Text = UiText.Paste; btnPasteLink.IconKind = "link"; btnPasteLink.Variant = FluentButtonVariant.Standard; btnPasteLink.Location = new Point(136, 212); btnPasteLink.Size = new Size(112, 36);
         btnPasteLink.Click += delegate { try { txtLink.Text = Clipboard.GetText(); txtLink.Focus(); } catch { } }; accCard.Controls.Add(btnPasteLink);
-        btnAddLink = new FluentButton(); btnAddLink.Text = UiText.AddAccount; btnAddLink.Variant = FluentButtonVariant.Accent; btnAddLink.IconKind = "add"; btnAddLink.Location = new Point(256, 200); btnAddLink.Size = new Size(108, 36);
+        btnAddLink = new FluentButton(); btnAddLink.Text = UiText.AddAccount; btnAddLink.Variant = FluentButtonVariant.Accent; btnAddLink.IconKind = "add"; btnAddLink.Location = new Point(256, 212); btnAddLink.Size = new Size(108, 36);
         btnAddLink.Click += delegate { AddLinkFromBox(); }; accCard.Controls.Add(btnAddLink);
-        Label helpLink = new Label(); helpLink.Text = UiText.LinkHelp; helpLink.Font = Theme.FontAuto(helpLink.Text, 8.5f, FontStyle.Regular); helpLink.ForeColor = Theme.Text2; helpLink.Location = new Point(16, 240); helpLink.AutoSize = true; helpLink.BackColor = Theme.Card; accCard.Controls.Add(helpLink);
-        btnTestLink = new FluentButton(); btnTestLink.Text = UiText.TestConn; btnTestLink.IconKind = "test"; btnTestLink.Variant = FluentButtonVariant.Standard; btnTestLink.Location = new Point(16, 264); btnTestLink.Size = new Size(348, 36);
+        Label helpLink = new Label(); helpLink.Text = UiText.LinkHelp; helpLink.Font = Theme.FontAuto(helpLink.Text, 8.5f, FontStyle.Regular); helpLink.ForeColor = Theme.Text2; helpLink.Location = new Point(16, 252); helpLink.AutoSize = true; helpLink.BackColor = Theme.Card; accCard.Controls.Add(helpLink);
+        btnTestLink = new FluentButton(); btnTestLink.Text = UiText.TestConn; btnTestLink.IconKind = "test"; btnTestLink.Variant = FluentButtonVariant.Standard; btnTestLink.Location = new Point(16, 276); btnTestLink.Size = new Size(348, 36);
         btnTestLink.Click += delegate { RunTestUi(); }; accCard.Controls.Add(btnTestLink);
-        noteBar = new InfoBar(); noteBar.Location = new Point(20, y + 312); noteBar.Size = new Size(380, 36); Controls.Add(noteBar);
-        y = y + 348;
+        noteBar = new InfoBar(); noteBar.Location = new Point(20, y + 324); noteBar.Size = new Size(380, 36); Controls.Add(noteBar);
+        y = y + 360;
         Label capIP = new Label(); capIP.Text = UiText.PublicIP; capIP.Font = Theme.FontAuto(capIP.Text, 10, FontStyle.Bold); capIP.ForeColor = Theme.Text2; capIP.Location = new Point(20, y); capIP.AutoSize = true; Controls.Add(capIP);
         lblIP = new Label(); lblIP.Text = "..."; lblIP.Font = Theme.Font(14, FontStyle.Bold); lblIP.ForeColor = Theme.Text; lblIP.Location = new Point(20, y + 20); lblIP.Size = new Size(188, 28); lblIP.AutoEllipsis = true; Controls.Add(lblIP);
         lblReg = new Label(); lblReg.Text = ""; lblReg.Font = Theme.FontAuto("", 9.5f, FontStyle.Regular); lblReg.ForeColor = Theme.Text2; lblReg.Location = new Point(20, y + 46); lblReg.AutoSize = true; Controls.Add(lblReg);
@@ -1001,7 +1001,7 @@ class CompactForm : Form
         btnGear.Text = ""; btnGear.Variant = FluentButtonVariant.Subtle; btnGear.IconKind = "gear";
         btnGear.Location = new Point(ClientSize.Width - 52, 11); btnGear.Size = new Size(36, 36);
         btnGear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnGear.Click += delegate { ShowSettings(sendToBackHidden: false); };
+        btnGear.Click += delegate { ShowSettings(); };
         header.Controls.Add(btnGear);
         btnGear.BringToFront();
 
@@ -1015,7 +1015,7 @@ class CompactForm : Form
         menu.Items.Add(UiText.Compact, null, delegate { ShowCompactFromTray(); });
         menu.Items.Add(UiText.Dashboard, null, delegate { ShowDashboard(); });
         menu.Items.Add(UiText.Mini, null, delegate { ShowMini(); });
-        menu.Items.Add(UiText.SettingsTitle, null, delegate { ShowSettings(sendToBackHidden: false); });
+        menu.Items.Add(UiText.SettingsTitle, null, delegate { ShowSettings(); });
         menu.Items.Add(UiText.Connect + " / " + UiText.Disconnect, null, delegate { TogglePower(); });
         menu.Items.Add("-");
         menu.Items.Add(UiText.Exit, null, delegate { exitApp = true; Close(); });
@@ -1045,12 +1045,7 @@ class CompactForm : Form
             // No auto IP announce on launch unless settings opt in
             // (announce_on_start "1"; Part C writes the toggle key).
             bool announce = AtlanCore.GetStr(settings, "announce_on_start", "") == "1";
-            QueueRefresh(announce);
-            if (!announce)
-            {
-                // Display-only IP probe once at launch (no announce).
-                ThreadPool.QueueUserWorkItem(delegate { try { svc.ProbePublicIPOnly(); } catch { } });
-            }
+            QueueRefresh(announce, probeAfter: !announce);
             if (startDash || startMini) Hide();
         };
         Shown += delegate
@@ -1144,12 +1139,24 @@ class CompactForm : Form
 
     public void QueueRefresh(bool announce)
     {
+        QueueRefresh(announce, false);
+    }
+
+    // probeAfter: run the display-only public-IP probe after this refresh
+    // inside the same work item (sequential svc calls, no race on
+    // S.PublicIP). Launch path only.
+    public void QueueRefresh(bool announce, bool probeAfter)
+    {
         if (refreshQueued) return;
         refreshQueued = true;
         ThreadPool.QueueUserWorkItem(delegate
         {
             try { svc.RefreshAll(announce); }
             catch (Exception ex) { S.Error = ex.Message; }
+            if (probeAfter)
+            {
+                try { svc.ProbePublicIPOnly(); } catch { }
+            }
             refreshQueued = false;
             S.Raise();
         });
@@ -1338,7 +1345,7 @@ class CompactForm : Form
         BringToFront(); Activate();
     }
 
-    public void ShowSettings(bool sendToBackHidden)
+    public void ShowSettings()
     {
         if (settingsForm == null) settingsForm = new SettingsForm(this);
         settingsForm.RefreshFromSettings();
@@ -1346,7 +1353,7 @@ class CompactForm : Form
         settingsForm.Show();
         settingsForm.BringToFront();
         settingsForm.Activate();
-        if (!sendToBackHidden) { /* settings overlays current mode; host stays open behind */ }
+        // Settings overlays current mode; host stays open behind.
     }
 
     public Dictionary<string, object> Settings
@@ -1396,6 +1403,12 @@ class CompactForm : Form
                 SparkCtrl sp = (SparkCtrl)root;
                 // LineCol was captured at construction from a token.
                 if (map.TryGetValue(sp.LineCol, out mapped)) sp.LineCol = mapped;
+            }
+            if (root is PulseDot)
+            {
+                PulseDot pd = (PulseDot)root;
+                // Dot was captured at construction from a token.
+                if (map.TryGetValue(pd.Dot, out mapped)) pd.Dot = mapped;
             }
         }
         catch { }
@@ -1785,7 +1798,7 @@ class DashboardForm : Form
         NavItem(side, 92, UiText.Dashboard, true, null, "home");
         NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); }, "compact");
         NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); }, "mini");
-        NavItem(side, 224, UiText.SettingsTitle, false, delegate { host.ShowSettings(sendToBackHidden: false); }, "gear");
+        NavItem(side, 224, UiText.SettingsTitle, false, delegate { host.ShowSettings(); }, "gear");
         BuildSidebarAccounts(side);
         lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Theme.Text2); lblSideStatus.BackColor = Theme.SideBg;
 
@@ -2230,7 +2243,7 @@ class SettingsForm : Form
         Controls.Add(cStart);
         Label lblAnn = new Label(); lblAnn.Text = UiText.AnnounceOnStartShort; lblAnn.Font = Theme.FontAuto(lblAnn.Text, 10, FontStyle.Regular);
         lblAnn.ForeColor = Theme.Text; lblAnn.BackColor = Theme.Card;
-        lblAnn.Location = new Point(26, 50); lblAnn.Size = new Size(278, 24); lblAnn.TextAlign = ContentAlignment.MiddleLeft; lblAnn.AutoEllipsis = false;
+        lblAnn.Location = new Point(26, 50); lblAnn.Size = new Size(278, 24); lblAnn.TextAlign = ContentAlignment.MiddleLeft; lblAnn.AutoEllipsis = true;
         cStart.Controls.Add(lblAnn);
         swAnnounce = new FluentSwitch(); swAnnounce.Location = new Point(380 - 26 - 44, 50); swAnnounce.Size = new Size(44, 24);
         swAnnounce.CheckedChanged += delegate

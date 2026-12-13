@@ -144,21 +144,31 @@ static class Theme
     // Semantic old->new color map by field name, for control-tree walks:
     // after ApplyMode, controls whose BackColor/ForeColor was captured
     // from a palette token can be re-set to the mapped new value.
-    // Fields whose value moves to a same-value counterpart still map
-    // correctly (first old value wins per color; identical colors are
-    // interchangeable anyway).
+    // Palettes share values across tokens (dark SideBg == CardAlt,
+    // dark Bar == CardAlt2), so first-wins needs an explicit priority:
+    // SideBg/Bar are registered first, so a control painted with the
+    // shared old value maps to the priority token's new value. Remaining
+    // collisions map first-wins; identical colors are interchangeable.
+    static readonly string[] ColorMapPriority = new string[] { "SideBg", "Bar" };
+
     public static Dictionary<Color, Color> SnapshotColorMap(Dictionary<string, Color> before)
     {
         Dictionary<Color, Color> map = new Dictionary<Color, Color>();
         if (before == null) return map;
-        foreach (FieldInfo f in ColorFieldInfos())
-        {
-            Color oldCol;
-            if (!before.TryGetValue(f.Name, out oldCol)) continue;
-            Color newCol = (Color)f.GetValue(null);
-            if (!map.ContainsKey(oldCol)) map[oldCol] = newCol;
-        }
+        FieldInfo[] fields = ColorFieldInfos();
+        foreach (string name in ColorMapPriority)
+            foreach (FieldInfo f in fields)
+                if (f.Name == name) AddColorMapEntry(map, before, f);
+        foreach (FieldInfo f in fields)
+            AddColorMapEntry(map, before, f);
         return map;
+    }
+
+    static void AddColorMapEntry(Dictionary<Color, Color> map, Dictionary<string, Color> before, FieldInfo f)
+    {
+        Color oldCol;
+        if (!before.TryGetValue(f.Name, out oldCol)) return;
+        if (!map.ContainsKey(oldCol)) map[oldCol] = (Color)f.GetValue(null);
     }
 
     public static Dictionary<string, Color> SnapshotColors()
@@ -402,8 +412,6 @@ static class Theme
             case "home": cp = '\uE80F'; break;
             case "compact": cp = '\uE9E9'; break;
             case "mini": cp = '\uE8A7'; break;
-            case "moon": cp = '\uE708'; break;
-            case "sun": cp = '\uE706'; break;
             case "accounts": cp = '\uE77B'; break;
             case "delete": cp = '\uE74D'; break;
             case "gear": cp = '\uE713'; break;
@@ -1569,8 +1577,8 @@ static class UiText
     public const string ThemeDark = "تیره · Dark";
     public const string Startup = "شروع برنامه · Startup";
     public const string AnnounceOnStart = "ثبت خودکار IP هنگام باز شدن · Register IP on start";
-    // Compact label used in Startup card (272px slot, no ellipsis).
-    public const string AnnounceOnStartShort = "ثبت IP هنگام باز شدن · Register IP on start";
+    // Compact label used in Startup card (278px slot; AutoEllipsis on).
+    public const string AnnounceOnStartShort = "ثبت خودکار IP · Auto-register IP";
     public const string RememberWindow = "حفظ مد پنجره · Remember window";
     public const string VersionText = "v2.0";
     public const string Exit = "خروج · Exit";
