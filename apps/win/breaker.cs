@@ -658,6 +658,15 @@ class StateService
             }
         }
     }
+
+    // Display-only public-IP probe (no announce, RegMsg untouched).
+    // Launch path only — periodic RefreshAll(false) ticks stay probe-free.
+    public void ProbePublicIPOnly()
+    {
+        string err; string ip = AtlanCore.ProbePublicIP(out err);
+        S.PublicIP = ip;
+        S.Raise();
+    }
 }
 
 // Pulsing dot (shared visual)
@@ -1021,7 +1030,15 @@ class CompactForm : Form
         Load += delegate
         {
             UpdateUi();
-            QueueRefresh(true);
+            // No auto IP announce on launch unless settings opt in
+            // (announce_on_start "1"; Part C writes the toggle key).
+            bool announce = AtlanCore.GetStr(settings, "announce_on_start", "") == "1";
+            QueueRefresh(announce);
+            if (!announce)
+            {
+                // Display-only IP probe once at launch (no announce).
+                ThreadPool.QueueUserWorkItem(delegate { try { svc.ProbePublicIPOnly(); } catch { } });
+            }
             if (startDash || startMini) Hide();
         };
         Shown += delegate

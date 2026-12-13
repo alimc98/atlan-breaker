@@ -196,20 +196,6 @@ static class Theme
         }
     }
 
-    // Hover-tier shadow for buttons (light only, smaller expansion).
-    public static void DrawHoverShadow(Graphics g, Rectangle r, int radius)
-    {
-        if (g == null || IsDark) return;
-        int[] al = new int[] { 16, 10 };
-        int[] ex = new int[] { 1, 4 };
-        for (int i = 1; i >= 0; i--)
-        {
-            Rectangle s = new Rectangle(r.X - ex[i], r.Y - ex[i] + ex[i], r.Width + ex[i] * 2, r.Height + ex[i] * 2);
-            using (System.Drawing.Drawing2D.GraphicsPath sp = RoundRect(s.X, s.Y, s.Width, s.Height, radius + ex[i]))
-            using (SolidBrush sb = new SolidBrush(Color.FromArgb(al[i], 0, 0, 0))) g.FillPath(sb, sp);
-        }
-    }
-
     // Violet tint derived by alpha from Violet token (upload tile).
     public static Color Tint(Color c, int alpha) { return Color.FromArgb(alpha, c.R, c.G, c.B); }
 
@@ -580,6 +566,15 @@ class FluentButton : Button
     }
     protected override void Dispose(bool d) { if (d && pressTimer != null) pressTimer.Dispose(); base.Dispose(d); }
 
+    // State-layer tint: lerp fill toward target by t (0..1).
+    static Color LerpColor(Color a, Color b, double t)
+    {
+        return Color.FromArgb(a.A,
+            (int)(a.R + (b.R - a.R) * t),
+            (int)(a.G + (b.G - a.G) * t),
+            (int)(a.B + (b.B - a.B) * t));
+    }
+
     static void DrawIcon(Graphics g, string kind, int x, int y, Color c)
     {
         if (kind == "add") { using (Pen pen = new Pen(c, 2.2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawLine(pen, x, y + 4, x, y + 16); g.DrawLine(pen, x - 6, y + 10, x + 6, y + 10); } }
@@ -593,6 +588,12 @@ class FluentButton : Button
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        // Erase to parent bg first: base Button paint (system button face)
+        // leaks as a black line along the bottom under the transparent
+        // BackColor gap below the body rect.
+        Color parentBg = Parent != null ? Parent.BackColor : Theme.Card;
+        if (parentBg.A == 0) parentBg = Theme.Card;
+        using (SolidBrush b = new SolidBrush(parentBg)) g.FillRectangle(b, ClientRectangle);
         int rad = Theme.RadBtn;
         Rectangle body = new Rectangle(2, 2, Width - 4, Height - 4);
         if (down && Enabled) body.Y += 1;
@@ -618,13 +619,14 @@ class FluentButton : Button
         }
         else
         {
-            fill = down ? Theme.Card : (hover ? Theme.CardAlt2 : Theme.CardAlt);
-            edge = Theme.StrokeStrong;
+            // Flat standard button: hover = ~6% state-layer toward Text,
+            // down-press lerp below adds the press tint. No outside shadow.
+            fill = Theme.CardAlt;
+            if (hover) fill = LerpColor(fill, Theme.Text, 0.06);
+            if (down) fill = Theme.Card;
+            edge = Theme.Stroke;
             txc = Theme.Text;
         }
-
-        if (hover && Enabled && !Theme.IsDark)
-            Theme.DrawHoverShadow(g, body, rad);
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(body.X, body.Y, body.Width, body.Height, rad))
         {
             if (fill.A > 0) { using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p); }
@@ -638,9 +640,9 @@ class FluentButton : Button
         }
         if (focused && Enabled)
         {
-            // Focus ring +3 radius vs body, inset inside bounds.
+            // Focus ring +2 radius vs body, inset inside bounds (body at 2,2).
             Rectangle fr = new Rectangle(1, 1 + (down ? 1 : 0), Width - 2, Height - 2);
-            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 3))
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 2))
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
         }
         float fsize = Font.Size;
