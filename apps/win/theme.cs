@@ -741,6 +741,7 @@ class FluentButton : Button
             sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
             sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
             sf.Trimming = StringTrimming.EllipsisCharacter;
+            if (UiText.IsFa) sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
             Rectangle tr = body;
             if (IconKind != null && IconKind.Length > 0 && Text != null && Text.Length > 0)
             {
@@ -750,7 +751,7 @@ class FluentButton : Button
                 // leading edge on the right. Text block shifts opposite by
                 // half the icon slot so the icon+text group stays centered
                 // (icon alone would clip on wide buttons).
-                bool rtl = Theme.HasFa(Text);
+                bool rtl = UiText.IsFa;
                 int ix = rtl
                     ? body.X + (body.Width + tw) / 2 + 2
                     : body.X + (body.Width - tw) / 2 - 15;
@@ -921,7 +922,9 @@ class FluentSwitch : Control
         int knobD = 18;
         int minX = track.X + 3;
         int maxX = track.X + track.Width - knobD - 3;
-        int kx = minX + (int)Math.Round((maxX - minX) * knobT);
+        int kx = UiText.IsFa
+            ? maxX - (int)Math.Round((maxX - minX) * knobT)
+            : minX + (int)Math.Round((maxX - minX) * knobT);
         int ky = track.Y + (track.Height - knobD) / 2;
         Color knobCol = isChecked ? Color.White : Theme.Text2;
         using (SolidBrush b = new SolidBrush(knobCol))
@@ -999,8 +1002,13 @@ class FluentCard : Panel
             using (SolidBrush b = new SolidBrush(Theme.Text))
             using (StringFormat sf = new StringFormat())
             {
-                sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Near;
-                sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
+                if (UiText.IsFa)
+                {
+                    sf.Alignment = StringAlignment.Far; sf.LineAlignment = StringAlignment.Near;
+                    sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+                }
+                else { sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Near; }
+                sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags |= StringFormatFlags.NoWrap;
                 g.DrawString(Title, f, b, new RectangleF(r.X + Theme.CardPadding, r.Y + Theme.SpacingSm + 2, r.Width - Theme.CardPadding * 2, 20), sf);
             }
         }
@@ -1040,15 +1048,25 @@ class StatusChip : Control
             using (SolidBrush b = new SolidBrush(Theme.CardAlt)) g.FillPath(b, p);
             using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
         }
-        int cx = 16, cy = Height / 2;
+        int cx = UiText.IsFa ? Width - 16 : 16, cy = Height / 2;
         using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
         Font f = Theme.FontAuto(text, 10.5f, FontStyle.Bold); // cached, not owned
         using (SolidBrush b = new SolidBrush(Theme.Text))
         using (StringFormat sf = new StringFormat())
         {
-            sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
+            sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
-            g.DrawString(text, f, b, new RectangleF(28, 0, Width - 36, Height), sf);
+            if (UiText.IsFa)
+            {
+                sf.Alignment = StringAlignment.Far;
+                sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+                g.DrawString(text, f, b, new RectangleF(8, 0, Width - 36, Height), sf);
+            }
+            else
+            {
+                sf.Alignment = StringAlignment.Near;
+                g.DrawString(text, f, b, new RectangleF(28, 0, Width - 36, Height), sf);
+            }
         }
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
@@ -1091,7 +1109,7 @@ class InfoBar : Panel
             using (SolidBrush b = new SolidBrush(bg)) g.FillPath(b, p);
             using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
         }
-        int cx = 18, cy = Height / 2;
+        int cx = UiText.IsFa ? Width - 18 : 18, cy = Height / 2;
         using (Pen pen = new Pen(iconCol, 1.6f)) g.DrawEllipse(pen, cx - 8, cy - 8, 16, 16);
         Font f = Theme.Font(10f, FontStyle.Bold); // cached, not owned
         using (SolidBrush b = new SolidBrush(iconCol))
@@ -1105,9 +1123,19 @@ class InfoBar : Panel
         using (SolidBrush b = new SolidBrush(fg))
         using (StringFormat sf = new StringFormat())
         {
-            sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
+            sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
-            g.DrawString(msg, f, b, new RectangleF(38, 0, Width - 46, Height), sf);
+            if (UiText.IsFa)
+            {
+                sf.Alignment = StringAlignment.Far;
+                sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+                g.DrawString(msg, f, b, new RectangleF(8, 0, Width - 46, Height), sf);
+            }
+            else
+            {
+                sf.Alignment = StringAlignment.Near;
+                g.DrawString(msg, f, b, new RectangleF(38, 0, Width - 46, Height), sf);
+            }
         }
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
@@ -1296,13 +1324,15 @@ class NavItemPanel : Panel
                 {
                     g.SetClip(clip);
                     using (SolidBrush b = new SolidBrush(Theme.Accent))
-                        g.FillRectangle(b, new Rectangle(0, 0, 3, Height));
+                        g.FillRectangle(b, UiText.IsFa ? new Rectangle(Width - 3, 0, 3, Height) : new Rectangle(0, 0, 3, Height));
                 }
                 finally { g.Clip = old; }
             }
         }
         Color txc = selected ? Theme.Text : Theme.Text2;
         string glyph = Theme.IconGlyph(iconKind);
+        bool rtl = UiText.IsFa;
+        int iconX = rtl ? Width - 14 - Theme.IconBoxMd : 14;
         int textX = 14;
         if (glyph != null)
         {
@@ -1312,19 +1342,159 @@ class NavItemPanel : Panel
             {
                 isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
                 isf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
-                g.DrawString(glyph, iconFont, b, new RectangleF(14, 0, Theme.IconBoxMd, Height), isf);
+                g.DrawString(glyph, iconFont, b, new RectangleF(iconX, 0, Theme.IconBoxMd, Height), isf);
             }
-            textX = 14 + Theme.IconBoxMd + 4;
+            textX = rtl ? 14 : 14 + Theme.IconBoxMd + 4;
         }
         Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
-            sf.Alignment = StringAlignment.Near; sf.LineAlignment = StringAlignment.Center;
+            sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap;
-            g.DrawString(itemText, f, b, new RectangleF(textX, 0, Width - textX - 6, Height), sf);
+            if (rtl)
+            {
+                sf.Alignment = StringAlignment.Far;
+                sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+                g.DrawString(itemText, f, b, new RectangleF(6, 0, Width - textX - 6, Height), sf);
+            }
+            else
+            {
+                sf.Alignment = StringAlignment.Near;
+                g.DrawString(itemText, f, b, new RectangleF(textX, 0, Width - textX - 6, Height), sf);
+            }
         }
     }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+// Language pill: two own-language halves. FA mode: فارسی right, EN left.
+// EN mode: EN left, فارسی right. Selected half = AccentWeak fill, Accent
+// bold text; unselected = Text2 regular. Click half or Enter/Space toggles.
+class LangSwitch : Control
+{
+    public event EventHandler LangChanged;
+    bool hover;
+    bool focusedHalfFa; // keyboard focus side; init from IsFa on GotFocus
+
+    public LangSwitch()
+    {
+        Size = new Size(92, 28);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        DoubleBuffered = true;
+        MouseEnter += delegate { hover = true; Invalidate(); };
+        MouseLeave += delegate { hover = false; Invalidate(); };
+        GotFocus += delegate { focusedHalfFa = UiText.IsFa; Invalidate(); };
+        LostFocus += delegate { Invalidate(); };
+    }
+
+    bool FaOnRight { get { return UiText.IsFa; } } // visual order identical in both modes: EN left, فارسی right
+
+    void SetFa(bool fa)
+    {
+        if (UiText.IsFa == fa) { Invalidate(); return; }
+        UiText.IsFa = fa;
+        focusedHalfFa = fa;
+        Invalidate();
+        EventHandler h = LangChanged;
+        if (h != null) h(this, EventArgs.Empty);
+    }
+
+    void CellRects(out Rectangle left, out Rectangle right)
+    {
+        int hw = Width / 2;
+        left = new Rectangle(1, 1, hw - 1, Height - 2);
+        right = new Rectangle(hw, 1, Width - hw - 1, Height - 2);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (!Enabled) return;
+        Focus();
+        Rectangle left, right;
+        CellRects(out left, out right);
+        bool faRight = FaOnRight; // right cell = فارسی, left cell = EN
+        if (right.Contains(e.Location)) SetFa(faRight);
+        else if (left.Contains(e.Location)) SetFa(!faRight);
+    }
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        if (keyData == Keys.Space || keyData == Keys.Enter || keyData == Keys.Left || keyData == Keys.Right) return true;
+        return base.IsInputKey(keyData);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (!Enabled) { base.OnKeyDown(e); return; }
+        if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right)
+        {
+            // Left/right move the keyboard focus half (wrap toggle).
+            focusedHalfFa = !focusedHalfFa;
+            Invalidate();
+            e.Handled = true;
+            return;
+        }
+        if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter)
+        {
+            SetFa(focusedHalfFa);
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Color parentBg = Parent != null ? Parent.BackColor : Theme.Card;
+        if (parentBg.A == 0) parentBg = Theme.Card;
+        using (SolidBrush b = new SolidBrush(parentBg)) g.FillRectangle(b, ClientRectangle);
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        int rad = Height / 2;
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, rad))
+        {
+            using (SolidBrush b = new SolidBrush(Theme.CardAlt)) g.FillPath(b, p);
+            using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+        }
+        Rectangle left, right;
+        CellRects(out left, out right);
+        // right cell = فارسی, left cell = EN (both modes)
+        PaintCell(g, left, "EN", !UiText.IsFa, false);
+        PaintCell(g, right, "فارسی", UiText.IsFa, true);
+        if (Focused && Enabled)
+        {
+            Rectangle fr = UiText.IsFa || focusedHalfFa ? right : left;
+            if (focusedHalfFa != UiText.IsFa) fr = focusedHalfFa ? right : left;
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X + 1, fr.Y + 1, fr.Width - 2, fr.Height - 2, Theme.RadSegCell))
+            using (Pen pen = new Pen(Theme.Accent, 1.6f)) g.DrawPath(pen, p);
+        }
+    }
+
+    void PaintCell(Graphics g, Rectangle cell, string text, bool sel, bool isFaHalf)
+    {
+        if (sel)
+        {
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(cell.X, cell.Y, cell.Width, cell.Height, Theme.RadSegCell))
+            using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, p);
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(cell.X, cell.Y, cell.Width, cell.Height, Theme.RadSegCell))
+            using (Pen pen = new Pen(Theme.Accent)) g.DrawPath(pen, p);
+        }
+        Font f = Theme.FontAuto(text, 10f, sel ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+        Color col = sel ? Theme.Accent : Theme.Text2;
+        using (SolidBrush b = new SolidBrush(col))
+        using (StringFormat sf = new StringFormat())
+        {
+            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+            sf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
+            if (isFaHalf) sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+            g.DrawString(text, f, b, cell, sf);
+        }
+    }
+
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
