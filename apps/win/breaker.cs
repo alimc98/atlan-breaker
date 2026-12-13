@@ -857,6 +857,7 @@ class CompactForm : Form
     AppState S { get { return svc.S; } }
     MiniForm mini;
     DashboardForm dash;
+    SettingsForm settingsForm;
     bool startDash;
     NotifyIcon tray;
     System.Windows.Forms.Timer tickTimer, uiTimer;
@@ -995,6 +996,15 @@ class CompactForm : Form
         note.Font = Theme.FontAuto(note.Text, 8.5f, FontStyle.Regular); note.ForeColor = Theme.Text2; note.Location = new Point(20, ClientSize.Height - 72); note.AutoSize = true; note.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
         Controls.Add(note);
 
+        // header gear button (settings) — top-right of header
+        FluentButton btnGear = new FluentButton();
+        btnGear.Text = ""; btnGear.Variant = FluentButtonVariant.Subtle; btnGear.IconKind = "gear";
+        btnGear.Location = new Point(ClientSize.Width - 52, 11); btnGear.Size = new Size(36, 36);
+        btnGear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnGear.Click += delegate { ShowSettings(sendToBackHidden: false); };
+        header.Controls.Add(btnGear);
+        btnGear.BringToFront();
+
         // tray
         tray = new NotifyIcon();
         tray.Text = "Atlan Breaker";
@@ -1005,6 +1015,7 @@ class CompactForm : Form
         menu.Items.Add(UiText.Compact, null, delegate { ShowCompactFromTray(); });
         menu.Items.Add(UiText.Dashboard, null, delegate { ShowDashboard(); });
         menu.Items.Add(UiText.Mini, null, delegate { ShowMini(); });
+        menu.Items.Add(UiText.SettingsTitle, null, delegate { ShowSettings(sendToBackHidden: false); });
         menu.Items.Add(UiText.Connect + " / " + UiText.Disconnect, null, delegate { TogglePower(); });
         menu.Items.Add("-");
         menu.Items.Add(UiText.Exit, null, delegate { exitApp = true; Close(); });
@@ -1014,6 +1025,7 @@ class CompactForm : Form
         UiFix.Fix(this);
         mini = new MiniForm(this);
         dash = new DashboardForm(this);
+        settingsForm = new SettingsForm(this);
 
         S.Changed += delegate { if (IsHandleCreated) BeginInvoke(new Action(UpdateUi)); };
 
@@ -1326,6 +1338,75 @@ class CompactForm : Form
         BringToFront(); Activate();
     }
 
+    public void ShowSettings(bool sendToBackHidden)
+    {
+        if (settingsForm == null) settingsForm = new SettingsForm(this);
+        settingsForm.RefreshFromSettings();
+        settingsForm.ApplySavedPos();
+        settingsForm.Show();
+        settingsForm.BringToFront();
+        settingsForm.Activate();
+        if (!sendToBackHidden) { /* settings overlays current mode; host stays open behind */ }
+    }
+
+    public Dictionary<string, object> Settings
+    {
+        get { return settings; }
+    }
+
+    public void SaveSettingsNow()
+    {
+        try { AtlanCore.SaveSettings(settings); } catch { }
+    }
+
+    // Live theme switch: capture old->new semantic color map, apply mode,
+    // then rewrite exact-match static Back/ForeColors across every open
+    // form's control tree. Transparent untouched. Token-driven paints
+    // (FluentCard/button/switch) repaint from Theme on Invalidate.
+    public void ApplyThemeModeLive(ThemeMode mode)
+    {
+        Dictionary<string, Color> before = Theme.SnapshotColors();
+        Theme.ApplyMode(mode);
+        Dictionary<Color, Color> map = Theme.SnapshotColorMap(before);
+        RefreshThemeColors(this, map);
+        if (mini != null) RefreshThemeColors(mini, map);
+        if (dash != null) RefreshThemeColors(dash, map);
+        if (settingsForm != null) RefreshThemeColors(settingsForm, map);
+    }
+
+    static void RefreshThemeColors(Control root, Dictionary<Color, Color> map)
+    {
+        if (root == null || map == null || map.Count == 0) return;
+        Color mapped;
+        try
+        {
+            if (root.BackColor.A > 0 && map.TryGetValue(root.BackColor, out mapped) && mapped != root.BackColor)
+                root.BackColor = mapped;
+            if (root.ForeColor.A > 0 && map.TryGetValue(root.ForeColor, out mapped) && mapped != root.ForeColor)
+                root.ForeColor = mapped;
+            // FluentTextBox placeholder/text color re-derives from tokens.
+            if (root is FluentTextBox)
+            {
+                FluentTextBox tb = (FluentTextBox)root;
+                tb.BackColor = Theme.CardAlt;
+                tb.ForeColor = tb.RealText.Length > 0 ? Theme.Text : Theme.Text2;
+            }
+            if (root is SparkCtrl)
+            {
+                SparkCtrl sp = (SparkCtrl)root;
+                // LineCol was captured at construction from a token.
+                if (map.TryGetValue(sp.LineCol, out mapped)) sp.LineCol = mapped;
+            }
+        }
+        catch { }
+        try
+        {
+            foreach (Control c in root.Controls) RefreshThemeColors(c, map);
+        }
+        catch { }
+        try { root.Invalidate(true); } catch { }
+    }
+
     void ShowCompactFromTray()
     {
         if (mini.Visible) mini.Hide();
@@ -1350,6 +1431,7 @@ class CompactForm : Form
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         if (mini != null) mini.Close();
         if (dash != null) dash.Close();
+        if (settingsForm != null) settingsForm.Close();
         if (tickTimer != null) tickTimer.Stop();
         if (uiTimer != null) uiTimer.Stop();
     }
@@ -1703,7 +1785,7 @@ class DashboardForm : Form
         NavItem(side, 92, UiText.Dashboard, true, null, "home");
         NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); }, "compact");
         NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); }, "mini");
-        NavItem(side, 224, UiText.Accounts, false, delegate { }, "accounts");
+        NavItem(side, 224, UiText.SettingsTitle, false, delegate { host.ShowSettings(sendToBackHidden: false); }, "gear");
         BuildSidebarAccounts(side);
         lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Theme.Text2); lblSideStatus.BackColor = Theme.SideBg;
 
@@ -2006,17 +2088,18 @@ class DashboardForm : Form
     Panel accListD;
     void BuildSidebarAccounts(Panel side)
     {
-        Lab(side, 16, 232, UiText.Accounts, 11, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
-        lblAccD = LabW(side, 16, 254, 176, 44, "", 9, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.SideBg; lblAccD.AutoEllipsis = true;
-        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 302); accListD.Size = new Size(184, 110); accListD.BackColor = Theme.SideBg; side.Controls.Add(accListD);
-        Lab(side, 16, 418, UiText.AccountLink, 9.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
-        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 444); txtLinkD.Size = new Size(176, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
-        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(16, 492); bAddD.Size = new Size(176, 40);
+        int dy = 44; // shift accounts block down for the new Settings nav item (224)
+        Lab(side, 16, 232 + dy, UiText.Accounts, 11, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
+        lblAccD = LabW(side, 16, 254 + dy, 176, 44, "", 9, FontStyle.Regular, Theme.Text2); lblAccD.BackColor = Theme.SideBg; lblAccD.AutoEllipsis = true;
+        accListD = new FlatScrollPanel(); accListD.Location = new Point(12, 302 + dy); accListD.Size = new Size(184, 110); accListD.BackColor = Theme.SideBg; side.Controls.Add(accListD);
+        Lab(side, 16, 418 + dy, UiText.AccountLink, 9.5f, FontStyle.Bold, Theme.Text).BackColor = Theme.SideBg;
+        txtLinkD = new FluentTextBox(); txtLinkD.Placeholder = UiText.Paste; txtLinkD.Font = Theme.FontAuto(UiText.Paste, 9f, FontStyle.Regular); txtLinkD.Location = new Point(16, 444 + dy); txtLinkD.Size = new Size(176, 40); txtLinkD.Enter += delegate { AddDashLink(); }; side.Controls.Add(txtLinkD);
+        FluentButton bAddD = new FluentButton(); bAddD.Text = UiText.AddAccount; bAddD.Variant = FluentButtonVariant.Accent; bAddD.IconKind = "add"; bAddD.Location = new Point(16, 492 + dy); bAddD.Size = new Size(176, 40);
         bAddD.Click += delegate { AddDashLink(); }; side.Controls.Add(bAddD);
-        Label helpD = LabW(side, 16, 538, 176, 34, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2); helpD.BackColor = Theme.SideBg; helpD.AutoEllipsis = true;
-        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 578); bTestD.Size = new Size(176, 40);
+        Label helpD = LabW(side, 16, 538 + dy, 176, 34, UiText.LinkHelp, 8.5f, FontStyle.Regular, Theme.Text2); helpD.BackColor = Theme.SideBg; helpD.AutoEllipsis = true;
+        FluentButton bTestD = new FluentButton(); bTestD.Text = UiText.TestConn; bTestD.IconKind = "test"; bTestD.Variant = FluentButtonVariant.Standard; bTestD.Location = new Point(16, 578 + dy); bTestD.Size = new Size(176, 40);
         bTestD.Click += delegate { host.RunTestFromDashboard(); }; side.Controls.Add(bTestD);
-        lblTestD = LabW(side, 16, 624, 176, 56, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.SideBg; lblTestD.AutoEllipsis = true;
+        lblTestD = LabW(side, 16, 624 + dy, 176, 40, "", 9, FontStyle.Regular, Theme.Text2); lblTestD.BackColor = Theme.SideBg; lblTestD.AutoEllipsis = true;
     }
 
     void SyncDashCombo()
@@ -2075,6 +2158,215 @@ class DashboardForm : Form
     }
 }
 
+// Settings page: appearance (theme mode, live switch), startup toggles,
+// about. Shown over the current mode; host settings dict is the source.
+class SettingsForm : Form
+{
+    CompactForm host;
+    ThemeMode selectedMode = ThemeMode.Auto;
+    bool syncing;
+    Panel segAuto, segLight, segDark;
+    FluentSwitch swAnnounce, swRemember;
+
+    public SettingsForm(CompactForm hostForm)
+    {
+        host = hostForm;
+        Text = "Atlan Breaker";
+        StartPosition = FormStartPosition.Manual;
+        ClientSize = new Size(420, 520);
+        MinimumSize = new Size(420, 520);
+        MaximumSize = new Size(420, 520);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false; MinimizeBox = false;
+        BackColor = Theme.Bg;
+        Font = Theme.Font(11, FontStyle.Regular);
+
+        // header (mirrors Compact header)
+        Panel header = new Panel(); header.Dock = DockStyle.Top; header.Height = 58; header.BackColor = Theme.SideBg;
+        Panel mark = new Panel(); mark.Location = new Point(16, 11); mark.Size = new Size(36, 36); mark.BackColor = Color.Transparent;
+        mark.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle mr = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
+            using (GraphicsPath pp = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, Theme.RadBtn))
+            using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp);
+            Font f = Theme.Font(11, FontStyle.Bold);
+            using (SolidBrush b = new SolidBrush(Theme.OnAccent))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString("AB", f, b, mr, sf);
+            }
+        };
+        header.Controls.Add(mark);
+        Label name = new Label(); name.Text = UiText.SettingsTitle; name.Font = Theme.FontAuto(name.Text, 14, FontStyle.Bold); name.ForeColor = Theme.Text;
+        name.BackColor = Theme.SideBg;
+        name.Location = new Point(60, 8); name.AutoSize = true; header.Controls.Add(name);
+        Label tag = new Label(); tag.Text = AtlanCore.DnsHost; tag.Font = Theme.Font(9, FontStyle.Regular); tag.ForeColor = Theme.Text2;
+        tag.BackColor = Theme.SideBg;
+        tag.Location = new Point(60, 34); tag.AutoSize = true; header.Controls.Add(tag);
+        FluentButton btnClose = new FluentButton();
+        btnClose.Text = "x"; btnClose.Variant = FluentButtonVariant.Subtle;
+        btnClose.Font = Theme.Font(11, FontStyle.Bold);
+        btnClose.Location = new Point(ClientSize.Width - 52, 11); btnClose.Size = new Size(36, 36);
+        btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnClose.Click += delegate { SavePos(); Hide(); };
+        header.Controls.Add(btnClose);
+        btnClose.BringToFront();
+        Controls.Add(header);
+
+        // Appearance card: 3-segment Auto/Light/Dark
+        FluentCard cTheme = new FluentCard(); cTheme.Location = new Point(20, 74); cTheme.Size = new Size(380, 124);
+        cTheme.Title = UiText.Appearance;
+        Controls.Add(cTheme);
+        segAuto = SegCell(cTheme, 26, 52, 106, UiText.ThemeAuto, ThemeMode.Auto);
+        segLight = SegCell(cTheme, 137, 52, 106, UiText.ThemeLight, ThemeMode.Light);
+        segDark = SegCell(cTheme, 248, 52, 106, UiText.ThemeDark, ThemeMode.Dark);
+
+        // Startup card: announce-on-start + remember-window toggles
+        FluentCard cStart = new FluentCard(); cStart.Location = new Point(20, 210); cStart.Size = new Size(380, 132);
+        cStart.Title = UiText.Startup;
+        Controls.Add(cStart);
+        Label lblAnn = new Label(); lblAnn.Text = UiText.AnnounceOnStartShort; lblAnn.Font = Theme.FontAuto(lblAnn.Text, 10, FontStyle.Regular);
+        lblAnn.ForeColor = Theme.Text; lblAnn.BackColor = Theme.Card;
+        lblAnn.Location = new Point(26, 50); lblAnn.Size = new Size(278, 24); lblAnn.TextAlign = ContentAlignment.MiddleLeft; lblAnn.AutoEllipsis = false;
+        cStart.Controls.Add(lblAnn);
+        swAnnounce = new FluentSwitch(); swAnnounce.Location = new Point(380 - 26 - 44, 50); swAnnounce.Size = new Size(44, 24);
+        swAnnounce.CheckedChanged += delegate
+        {
+            if (syncing) return;
+            host.Settings["announce_on_start"] = swAnnounce.Checked ? "1" : "0";
+            host.SaveSettingsNow();
+        };
+        cStart.Controls.Add(swAnnounce);
+        Label lblRem = new Label(); lblRem.Text = UiText.RememberWindow; lblRem.Font = Theme.FontAuto(lblRem.Text, 10, FontStyle.Regular);
+        lblRem.ForeColor = Theme.Text; lblRem.BackColor = Theme.Card;
+        lblRem.Location = new Point(26, 92); lblRem.Size = new Size(272, 24); lblRem.TextAlign = ContentAlignment.MiddleLeft; lblRem.AutoEllipsis = true;
+        cStart.Controls.Add(lblRem);
+        swRemember = new FluentSwitch(); swRemember.Location = new Point(380 - 26 - 44, 92); swRemember.Size = new Size(44, 24);
+        swRemember.CheckedChanged += delegate
+        {
+            if (syncing) return;
+            host.Settings["start_last_mode"] = swRemember.Checked ? "1" : "0";
+            host.SaveSettingsNow();
+        };
+        cStart.Controls.Add(swRemember);
+
+        // About card
+        FluentCard cAbout = new FluentCard(); cAbout.Location = new Point(20, 354); cAbout.Size = new Size(380, 122);
+        Controls.Add(cAbout);
+        Label lblApp = new Label(); lblApp.Text = UiText.AppTitle; lblApp.Font = Theme.FontAuto(lblApp.Text, 14, FontStyle.Bold);
+        lblApp.ForeColor = Theme.Text; lblApp.BackColor = Theme.Card;
+        lblApp.Location = new Point(26, 22); lblApp.AutoSize = true; cAbout.Controls.Add(lblApp);
+        Label lblVer = new Label(); lblVer.Text = UiText.VersionText; lblVer.Font = Theme.Font(10, FontStyle.Regular);
+        lblVer.ForeColor = Theme.Text2; lblVer.BackColor = Theme.Card;
+        lblVer.Location = new Point(26, 52); lblVer.AutoSize = true; cAbout.Controls.Add(lblVer);
+        Label lblHost = new Label(); lblHost.Text = AtlanCore.DnsHost; lblHost.Font = Theme.Font(10, FontStyle.Regular);
+        lblHost.ForeColor = Theme.Text2; lblHost.BackColor = Theme.Card;
+        lblHost.Location = new Point(26, 76); lblHost.AutoSize = true; cAbout.Controls.Add(lblHost);
+
+        KeyPreview = true;
+        KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape) { SavePos(); Hide(); e.Handled = true; }
+        };
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
+        RefreshFromSettings();
+    }
+
+    Panel SegCell(FluentCard parent, int x, int y, int w, string text, ThemeMode mode)
+    {
+        Panel p = new Panel(); p.Location = new Point(x, y); p.Size = new Size(w, 40); p.Cursor = Cursors.Hand;
+        p.BackColor = Color.Transparent;
+        p.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool on = selectedMode == mode;
+            Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
+            Color fill = on ? Theme.AccentWeak : Theme.CardAlt;
+            Color edge = on ? Theme.Accent : Theme.Stroke;
+            using (GraphicsPath gp = Theme.RoundRect(rr.X, rr.Y, rr.Width, rr.Height, Theme.RadSegCell))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, gp);
+                using (Pen pen = new Pen(edge)) g.DrawPath(pen, gp);
+            }
+            Font f = Theme.FontAuto(text, 10.5f, on ? FontStyle.Bold : FontStyle.Regular);
+            Color txc = on ? Theme.Accent : Theme.Text2;
+            using (SolidBrush b = new SolidBrush(txc))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags = StringFormatFlags.NoWrap; sf.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(text, f, b, p.ClientRectangle, sf);
+            }
+        };
+        p.Click += delegate { PickMode(mode); };
+        parent.Controls.Add(p);
+        return p;
+    }
+
+    void PickMode(ThemeMode mode)
+    {
+        if (selectedMode == mode) return;
+        selectedMode = mode;
+        host.Settings["theme"] = Theme.ModeKey(mode);
+        host.ApplyThemeModeLive(mode); // walks + repaints this form too
+        host.SaveSettingsNow();
+        if (segAuto != null) segAuto.Invalidate();
+        if (segLight != null) segLight.Invalidate();
+        if (segDark != null) segDark.Invalidate();
+    }
+
+    public void RefreshFromSettings()
+    {
+        syncing = true;
+        try
+        {
+            selectedMode = Theme.Mode;
+            Dictionary<string, object> s = host.Settings;
+            swAnnounce.Checked = AtlanCore.GetStr(s, "announce_on_start", "0") == "1";
+            swRemember.Checked = AtlanCore.GetStr(s, "start_last_mode", "1") != "0";
+        }
+        finally { syncing = false; }
+        swAnnounce.Invalidate(); swRemember.Invalidate();
+        if (segAuto != null) segAuto.Invalidate();
+        if (segLight != null) segLight.Invalidate();
+        if (segDark != null) segDark.Invalidate();
+    }
+
+    public void ApplySavedPos()
+    {
+        Dictionary<string, object> s = host.Settings;
+        int x = AtlanCore.GetInt(s, "settings_x", -1), y = AtlanCore.GetInt(s, "settings_y", -1);
+        Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+        if (x >= 0 && y >= 0)
+        {
+            x = Math.Max(wa.Left, Math.Min(x, Math.Max(wa.Left, wa.Right - Width)));
+            y = Math.Max(wa.Top, Math.Min(y, Math.Max(wa.Top, wa.Bottom - Height)));
+            Location = new Point(x, y);
+        }
+        else Location = new Point(Math.Max(wa.Left, (wa.Width - Width) / 2), Math.Max(wa.Top, (wa.Height - Height) / 2));
+    }
+
+    void SavePos()
+    {
+        try
+        {
+            if (WindowState == FormWindowState.Normal) { host.Settings["settings_x"] = Location.X; host.Settings["settings_y"] = Location.Y; }
+            host.SaveSettingsNow();
+        }
+        catch { }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // Settings never truly closes the app; hide instead (host tray owns lifetime).
+        if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; SavePos(); Hide(); return; }
+        base.OnFormClosing(e);
+    }
+}
+
 class Program2
 {
     [STAThread]
@@ -2087,20 +2379,31 @@ class Program2
             if (a == "--mini") mini = true;
             if (a == "--dashboard") dash = true;
         }
-        // honour last mode only on a plain start
+        // honour last mode only on a plain start, unless the user turned
+        // off "remember window mode" (start_last_mode "0") -> always compact.
+        string themeKey = "auto";
         if (!elevated && !mini && !dash)
         {
             Dictionary<string, object> s = AtlanCore.LoadSettings();
-            string last = AtlanCore.GetStr(s, "last_mode", "compact");
-            if (last == "mini") mini = true;
-            else if (last == "dashboard") dash = true;
+            themeKey = AtlanCore.GetStr(s, "theme", "auto");
+            if (AtlanCore.GetStr(s, "start_last_mode", "1") != "0")
+            {
+                string last = AtlanCore.GetStr(s, "last_mode", "compact");
+                if (last == "mini") mini = true;
+                else if (last == "dashboard") dash = true;
+            }
+        }
+        else
+        {
+            Dictionary<string, object> s2 = AtlanCore.LoadSettings();
+            themeKey = AtlanCore.GetStr(s2, "theme", "auto");
         }
 
         ServicePointManager.Expect100Continue = false;
         ServicePointManager.DefaultConnectionLimit = 20;
         try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
 
-        Theme.Load();
+        Theme.Load(themeKey);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new CompactForm(elevated, mini, dash));

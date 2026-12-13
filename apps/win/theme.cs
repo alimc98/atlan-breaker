@@ -16,9 +16,13 @@ using System.Windows.Forms;
 // constructor applies the dark palette so tokens are valid before
 // Load() runs; Load() re-applies the palette by registry value.
 
+enum ThemeMode { Auto, Light, Dark }
+
 static class Theme
 {
     public static bool IsDark = true;
+    // Selected mode (Auto = follow the OS setting). Set by Load/ApplyMode.
+    public static ThemeMode Mode { get; private set; }
 
     // Dark palette applied eagerly so tokens are valid before Load()
     // runs (and if Load() is never called). Load() re-applies by registry.
@@ -84,6 +88,32 @@ static class Theme
 
     public static void Load()
     {
+        Load("auto");
+    }
+
+    // modeKey: settings value - "auto" | "light" | "dark" (default auto).
+    // Auto follows the OS AppsUseLightTheme registry value.
+    public static void Load(string modeKey)
+    {
+        ApplyMode(ParseModeKey(modeKey));
+    }
+
+    public static ThemeMode ParseModeKey(string modeKey)
+    {
+        if (string.Equals(modeKey, "light", StringComparison.OrdinalIgnoreCase)) return ThemeMode.Light;
+        if (string.Equals(modeKey, "dark", StringComparison.OrdinalIgnoreCase)) return ThemeMode.Dark;
+        return ThemeMode.Auto;
+    }
+
+    public static string ModeKey(ThemeMode mode)
+    {
+        if (mode == ThemeMode.Light) return "light";
+        if (mode == ThemeMode.Dark) return "dark";
+        return "auto";
+    }
+
+    static bool RegistryDark()
+    {
         bool dark = true;
         try
         {
@@ -97,8 +127,54 @@ static class Theme
             }
         }
         catch { dark = true; }
+        return dark;
+    }
+
+    // Switches palette live. Callers refresh static Back/ForeColors via a
+    // control-tree walk (Theme cannot know the forms).
+    public static void ApplyMode(ThemeMode mode)
+    {
+        Mode = mode;
+        bool dark = mode == ThemeMode.Dark
+            || (mode == ThemeMode.Auto && RegistryDark());
         IsDark = dark;
         Apply(dark);
+    }
+
+    // Semantic old->new color map by field name, for control-tree walks:
+    // after ApplyMode, controls whose BackColor/ForeColor was captured
+    // from a palette token can be re-set to the mapped new value.
+    // Fields whose value moves to a same-value counterpart still map
+    // correctly (first old value wins per color; identical colors are
+    // interchangeable anyway).
+    public static Dictionary<Color, Color> SnapshotColorMap(Dictionary<string, Color> before)
+    {
+        Dictionary<Color, Color> map = new Dictionary<Color, Color>();
+        if (before == null) return map;
+        foreach (FieldInfo f in ColorFieldInfos())
+        {
+            Color oldCol;
+            if (!before.TryGetValue(f.Name, out oldCol)) continue;
+            Color newCol = (Color)f.GetValue(null);
+            if (!map.ContainsKey(oldCol)) map[oldCol] = newCol;
+        }
+        return map;
+    }
+
+    public static Dictionary<string, Color> SnapshotColors()
+    {
+        Dictionary<string, Color> snap = new Dictionary<string, Color>();
+        foreach (FieldInfo f in ColorFieldInfos())
+            snap[f.Name] = (Color)f.GetValue(null);
+        return snap;
+    }
+
+    static FieldInfo[] ColorFieldInfos()
+    {
+        List<FieldInfo> list = new List<FieldInfo>();
+        foreach (FieldInfo f in typeof(Theme).GetFields(BindingFlags.Public | BindingFlags.Static))
+            if (f.FieldType == typeof(Color)) list.Add(f);
+        return list.ToArray();
     }
 
     static void Apply(bool dark)
@@ -326,8 +402,11 @@ static class Theme
             case "home": cp = '\uE80F'; break;
             case "compact": cp = '\uE9E9'; break;
             case "mini": cp = '\uE8A7'; break;
+            case "moon": cp = '\uE708'; break;
+            case "sun": cp = '\uE706'; break;
             case "accounts": cp = '\uE77B'; break;
             case "delete": cp = '\uE74D'; break;
+            case "gear": cp = '\uE713'; break;
             default: return null;
         }
         if (!_fontIconIsFluent && GlyphMissing(kind, cp)) return null;
@@ -567,7 +646,7 @@ class FluentButton : Button
     protected override void Dispose(bool d) { if (d && pressTimer != null) pressTimer.Dispose(); base.Dispose(d); }
 
     // State-layer tint: lerp fill toward target by t (0..1).
-    static Color LerpColor(Color a, Color b, double t)
+    internal static Color LerpColor(Color a, Color b, double t)
     {
         return Color.FromArgb(a.A,
             (int)(a.R + (b.R - a.R) * t),
@@ -700,12 +779,161 @@ class FluentButton : Button
                     else DrawIcon(g, IconKind, ix + box / 2, iy + box / 2 - 2, txc);
                 }
             }
+            else if (IconKind != null && IconKind.Length > 0)
+            {
+                // Icon-only button: glyph centered in the body.
+                string glyph = Theme.IconGlyph(IconKind);
+                Font iconFont = glyph != null ? Theme.IconFont(Theme.IconMd) : null; // cached, not owned
+                if (iconFont != null)
+                {
+                    using (StringFormat isf = new StringFormat())
+                    {
+                        isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
+                        isf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
+                        g.DrawString(glyph, iconFont, b, body, isf);
+                    }
+                }
+                else
+                {
+                    int cx = body.X + body.Width / 2, cy = body.Y + body.Height / 2;
+                    DrawIcon(g, IconKind, cx, cy - 2, txc);
+                }
+            }
             g.DrawString(Text, f, b, tr, sf);
         }
         }
     }
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+// Fluent switch: pill track 44x24, knob 18px slides between ends.
+// On = Accent fill, white knob. Off = CardAlt + Stroke, Text2 knob.
+class FluentSwitch : Control
+{
+    bool isChecked;
+    bool hover;
+    double knobT; // 0 = off position, 1 = on position (slide progress)
+    System.Windows.Forms.Timer slideTimer;
+    public event EventHandler CheckedChanged;
+
+    public bool Checked
+    {
+        get { return isChecked; }
+        set
+        {
+            bool changed = isChecked != value;
+            isChecked = value;
+            if (changed)
+            {
+                StartSlide();
+                EventHandler h = CheckedChanged;
+                if (h != null) h(this, EventArgs.Empty);
+            }
+            Invalidate();
+        }
+    }
+
+    public FluentSwitch()
+    {
+        Size = new Size(44, 24);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        DoubleBuffered = true;
+        knobT = 0;
+        slideTimer = new System.Windows.Forms.Timer();
+        slideTimer.Interval = 16;
+        slideTimer.Tick += delegate
+        {
+            double target = isChecked ? 1.0 : 0.0;
+            double step = 1.0 / 8.0;
+            if (knobT < target) knobT = Math.Min(target, knobT + step);
+            else if (knobT > target) knobT = Math.Max(target, knobT - step);
+            else { slideTimer.Stop(); return; }
+            Invalidate();
+            if (knobT == target) slideTimer.Stop();
+        };
+        MouseEnter += delegate { hover = true; Invalidate(); };
+        MouseLeave += delegate { hover = false; Invalidate(); };
+    }
+
+    void StartSlide()
+    {
+        if (Theme.ReducedMotion())
+        {
+            knobT = isChecked ? 1.0 : 0.0;
+            if (slideTimer != null) slideTimer.Stop();
+            Invalidate();
+            return;
+        }
+        if (slideTimer != null && !slideTimer.Enabled) slideTimer.Start();
+    }
+
+    void Toggle()
+    {
+        Checked = !isChecked;
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left && Enabled) { Focus(); Toggle(); }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if ((e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) && Enabled)
+        {
+            Toggle();
+            e.Handled = true;
+        }
+        else base.OnKeyDown(e);
+    }
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        if (keyData == Keys.Space || keyData == Keys.Enter) return true;
+        return base.IsInputKey(keyData);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        // Erase to parent bg first: base Control paint leaks under the
+        // transparent BackColor, flashing a light box in dark mode.
+        Color parentBg = Parent != null ? Parent.BackColor : Theme.Card;
+        if (parentBg.A == 0) parentBg = Theme.Card;
+        using (SolidBrush b = new SolidBrush(parentBg)) g.FillRectangle(b, ClientRectangle);
+        Rectangle track = new Rectangle(1, 1, Width - 2, Height - 2);
+        Color fill = isChecked ? Theme.Accent : Theme.CardAlt;
+        if (hover && Enabled && !isChecked) fill = FluentButton.LerpColor(fill, Theme.Text, 0.06);
+        if (hover && Enabled && isChecked) fill = Theme.AccentHover;
+        Color edge = isChecked ? Theme.AccentHover : Theme.StrokeStrong;
+        int rad = track.Height / 2;
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(track.X, track.Y, track.Width, track.Height, rad))
+        {
+            using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
+            using (Pen pen = new Pen(edge)) g.DrawPath(pen, p);
+        }
+        int knobD = 18;
+        int minX = track.X + 3;
+        int maxX = track.X + track.Width - knobD - 3;
+        int kx = minX + (int)Math.Round((maxX - minX) * knobT);
+        int ky = track.Y + (track.Height - knobD) / 2;
+        Color knobCol = isChecked ? Color.White : Theme.Text2;
+        using (SolidBrush b = new SolidBrush(knobCol))
+            g.FillEllipse(b, kx, ky, knobD, knobD);
+        if (Focused && Enabled)
+        {
+            Rectangle fr = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 1))
+            using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
+        }
+    }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+    protected override void Dispose(bool d) { if (d && slideTimer != null) slideTimer.Dispose(); base.Dispose(d); }
 }
 
 class FluentCard : Panel
@@ -1334,6 +1562,17 @@ static class UiText
     public const string ServerNoReply = "سرور پاسخی نداد · Server did not reply";
     public const string Tagline = "اتلس بریکر · Break the Barriers";
     public const string AppTitle = "اتلس بریکر · Atlan Breaker";
+    public const string SettingsTitle = "تنظیمات · Settings";
+    public const string Appearance = "ظاهر · Appearance";
+    public const string ThemeAuto = "خودکار · Auto";
+    public const string ThemeLight = "روشن · Light";
+    public const string ThemeDark = "تیره · Dark";
+    public const string Startup = "شروع برنامه · Startup";
+    public const string AnnounceOnStart = "ثبت خودکار IP هنگام باز شدن · Register IP on start";
+    // Compact label used in Startup card (272px slot, no ellipsis).
+    public const string AnnounceOnStartShort = "ثبت IP هنگام باز شدن · Register IP on start";
+    public const string RememberWindow = "حفظ مد پنجره · Remember window";
+    public const string VersionText = "v2.0";
     public const string Exit = "خروج · Exit";
     public const string ChartMax = "بیشترین · max";
     public const string ElevateYesNo = "در پنجرهٔ ویندوز روی Yes بزنید · Click Yes in the Windows prompt.";
