@@ -898,13 +898,13 @@ class CompactForm : Form
         {
             using (SolidBrush b = new SolidBrush(Theme.StrokeStrong)) e.Graphics.FillRectangle(b, 0, header.Height - 1, header.Width, 1);
         };
-        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(16, 11); mark.Size = new Size(36, 36); mark.BackColor = Color.Transparent;
+        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(16, 14); mark.Size = new Size(56, 32); mark.BackColor = Color.Transparent;
         header.Controls.Add(mark);
         Label name = new Label(); name.Text = UiText.AppTitle; name.Font = Theme.FontAuto(name.Text, 14, FontStyle.Bold); name.ForeColor = Theme.Text;
-        name.Location = new Point(60, 8); name.AutoSize = true; header.Controls.Add(name);
+        name.Location = new Point(80, 8); name.AutoSize = true; header.Controls.Add(name);
         langRefreshers.Add(delegate { name.Text = UiText.AppTitle; name.Font = Theme.FontAuto(name.Text, 14, FontStyle.Bold); });
         Label tag = new Label(); tag.Text = AtlanCore.DnsHost; tag.Font = Theme.Font(9, FontStyle.Regular); tag.ForeColor = Theme.Text2;
-        tag.Location = new Point(60, 34); tag.AutoSize = true; header.Controls.Add(tag);
+        tag.Location = new Point(80, 34); tag.AutoSize = true; header.Controls.Add(tag);
         Controls.Add(header);
 
         int y = 74;
@@ -1625,16 +1625,16 @@ class MiniForm : Form
             }
         };
 
-        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(12, 12); mark.Size = new Size(28, 28); mark.BackColor = Color.Transparent;
+        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(10, 15); mark.Size = new Size(48, 27); mark.BackColor = Color.Transparent;
         Controls.Add(mark);
 
-        lblName = new Label(); lblName.Text = "Atlan Breaker"; lblName.Font = Theme.Font(11, FontStyle.Bold); lblName.ForeColor = Theme.Text;
-        lblName.Location = new Point(46, 14); lblName.AutoSize = true; Controls.Add(lblName);
+        lblName = new Label(); lblName.Text = "Atlan Breaker"; lblName.Font = Theme.Font(10, FontStyle.Bold); lblName.ForeColor = Theme.Text;
+        lblName.Location = new Point(64, 8); lblName.AutoSize = true; Controls.Add(lblName);
 
-        dot = new PulseDot(); dot.Location = new Point(150, 19); dot.Size = new Size(12, 12); dot.BackColor = Theme.Card; Controls.Add(dot);
+        dot = new PulseDot(); dot.Location = new Point(66, 33); dot.Size = new Size(10, 10); dot.BackColor = Theme.Card; Controls.Add(dot);
 
         lblStatusMini = new Label(); lblStatusMini.Text = ""; lblStatusMini.Font = Theme.FontAuto("", 8.5f, FontStyle.Regular); lblStatusMini.ForeColor = Theme.Text2;
-        lblStatusMini.Location = new Point(166, 17); lblStatusMini.AutoSize = true; Controls.Add(lblStatusMini);
+        lblStatusMini.Location = new Point(80, 31); lblStatusMini.AutoSize = true; Controls.Add(lblStatusMini);
 
         power = new PowerToggle(); power.Size = new Size(38, 38); power.Location = new Point(204, 10);
         power.Click += delegate { host.TogglePower(); };
@@ -1848,12 +1848,14 @@ class DashboardForm : Form
     string dashModeDashText, dashModeCompactText, dashModeMiniText;
     readonly System.Collections.Generic.List<NavItemPanel> navItems = new System.Collections.Generic.List<NavItemPanel>();
     Panel side;
+    Panel topDiv;
     readonly Dictionary<Control, int> origXs = new Dictionary<Control, int>();
 
     public void LayoutForLanguage()
     {
         int delta = UiText.IsFa ? -208 : 0;
         if (side != null) side.Location = new Point(UiText.IsFa ? ClientSize.Width - 208 : 0, 0);
+        if (topDiv != null) topDiv.Location = new Point(UiText.IsFa ? 0 : 208, 58);
         foreach (KeyValuePair<Control, int> kv in origXs)
         {
             if (kv.Key == side) continue;
@@ -1887,10 +1889,10 @@ class DashboardForm : Form
         Label sideTitle = Lab(side, 16, 72, UiText.AppTitle, 9, FontStyle.Bold, Theme.Text); sideTitle.BackColor = Theme.SideBg;
         Label sideTag = Lab(side, 16, 90, UiText.Tagline, 7.5f, FontStyle.Regular, Theme.Text2); sideTag.BackColor = Theme.SideBg;
         host.RegisterLangRefresher(delegate { CompactForm.SetCap(sideTitle, UiText.AppTitle); CompactForm.SetCap(sideTag, UiText.Tagline); });
-        NavItem(side, 92, UiText.Dashboard, true, null, "home");
-        NavItem(side, 136, UiText.Compact, false, delegate { host.FocusCompact(); }, "compact");
-        NavItem(side, 180, UiText.Mini, false, delegate { host.ShowMini(); }, "mini");
-        NavItem(side, 224, UiText.SettingsTitle, false, delegate { host.ShowSettings(); }, "gear");
+        NavItem(side, 110, UiText.Dashboard, true, null, "home");
+        NavItem(side, 154, UiText.Compact, false, delegate { host.FocusCompact(); }, "compact");
+        NavItem(side, 198, UiText.Mini, false, delegate { host.ShowMini(); }, "mini");
+        NavItem(side, 242, UiText.SettingsTitle, false, delegate { host.ShowSettings(); }, "gear");
         lblSideStatus = Lab(side, 16, 742, "-", 9.5f, FontStyle.Regular, Theme.Text2); lblSideStatus.BackColor = Theme.SideBg;
 
         // ---- topbar ----
@@ -2043,8 +2045,8 @@ class DashboardForm : Form
         errBarD = new InfoBar(); errBarD.Location = new Point(228, 668); errBarD.Size = new Size(700, 36); Controls.Add(errBarD);
         lblElevD = Lab(this, 880, 668, "", 9, FontStyle.Regular, Theme.Text2); lblElevD.BackColor = Theme.Bg;
 
-        // Header bottom divider (topbar zone, full width above cards).
-        Panel topDiv = new Panel(); topDiv.Location = new Point(0, 58); topDiv.Size = new Size(1200, 1); topDiv.BackColor = Theme.StrokeStrong; Controls.Add(topDiv);
+        // Header bottom divider (content zone only; positioned by LayoutForLanguage, excluded from origXs shift).
+        topDiv = new Panel(); topDiv.Location = new Point(208, 58); topDiv.Size = new Size(ClientSize.Width - 208, 1); topDiv.BackColor = Theme.StrokeStrong; Controls.Add(topDiv);
 
         uiT = new System.Windows.Forms.Timer(); uiT.Interval = 1000;
         uiT.Tick += delegate { lblTimerD.Text = host.State.DurationText; };
@@ -2068,7 +2070,7 @@ class DashboardForm : Form
             else if (e.Control && e.KeyCode == Keys.D1) { host.FocusCompact(); e.Handled = true; }
             else if (e.Control && e.KeyCode == Keys.D3) { host.ShowMini(); e.Handled = true; }
         };
-        foreach (Control c in Controls) origXs[c] = c.Location.X;
+        foreach (Control c in Controls) { if (c != topDiv) origXs[c] = c.Location.X; }
         LayoutForLanguage();
     }
 
@@ -2342,15 +2344,15 @@ class SettingsForm : Form
         {
             using (SolidBrush b = new SolidBrush(Theme.StrokeStrong)) e.Graphics.FillRectangle(b, 0, header.Height - 1, header.Width, 1);
         };
-        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(16, 11); mark.Size = new Size(36, 36); mark.BackColor = Color.Transparent;
+        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(16, 14); mark.Size = new Size(56, 32); mark.BackColor = Color.Transparent;
         header.Controls.Add(mark);
         Label name = new Label(); name.Text = UiText.SettingsTitle; name.Font = Theme.FontAuto(name.Text, 14, FontStyle.Bold); name.ForeColor = Theme.Text;
         name.BackColor = Theme.SideBg;
-        name.Location = new Point(60, 8); name.AutoSize = true; header.Controls.Add(name);
+        name.Location = new Point(80, 8); name.AutoSize = true; header.Controls.Add(name);
         lblSetTitle = name;
         Label tag = new Label(); tag.Text = AtlanCore.DnsHost; tag.Font = Theme.Font(9, FontStyle.Regular); tag.ForeColor = Theme.Text2;
         tag.BackColor = Theme.SideBg;
-        tag.Location = new Point(60, 34); tag.AutoSize = true; header.Controls.Add(tag);
+        tag.Location = new Point(80, 34); tag.AutoSize = true; header.Controls.Add(tag);
         FluentButton btnClose = new FluentButton();
         btnClose.Text = "x"; btnClose.Variant = FluentButtonVariant.Subtle;
         btnClose.Font = Theme.Font(11, FontStyle.Bold);
