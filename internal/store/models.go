@@ -428,9 +428,9 @@ func (d *DB) AddClientRequests(day string, add map[int64]int64) error {
 	return tx.Commit()
 }
 
-// ResetClientUsage zeroes a client's counter and starts a new period.
+// ResetClientUsage zeroes a client's traffic and daily request counters and starts a new period.
 func (d *DB) ResetClientUsage(id int64) error {
-	_, err := d.W.Exec(`UPDATE clients SET used_bytes=0, up_bytes=0, down_bytes=0, period_start=? WHERE id=?`, now(), id)
+	_, err := d.W.Exec(`UPDATE clients SET used_bytes=0, up_bytes=0, down_bytes=0, used_req=0, req_day=date('now','localtime'), period_start=? WHERE id=?`, now(), id)
 	return err
 }
 
