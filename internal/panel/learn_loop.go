@@ -104,20 +104,27 @@ func (p *Panel) knownSanction(name string) bool {
 	return false
 }
 
-// filesHere reports whether a probe result is a reason to put the name in a relay group. Only a
-// sanction block counts: the server answered and refused this country (403 with a sanction or
-// region notice, or 451). A reset, a timeout or a TLS mismatch is Iran's own filter, and that
-// name works from abroad without any relay of ours; filing it would send ordinary blocked-social
-// traffic through the exits. Two exceptions: a name in sanctionHosts, where the cut itself is the
-// only sign left, and a Layer 4 group, which has no HTTP answer to read at all.
+// filesHere reports whether a probe result is a reason to put the name in a relay group. Three
+// cuts count, because for each of them the direct path from here is provably dead and the relay
+// is the only way the name can load at all: a sanction block (the server answered and refused
+// this country, 403 with a sanction or region notice or 451), a name that resolves to the
+// filter's own sinkhole IPs (10.10.34.x: there is no real address to connect to), and a Layer 4
+// group, which has no HTTP answer to read at all. A reset, a timeout or a TLS mismatch is Iran's
+// filter too, but it is NOT filed: the name still resolves to its real address, so it may load
+// on retry, and filing every flaky or rate-limited name would send ordinary working traffic
+// through the exits. Those are filed only for a name in sanctionHosts, where the cut itself is
+// the only sign left.
 func (p *Panel) filesHere(res probeResult, layer, name string) bool {
-	if res == probeGeo {
+	if res == probeGeo || res == probeSinkhole {
+		return true
+	}
+	if layer == "L4" && res == probeFilter {
 		return true
 	}
 	if res != probeFilter && res != probeProtocol {
 		return false
 	}
-	return layer == "L4" || p.knownSanction(name)
+	return p.knownSanction(name)
 }
 
 // onlineFromHere reports whether this server still reaches the internet at all. A probe only
@@ -498,6 +505,7 @@ const (
 	probeGeo                         // HTTP 451, or 403 with a sanction or region notice: refused country
 	probeBot                         // HTTP 403 without such a notice: a bot or data-centre check
 	probeProtocol                    // TLS version or cipher mismatch: the filter cut the handshake
+	probeSinkhole                    // the name resolved to the filter's own sinkhole IPs (10.10.34.x): direct is dead, the relay is the only way
 )
 
 // blockedFromHere reports whether a probe result means the filter on this side cut the name: an
@@ -505,7 +513,7 @@ const (
 // shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH), or a reset, timeout or refused connection. The same
 // site answers normally from abroad, so the relay is the fix for all of them.
 func blockedFromHere(res probeResult) bool {
-	return res == probeGeo || res == probeProtocol || res == probeFilter
+	return res == probeGeo || res == probeProtocol || res == probeFilter || res == probeSinkhole
 }
 
 // isProtocolError reports a TLS version, cipher or record mismatch: the handshake is refused by
@@ -568,6 +576,8 @@ func (r probeResult) String() string {
 		return "403 · not sanction"
 	case probeProtocol:
 		return "TLS mismatch"
+	case probeSinkhole:
+		return "filter sinkhole"
 	}
 	return ""
 }
@@ -597,8 +607,9 @@ func probeDirect(name string) probeResult {
 	if addrs, err := net.DefaultResolver.LookupHost(ctx, name); err != nil || len(addrs) == 0 {
 		return probeNoName
 	} else if sinkholed(addrs) {
-		// a local answer from the filter: not the site's own address
-		return probeFilter
+		// a local answer from the filter: not the site's own address. Direct can never work
+		// for this name, so it is its own result (probeSinkhole), not a generic filter cut.
+		return probeSinkhole
 	}
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	tr := &http.Transport{
@@ -712,6 +723,11 @@ func probeL4(name string, ports []store.Port) probeResult {
 	addrs, err := net.DefaultResolver.LookupHost(ctx, name)
 	if err != nil || len(addrs) == 0 {
 		return probeNoName
+	}
+	if sinkholed(addrs) {
+		// the name is the filter's sinkhole, not the site: no port answers, whatever list the
+		// group asks for. Same verdict as the HTTPS probe, so the name is filed for the relay.
+		return probeSinkhole
 	}
 	addr := addrs[0]
 	for _, a := range addrs {
