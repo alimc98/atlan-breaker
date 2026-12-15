@@ -1067,6 +1067,420 @@ class LogoPicture : Control
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
 }
 
+// ------------------------------------------------------------------
+// Vector icon set: every icon drawn in code on a 24x24 grid.
+// No icon font, no image files. Stroke weight is in logical px.
+// ------------------------------------------------------------------
+static class Icons
+{
+    public static void Draw(Graphics g, string name, RectangleF box, Color color, float stroke)
+    {
+        if (g == null || string.IsNullOrEmpty(name)) return;
+        if (box.Width <= 0 || box.Height <= 0) return;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        float sc = Math.Min(box.Width, box.Height) / 24f;
+        float ox = box.X + (box.Width - 24f * sc) / 2f;
+        float oy = box.Y + (box.Height - 24f * sc) / 2f;
+        float w = Math.Max(0.6f, stroke * sc);
+        using (Pen pen = new Pen(color, w))
+        {
+            pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+            pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+            pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            switch (name)
+            {
+                case "power":
+                    g.DrawArc(pen, R(ox, oy, sc, 4, 6, 16, 16), -55f, 250f);
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 2.5f), P(ox, oy, sc, 12, 8.5f));
+                    break;
+                case "dashboard":
+                    Round(g, pen, ox, oy, sc, 3, 3, 7.5f, 7.5f, 1.8f); Round(g, pen, ox, oy, sc, 13.5f, 3, 7.5f, 7.5f, 1.8f);
+                    Round(g, pen, ox, oy, sc, 3, 13.5f, 7.5f, 7.5f, 1.8f); Round(g, pen, ox, oy, sc, 13.5f, 13.5f, 7.5f, 7.5f, 1.8f);
+                    break;
+                case "compact":
+                    Round(g, pen, ox, oy, sc, 3, 5, 18, 14, 2f);
+                    g.DrawLine(pen, P(ox, oy, sc, 8.5f, 5), P(ox, oy, sc, 8.5f, 19));
+                    break;
+                case "mini":
+                    Round(g, pen, ox, oy, sc, 3, 6, 18, 12, 2f);
+                    using (SolidBrush b = new SolidBrush(color)) g.FillRectangle(b, R(ox, oy, sc, 13.5f, 12, 5, 4));
+                    break;
+                case "settings":
+                    g.DrawEllipse(pen, R(ox, oy, sc, 5.5f, 5.5f, 13, 13));
+                    for (int i = 0; i < 8; i++)
+                    {
+                        double a = i * Math.PI / 4.0;
+                        float x1 = 12f + (float)(8.2 * Math.Cos(a)), y1 = 12f + (float)(8.2 * Math.Sin(a));
+                        float x2 = 12f + (float)(10.6 * Math.Cos(a)), y2 = 12f + (float)(10.6 * Math.Sin(a));
+                        g.DrawLine(pen, P(ox, oy, sc, x1, y1), P(ox, oy, sc, x2, y2));
+                    }
+                    g.DrawEllipse(pen, R(ox, oy, sc, 9.8f, 9.8f, 4.4f, 4.4f));
+                    break;
+                case "plus":
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 4), P(ox, oy, sc, 12, 20));
+                    g.DrawLine(pen, P(ox, oy, sc, 4, 12), P(ox, oy, sc, 20, 12));
+                    break;
+                case "link":
+                    Round(g, pen, ox, oy, sc, 2.5f, 9, 11, 6, 3f);
+                    Round(g, pen, ox, oy, sc, 10.5f, 9, 11, 6, 3f);
+                    break;
+                case "check":
+                    Poly(g, pen, ox, oy, sc, new float[] { 4, 13, 10, 19, 20, 5 });
+                    break;
+                case "check-circle":
+                    g.DrawEllipse(pen, R(ox, oy, sc, 3, 3, 18, 18));
+                    Poly(g, pen, ox, oy, sc, new float[] { 8, 12.5f, 11, 15.5f, 16.5f, 8.5f });
+                    break;
+                case "refresh":
+                    g.DrawArc(pen, R(ox, oy, sc, 4, 5, 16, 16), 30f, 300f);
+                    Poly(g, pen, ox, oy, sc, new float[] { 17.8f, 3.2f, 17.8f, 9, 11.8f, 9 });
+                    break;
+                case "restore":
+                    g.DrawArc(pen, R(ox, oy, sc, 4, 5, 16, 16), 60f, -300f);
+                    Poly(g, pen, ox, oy, sc, new float[] { 6.2f, 3.2f, 6.2f, 9, 12.2f, 9 });
+                    break;
+                case "trash":
+                    g.DrawLine(pen, P(ox, oy, sc, 4, 7), P(ox, oy, sc, 20, 7));
+                    Poly(g, pen, ox, oy, sc, new float[] { 9, 7, 9, 4.5f, 15, 4.5f, 15, 7 });
+                    Round(g, pen, ox, oy, sc, 6, 8.5f, 12, 11.5f, 2f);
+                    g.DrawLine(pen, P(ox, oy, sc, 10, 12), P(ox, oy, sc, 10, 16.5f));
+                    g.DrawLine(pen, P(ox, oy, sc, 14, 12), P(ox, oy, sc, 14, 16.5f));
+                    break;
+                case "close":
+                    g.DrawLine(pen, P(ox, oy, sc, 6, 6), P(ox, oy, sc, 18, 18));
+                    g.DrawLine(pen, P(ox, oy, sc, 18, 6), P(ox, oy, sc, 6, 18));
+                    break;
+                case "chevron-up":
+                    Poly(g, pen, ox, oy, sc, new float[] { 6, 15, 12, 9, 18, 15 });
+                    break;
+                case "chevron-down":
+                    Poly(g, pen, ox, oy, sc, new float[] { 6, 9, 12, 15, 18, 9 });
+                    break;
+                case "chevron-left":
+                    Poly(g, pen, ox, oy, sc, new float[] { 15, 6, 9, 12, 15, 18 });
+                    break;
+                case "chevron-right":
+                    Poly(g, pen, ox, oy, sc, new float[] { 9, 6, 15, 12, 9, 18 });
+                    break;
+                case "expand":
+                    Poly(g, pen, ox, oy, sc, new float[] { 12, 4, 20, 4, 20, 12 });
+                    g.DrawLine(pen, P(ox, oy, sc, 20, 4), P(ox, oy, sc, 12, 12));
+                    Poly(g, pen, ox, oy, sc, new float[] { 12, 20, 4, 20, 4, 12 });
+                    g.DrawLine(pen, P(ox, oy, sc, 4, 20), P(ox, oy, sc, 12, 12));
+                    break;
+                case "paste":
+                    Round(g, pen, ox, oy, sc, 6, 4, 12, 17, 2.2f);
+                    Round(g, pen, ox, oy, sc, 9.8f, 2, 4.4f, 4, 1.2f);
+                    g.DrawLine(pen, P(ox, oy, sc, 9.5f, 11), P(ox, oy, sc, 14.5f, 11));
+                    g.DrawLine(pen, P(ox, oy, sc, 9.5f, 15), P(ox, oy, sc, 14.5f, 15));
+                    break;
+                case "shield":
+                    using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+                    {
+                        p.AddBezier(P(ox, oy, sc, 12, 2.8f), P(ox, oy, sc, 15.5f, 4.6f), P(ox, oy, sc, 18.6f, 5.4f), P(ox, oy, sc, 19, 5.8f));
+                        p.AddLine(P(ox, oy, sc, 19, 5.8f), P(ox, oy, sc, 19, 11.5f));
+                        p.AddBezier(P(ox, oy, sc, 19, 11.5f), P(ox, oy, sc, 18.8f, 17f), P(ox, oy, sc, 15.6f, 19.4f), P(ox, oy, sc, 12, 21.2f));
+                        p.AddBezier(P(ox, oy, sc, 12, 21.2f), P(ox, oy, sc, 8.4f, 19.4f), P(ox, oy, sc, 5.2f, 17f), P(ox, oy, sc, 5, 11.5f));
+                        p.AddLine(P(ox, oy, sc, 5, 11.5f), P(ox, oy, sc, 5, 5.8f));
+                        p.AddBezier(P(ox, oy, sc, 5, 5.8f), P(ox, oy, sc, 5.4f, 5.4f), P(ox, oy, sc, 8.5f, 4.6f), P(ox, oy, sc, 12, 2.8f));
+                        p.CloseFigure();
+                        g.DrawPath(pen, p);
+                    }
+                    Poly(g, pen, ox, oy, sc, new float[] { 9, 12, 11.2f, 14.2f, 15.2f, 9.4f });
+                    break;
+                case "sun":
+                    g.DrawEllipse(pen, R(ox, oy, sc, 7.5f, 7.5f, 9, 9));
+                    for (int i = 0; i < 8; i++)
+                    {
+                        double a = i * Math.PI / 4.0 + Math.PI / 8.0;
+                        float x1 = 12f + (float)(6.3 * Math.Cos(a)), y1 = 12f + (float)(6.3 * Math.Sin(a));
+                        float x2 = 12f + (float)(9.2 * Math.Cos(a)), y2 = 12f + (float)(9.2 * Math.Sin(a));
+                        g.DrawLine(pen, P(ox, oy, sc, x1, y1), P(ox, oy, sc, x2, y2));
+                    }
+                    break;
+                case "moon":
+                    using (System.Drawing.Drawing2D.GraphicsPath outer = new System.Drawing.Drawing2D.GraphicsPath())
+                    using (System.Drawing.Drawing2D.GraphicsPath cut = new System.Drawing.Drawing2D.GraphicsPath())
+                    {
+                        outer.AddEllipse(R(ox, oy, sc, 4, 3, 16, 18));
+                        cut.AddEllipse(R(ox, oy, sc, 9.5f, 2, 12.5f, 14.5f));
+                        using (Region region = new Region(outer)) { region.Exclude(cut); using (SolidBrush b = new SolidBrush(color)) g.FillRegion(b, region); }
+                    }
+                    break;
+                case "warning":
+                    using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+                    {
+                        p.AddLine(P(ox, oy, sc, 12, 4.5f), P(ox, oy, sc, 20.5f, 19));
+                        p.AddLine(P(ox, oy, sc, 20.5f, 19), P(ox, oy, sc, 3.5f, 19));
+                        p.CloseFigure();
+                        g.DrawPath(pen, p);
+                    }
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 10.5f), P(ox, oy, sc, 12, 14.5f));
+                    using (SolidBrush b = new SolidBrush(color)) g.FillEllipse(b, R(ox, oy, sc, 11.1f, 16.3f, 1.8f, 1.8f));
+                    break;
+                case "info":
+                    g.DrawEllipse(pen, R(ox, oy, sc, 3, 3, 18, 18));
+                    using (SolidBrush b = new SolidBrush(color)) g.FillEllipse(b, R(ox, oy, sc, 11, 7, 2, 2));
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 11), P(ox, oy, sc, 12, 16));
+                    break;
+                case "download":
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 3.5f), P(ox, oy, sc, 12, 14.5f));
+                    Poly(g, pen, ox, oy, sc, new float[] { 7, 9.5f, 12, 14.5f, 17, 9.5f });
+                    Poly(g, pen, ox, oy, sc, new float[] { 4, 13.5f, 4, 20, 20, 20, 20, 13.5f });
+                    break;
+                case "upload":
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 20.5f), P(ox, oy, sc, 12, 9.5f));
+                    Poly(g, pen, ox, oy, sc, new float[] { 7, 14.5f, 12, 9.5f, 17, 14.5f });
+                    Poly(g, pen, ox, oy, sc, new float[] { 4, 10.5f, 4, 20, 20, 20, 20, 10.5f });
+                    break;
+                case "gauge":
+                    g.DrawArc(pen, R(ox, oy, sc, 4, 5, 16, 14), 180f, 180f);
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 12), P(ox, oy, sc, 16.5f, 8));
+                    using (SolidBrush b = new SolidBrush(color)) g.FillEllipse(b, R(ox, oy, sc, 10.7f, 10.7f, 2.6f, 2.6f));
+                    break;
+                case "globe":
+                    g.DrawEllipse(pen, R(ox, oy, sc, 3, 3, 18, 18));
+                    g.DrawEllipse(pen, R(ox, oy, sc, 8, 3, 8, 18));
+                    g.DrawLine(pen, P(ox, oy, sc, 3, 12), P(ox, oy, sc, 21, 12));
+                    break;
+                case "user":
+                    g.DrawEllipse(pen, R(ox, oy, sc, 8.5f, 3.5f, 7, 7));
+                    g.DrawArc(pen, R(ox, oy, sc, 5, 12, 14, 11), 195f, 150f);
+                    break;
+                case "eye":
+                    EyeOutline(g, pen, ox, oy, sc);
+                    g.DrawEllipse(pen, R(ox, oy, sc, 9, 9, 6, 6));
+                    break;
+                case "eye-off":
+                    EyeOutline(g, pen, ox, oy, sc);
+                    g.DrawEllipse(pen, R(ox, oy, sc, 9, 9, 6, 6));
+                    g.DrawLine(pen, P(ox, oy, sc, 4, 20), P(ox, oy, sc, 20, 4));
+                    break;
+                case "auto":
+                    Round(g, pen, ox, oy, sc, 3, 4.5f, 18, 12, 2f);
+                    g.DrawLine(pen, P(ox, oy, sc, 12, 16.5f), P(ox, oy, sc, 12, 20));
+                    g.DrawLine(pen, P(ox, oy, sc, 8, 20), P(ox, oy, sc, 16, 20));
+                    break;
+                case "dot":
+                    using (SolidBrush b = new SolidBrush(color)) g.FillEllipse(b, R(ox, oy, sc, 8.5f, 8.5f, 7, 7));
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    public static void Draw(Graphics g, string name, RectangleF box, Color color)
+    {
+        Draw(g, name, box, color, 1.75f);
+    }
+
+    static PointF P(float ox, float oy, float sc, float x, float y)
+    {
+        return new PointF(ox + x * sc, oy + y * sc);
+    }
+
+    static RectangleF R(float ox, float oy, float sc, float x, float y, float w, float h)
+    {
+        return new RectangleF(ox + x * sc, oy + y * sc, w * sc, h * sc);
+    }
+
+    static void Round(Graphics g, Pen pen, float ox, float oy, float sc, float x, float y, float w, float h, float r)
+    {
+        RectangleF rr = R(ox, oy, sc, x, y, w, h);
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect((int)rr.X, (int)rr.Y, (int)rr.Width, (int)rr.Height, Math.Max(1, (int)(r * sc))))
+            g.DrawPath(pen, p);
+    }
+
+    static void Poly(Graphics g, Pen pen, float ox, float oy, float sc, float[] xy)
+    {
+        int n = xy.Length / 2;
+        PointF[] pts = new PointF[n];
+        for (int i = 0; i < n; i++) pts[i] = P(ox, oy, sc, xy[i * 2], xy[i * 2 + 1]);
+        if (n == 2) g.DrawLine(pen, pts[0], pts[1]);
+        else if (n > 2) g.DrawLines(pen, pts);
+    }
+
+    static void EyeOutline(Graphics g, Pen pen, float ox, float oy, float sc)
+    {
+        using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+        {
+            p.AddBezier(P(ox, oy, sc, 2.5f, 12), P(ox, oy, sc, 5.5f, 6.2f), P(ox, oy, sc, 8.5f, 4.2f), P(ox, oy, sc, 12, 4.2f));
+            p.AddBezier(P(ox, oy, sc, 12, 4.2f), P(ox, oy, sc, 15.5f, 4.2f), P(ox, oy, sc, 18.5f, 6.2f), P(ox, oy, sc, 21.5f, 12));
+            p.AddBezier(P(ox, oy, sc, 21.5f, 12), P(ox, oy, sc, 18.5f, 17.8f), P(ox, oy, sc, 15.5f, 19.8f), P(ox, oy, sc, 12, 19.8f));
+            p.AddBezier(P(ox, oy, sc, 12, 19.8f), P(ox, oy, sc, 8.5f, 19.8f), P(ox, oy, sc, 5.5f, 17.8f), P(ox, oy, sc, 2.5f, 12));
+            p.CloseFigure();
+            g.DrawPath(pen, p);
+        }
+    }
+}
+
+// Theme quick toggle: sun (Light) left, moon (Dark) right; visual order
+// fixed in both languages. PendingMode is set before ThemeChanged fires.
+class ThemeToggle : Control
+{
+    public event EventHandler ThemeChanged;
+    public ThemeMode PendingMode;
+    bool hoverSun, hoverMoon, focusedHalfDark;
+    public ThemeToggle()
+    {
+        Size = new Size(76, 28);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        DoubleBuffered = true;
+        MouseMove += delegate(object ss, MouseEventArgs e)
+        {
+            Rectangle l, r; CellRects(out l, out r);
+            bool hs = l.Contains(e.Location), hm = r.Contains(e.Location);
+            if (hs != hoverSun || hm != hoverMoon) { hoverSun = hs; hoverMoon = hm; Invalidate(); }
+        };
+        MouseLeave += delegate { hoverSun = hoverMoon = false; Invalidate(); };
+        GotFocus += delegate { focusedHalfDark = Theme.IsDark; Invalidate(); };
+        LostFocus += delegate { Invalidate(); };
+    }
+
+    void CellRects(out Rectangle left, out Rectangle right)
+    {
+        int hw = Width / 2;
+        left = new Rectangle(1, 1, hw - 1, Height - 2);
+        right = new Rectangle(hw, 1, Width - hw - 1, Height - 2);
+    }
+
+    void SetMode(ThemeMode mode)
+    {
+        bool dark = mode == ThemeMode.Dark;
+        if (Theme.IsDark == dark && Theme.Mode == mode) { Invalidate(); return; }
+        PendingMode = mode;
+        EventHandler h = ThemeChanged;
+        if (h != null) h(this, EventArgs.Empty);
+        Invalidate();
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (!Enabled) return;
+        Focus();
+        Rectangle left, right; CellRects(out left, out right);
+        if (right.Contains(e.Location)) SetMode(ThemeMode.Dark);
+        else if (left.Contains(e.Location)) SetMode(ThemeMode.Light);
+    }
+
+    protected override bool IsInputKey(Keys keyData)
+    {
+        if (keyData == Keys.Space || keyData == Keys.Enter || keyData == Keys.Left || keyData == Keys.Right) return true;
+        return base.IsInputKey(keyData);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (!Enabled) { base.OnKeyDown(e); return; }
+        if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right)
+        {
+            focusedHalfDark = !focusedHalfDark;
+            Invalidate();
+            e.Handled = true;
+            return;
+        }
+        if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter)
+        {
+            SetMode(focusedHalfDark ? ThemeMode.Dark : ThemeMode.Light);
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Color parentBg = Parent != null ? Parent.BackColor : Theme.Card;
+        if (parentBg.A == 0) parentBg = Theme.Card;
+        using (SolidBrush b = new SolidBrush(parentBg)) g.FillRectangle(b, ClientRectangle);
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        int rad = Height / 2;
+        using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, rad))
+        {
+            using (SolidBrush b = new SolidBrush(Theme.CardAlt)) g.FillPath(b, p);
+            using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
+        }
+        Rectangle left, right; CellRects(out left, out right);
+        PaintCell(g, left, "sun", !Theme.IsDark, hoverSun);
+        PaintCell(g, right, "moon", Theme.IsDark, hoverMoon);
+        if (Focused && Enabled)
+        {
+            Rectangle fr = focusedHalfDark ? right : left;
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X + 1, fr.Y + 1, fr.Width - 2, fr.Height - 2, Theme.RadSegCell))
+            using (Pen pen = new Pen(Theme.Accent, 1.6f)) g.DrawPath(pen, p);
+        }
+    }
+
+    void PaintCell(Graphics g, Rectangle cell, string icon, bool sel, bool hover)
+    {
+        if (sel)
+        {
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(cell.X, cell.Y, cell.Width, cell.Height, Theme.RadSegCell))
+            using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, p);
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(cell.X, cell.Y, cell.Width, cell.Height, Theme.RadSegCell))
+            using (Pen pen = new Pen(Theme.Accent)) g.DrawPath(pen, p);
+        }
+        else if (hover)
+        {
+            using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(cell.X, cell.Y, cell.Width, cell.Height, Theme.RadSegCell))
+            using (SolidBrush b = new SolidBrush(Theme.CardAlt2)) g.FillPath(b, p);
+        }
+        int isz = Math.Min(cell.Width - 14, cell.Height - 6);
+        RectangleF ib = new RectangleF(cell.X + (cell.Width - isz) / 2f, cell.Y + (cell.Height - isz) / 2f, isz, isz);
+        Icons.Draw(g, icon, ib, sel ? Theme.AccentText : Theme.Text2, 1.9f);
+    }
+
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
+}
+
+// Small rotating arc used for checking/working states.
+class Spinner : Control
+{
+    int phase = 0;
+    System.Windows.Forms.Timer timer;
+    public Spinner()
+    {
+        Size = new Size(18, 18);
+        TabStop = false;
+        DoubleBuffered = true;
+        timer = new System.Windows.Forms.Timer();
+        timer.Interval = 50;
+        timer.Tick +=delegate { phase = (phase + 1) % 40; Invalidate(); };
+    }
+    public void Start()
+    {
+        if (Theme.ReducedMotion()) { Invalidate(); return; }
+        if (!timer.Enabled) timer.Start();
+    }
+    public void Stop()
+    {
+        timer.Stop();
+        phase = 0;
+        Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int d = Math.Min(Width, Height) - 4;
+        if (d <= 0) return;
+        Rectangle r = new Rectangle((Width - d) / 2, (Height - d) / 2, d, d);
+        float start = (phase * 9) % 360;
+        using (Pen pen = new Pen(Theme.Accent, 2.2f))
+        {
+            pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+            pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            g.DrawArc(pen, r, start, 270f);
+        }
+    }
+    protected override void Dispose(bool d) { if (d && timer != null) timer.Dispose(); base.Dispose(d); }
+}
+
 class FluentCard : Panel
 {
     // When true, body paints edge-to-edge (no shadow inset) — for tiny
