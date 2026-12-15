@@ -43,9 +43,10 @@ static class Theme
     public static Color Violet, AccentWeak, CardGradTop, CardGradBottom;
 
     // ---- shape / spacing (Fluent) ----
-    public const int RadCard = 12;
-    public const int RadBtn = 8;
-    public const int RadInput = 8;
+    public const int RadCard = 14;
+    public const int RadBtn = 10;
+    public const int RadInput = 10;
+    public const int RadTile = 8;     // icon tiles
     public const int RadChip = 999; // pill
     public const int RadNav = 8;
     public const int RadMini = 16;
@@ -61,8 +62,8 @@ static class Theme
     internal static readonly Color CardEdgeLight = Color.FromArgb(12, 15, 23, 42);
     public const int SpacingSm = 8;
     public const int CardPadding = 16;
-    // Icon glyph sizes (pt, for IconFont). FluentButton=IconMd,
-    // metric tiles=IconLg, inline caption glyphs=IconSm.
+    // Icon sizes (px). FluentButton uses a 16px icon; metric tiles are
+    // 32px boxes with an 18px icon centered inside.
     public const float IconSm = 14f;
     public const float IconMd = 16f;
     public const float IconLg = 20f;
@@ -79,15 +80,10 @@ static class Theme
     // to load entirely, in which case callers use GenericSansSerif).
     static readonly Dictionary<FontWeight, FontFamily> _fontWeights = new Dictionary<FontWeight, FontFamily>();
     static readonly object _fontLock = new object();
-    static FontFamily _fontIcon;
-    static bool _fontIconTried;
-    static bool _fontIconIsFluent;
     // Cached fonts (process lifetime, never disposed): Font/FontFa/
-    // FontAuto/IconFont return shared instances keyed by family|size|style.
+    // FontAuto/Type return shared instances keyed by family|size|style.
     // Callers must NOT dispose returned fonts.
     static readonly Dictionary<string, Font> _fontCache = new Dictionary<string, Font>();
-    // MDL2-fallback glyph probe results per kind (true = missing/tofu).
-    static readonly Dictionary<string, bool> _glyphMissing = new Dictionary<string, bool>();
     // Embedded logo bitmaps (process lifetime, never disposed). Both theme
     // variants cached lazily so a theme switch needs no reload.
     static Bitmap _logoDark, _logoLight, _logoMonoDark, _logoMonoLight;
@@ -418,102 +414,6 @@ static class Theme
     public static Font Value(float size) { return Type(size, FontWeight.Bold); }
     public const float MinTextPt = 8f;
 
-    // Icon font family: Segoe Fluent Icons -> Segoe MDL2 Assets -> null
-    // (null = caller falls back to hand-drawn vector paint). Resolved
-    // once and cached for process lifetime, same pattern as LatinFamily.
-    // Probe = construct + instantiate; unknown family constructs as a
-    // generic fallback in GDI+, so a disposed-instance check is needed:
-    // a missing family reports Name != requested name.
-    static FontFamily IconFamily()
-    {
-        if (_fontIconTried) return _fontIcon;
-        lock (_fontLock)
-        {
-            if (_fontIconTried) return _fontIcon;
-            _fontIconTried = true;
-            foreach (string name in new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
-            {
-                try
-                {
-                    FontFamily f = new FontFamily(name);
-                    if (!string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        f.Dispose();
-                        continue;
-                    }
-                    using (Font probe = new Font(f, 10f)) { GC.KeepAlive(probe); }
-                    _fontIconIsFluent = name == "Segoe Fluent Icons";
-                    _fontIcon = f;
-                    return _fontIcon;
-                }
-                catch { }
-            }
-            _fontIcon = null;
-            return null;
-        }
-    }
-
-    // Fluent glyph for an icon kind, or null when kind unknown / no icon font.
-    public static string IconGlyph(string kind)
-    {
-        if (IconFamily() == null || string.IsNullOrEmpty(kind)) return null;
-        char cp;
-        switch (kind)
-        {
-            case "add": cp = '\uE710'; break;
-            case "link": cp = '\uE71B'; break;
-            case "test": cp = '\uE73E'; break;
-            case "refresh": cp = '\uE72C'; break;
-            case "restore": cp = '\uE7A7'; break;
-            case "download": cp = '\uE896'; break;
-            case "upload": cp = '\uE898'; break;
-            case "latency": cp = '\uE9D9'; break;
-            case "globe": cp = '\uE774'; break;
-            case "home": cp = '\uE80F'; break;
-            case "compact": cp = '\uE9E9'; break;
-            case "mini": cp = '\uE8A7'; break;
-            case "accounts": cp = '\uE77B'; break;
-            case "delete": cp = '\uE74D'; break;
-            case "gear": cp = '\uE713'; break;
-            default: return null;
-        }
-        if (!_fontIconIsFluent && GlyphMissing(kind, cp)) return null;
-        return cp.ToString();
-    }
-
-    // MDL2-fallback only (Fluent-less hosts): a codepoint absent from
-    // Segoe MDL2 Assets renders as the .notdef box. Compare its measured
-    // width against U+E000 (definitely-missing PUA); equal width (or zero)
-    // = missing -> null so callers fall back (vector icon / no shift).
-    // Probed once per kind, cached. Fluent hosts skip (atlas-verified).
-    static bool GlyphMissing(string kind, char cp)
-    {
-        lock (_fontLock)
-        {
-            bool miss;
-            if (_glyphMissing.TryGetValue(kind, out miss)) return miss;
-            miss = false;
-            try
-            {
-                Font f = IconFont(14f);
-                if (f == null) miss = true;
-                else
-                {
-                    using (Bitmap bm = new Bitmap(1, 1))
-                    using (Graphics g = Graphics.FromImage(bm))
-                    {
-                        float wg = g.MeasureString(cp.ToString(), f).Width;
-                        float wm = g.MeasureString("\uE000", f).Width;
-                        miss = wg <= 0f || Math.Abs(wg - wm) < 0.01f;
-                    }
-                }
-            }
-            catch { miss = false; }
-            _glyphMissing[kind] = miss;
-            return miss;
-        }
-    }
-
     // Cached font lookup: one Font per family|size|style, process
     // lifetime, never disposed. Callers must NOT dispose the result.
     static Font CachedFont(FontFamily fam, float size, FontStyle style)
@@ -527,14 +427,6 @@ static class Theme
             _fontCache[key] = f;
             return f;
         }
-    }
-
-    // Small icon font for glyphs (cached; do not dispose).
-    public static Font IconFont(float size)
-    {
-        FontFamily ff = IconFamily();
-        if (ff == null) return null;
-        return CachedFont(ff, size, FontStyle.Regular);
     }
 
     // Legacy shims (migration): every text surface is Vazirmatn now, for
@@ -708,7 +600,7 @@ class FluentButton : Button
         FlatAppearance.MouseOverBackColor = BackColor;
         FlatAppearance.MouseDownBackColor = BackColor;
         BackColor = Color.Transparent;
-        Font = Theme.Font(10.5f, FontStyle.Bold);
+        Font = Theme.BodyStrong(10f);
         Cursor = Cursors.Hand;
         Height = 36;
         TabStop = true;
@@ -746,15 +638,6 @@ class FluentButton : Button
             (int)(a.R + (b.R - a.R) * t),
             (int)(a.G + (b.G - a.G) * t),
             (int)(a.B + (b.B - a.B) * t));
-    }
-
-    static void DrawIcon(Graphics g, string kind, int x, int y, Color c)
-    {
-        if (kind == "add") { using (Pen pen = new Pen(c, 2.2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawLine(pen, x, y + 4, x, y + 16); g.DrawLine(pen, x - 6, y + 10, x + 6, y + 10); } }
-        else if (kind == "link") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawArc(pen, x - 2, y, 12, 12, 180, 180); g.DrawArc(pen, x + 2, y + 8, 12, 12, 180, 180); g.DrawLine(pen, x + 3, y + 10, x + 11, y + 2); } }
-        else if (kind == "test") { using (Pen pen = new Pen(c, 2f)) { pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawLines(pen, new Point[] { new Point(x - 1, y + 12), new Point(x + 3, y + 16), new Point(x + 9, y + 3) }); } using (SolidBrush bb = new SolidBrush(c)) g.FillEllipse(bb, x + 8, y + 1, 5, 5); }
-        else if (kind == "restore") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 1, y + 3, x + 5, y + 3); g.DrawLine(pen, x + 1, y + 3, x + 1, y + 7); } }
-        else if (kind == "refresh") { using (Pen pen = new Pen(c, 2f)) { pen.StartCap = System.Drawing.Drawing2D.LineCap.Round; pen.EndCap = System.Drawing.Drawing2D.LineCap.Round; pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawArc(pen, x - 1, y + 2, 14, 14, 40, 280); g.DrawLine(pen, x + 2, y + 2, x + 7, y + 2); g.DrawLine(pen, x + 7, y + 2, x + 7, y + 7); } }
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -827,14 +710,14 @@ class FluentButton : Button
             using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(fr.X, fr.Y, fr.Width, fr.Height, rad + 2))
             using (Pen pen = new Pen(Theme.Accent, 2f)) g.DrawPath(pen, p);
         }
+        bool hasIcon = IconKind != null && IconKind.Length > 0;
         float fsize = Font.Size;
-        Font probe = Theme.FontAuto(Text, fsize, Font.Style); // cached, not owned
         {
-            float tw = g.MeasureString(Text ?? "", probe).Width;
-            float avail = Width - 2 - ((IconKind != null && IconKind.Length > 0) ? 34 : 12);
-            if (tw > avail && tw > 0) fsize = Math.Max(7f, fsize * avail / tw);
+            float tw = g.MeasureString(Text ?? "", Font).Width;
+            float availW = Width - 4 - (hasIcon ? 16f + 6f + 8f : 12f);
+            if (tw > availW && tw > 0) fsize = Math.Max(Theme.MinTextPt, fsize * availW / tw);
         }
-        Font f = Theme.FontAuto(Text, fsize, Font.Style); // cached, not owned
+        Font f = fsize == Font.Size ? Font : Theme.Type(fsize, Font.Style == FontStyle.Bold ? FontWeight.Bold : FontWeight.Regular);
         {
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
@@ -843,67 +726,41 @@ class FluentButton : Button
             sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
             sf.Trimming = StringTrimming.EllipsisCharacter;
             if (UiText.IsFa) sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
-            Rectangle tr = body;
-            if (IconKind != null && IconKind.Length > 0 && Text != null && Text.Length > 0)
+            bool rtl = UiText.IsFa;
+            if (hasIcon && Text != null && Text.Length > 0)
             {
+                // Group-centered icon + text: 16px icon, 6px gap, icon on the
+                // leading edge (left in LTR, right in RTL).
                 int tw = (int)g.MeasureString(Text, f).Width;
-                // Icon at text-leading edge: left for LTR, right for FA (RTL) —
-                // bilingual strings start with Persian, so RTL puts the
-                // leading edge on the right. Text block shifts opposite by
-                // half the icon slot so the icon+text group stays centered
-                // (icon alone would clip on wide buttons).
-                bool rtl = UiText.IsFa;
-                int ix = rtl
-                    ? body.X + (body.Width + tw) / 2 + 2
-                    : body.X + (body.Width - tw) / 2 - 15;
-                if (Theme.IconGlyph(IconKind) != null)
+                int total = tw + 22;
+                int gx = body.X + (body.Width - total) / 2;
+                int iy = body.Y + (body.Height - 16) / 2 + (down ? 1 : 0);
+                RectangleF iconBox;
+                Rectangle tr;
+                if (rtl)
                 {
-                    // Group-center: shift text half-slot opposite the icon,
-                    // clamp icon inside body (fixed amounts: dynamic shift
-                    // clipped text on the narrowest sidebar button).
-                    tr = new Rectangle(body.X + (rtl ? -13 : 13), body.Y, body.Width, body.Height);
-                    ix = Math.Max(body.X + 2, Math.Min(ix, body.X + body.Width - (rtl ? 28 : 24)));
-                }
-                // IconMd glyph in fixed 24px box, centered vs text block,
-                // +1px optical nudge down (glyph fonts sit high).
-                int box = Theme.IconBoxMd;
-                int iy = body.Y + (body.Height - box) / 2 + (down ? 1 : 0) + 1;
-                string glyph = Theme.IconGlyph(IconKind);
-                Font iconFont = glyph != null ? Theme.IconFont(Theme.IconMd) : null; // cached, not owned
-                {
-                    if (iconFont != null)
-                    {
-                        using (StringFormat isf = new StringFormat())
-                        {
-                            isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
-                            isf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
-                            g.DrawString(glyph, iconFont, b, new RectangleF(ix, iy, box, box), isf);
-                        }
-                    }
-                    else DrawIcon(g, IconKind, ix + box / 2, iy + box / 2 - 2, txc);
-                }
-            }
-            else if (IconKind != null && IconKind.Length > 0)
-            {
-                // Icon-only button: glyph centered in the body.
-                string glyph = Theme.IconGlyph(IconKind);
-                Font iconFont = glyph != null ? Theme.IconFont(Theme.IconMd) : null; // cached, not owned
-                if (iconFont != null)
-                {
-                    using (StringFormat isf = new StringFormat())
-                    {
-                        isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
-                        isf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
-                        g.DrawString(glyph, iconFont, b, body, isf);
-                    }
+                    iconBox = new RectangleF(gx + tw + 6, iy, 16, 16);
+                    tr = new Rectangle(body.X, body.Y, body.Width - 13, body.Height);
                 }
                 else
                 {
-                    int cx = body.X + body.Width / 2, cy = body.Y + body.Height / 2;
-                    DrawIcon(g, IconKind, cx, cy - 2, txc);
+                    iconBox = new RectangleF(gx, iy, 16, 16);
+                    tr = new Rectangle(body.X + 13, body.Y, body.Width - 13, body.Height);
                 }
+                Icons.Draw(g, IconKind, iconBox, txc, 1.8f);
+                g.DrawString(Text, f, b, tr, sf);
             }
-            g.DrawString(Text, f, b, tr, sf);
+            else if (hasIcon)
+            {
+                // Icon-only button: centered 18px icon in the body.
+                int box = 18;
+                RectangleF ib = new RectangleF(body.X + (body.Width - box) / 2f, body.Y + (body.Height - box) / 2f + (down ? 1 : 0), box, box);
+                Icons.Draw(g, IconKind, ib, txc, 1.8f);
+            }
+            else
+            {
+                g.DrawString(Text, f, b, body, sf);
+            }
         }
         }
     }
@@ -1073,10 +930,24 @@ class LogoPicture : Control
 // ------------------------------------------------------------------
 static class Icons
 {
+    // Legacy kind aliases from the old icon-font API; new code uses the
+    // canonical names (plus, check, settings, trash, gauge, dashboard).
+    static string Alias(string name)
+    {
+        if (name == "add") return "plus";
+        if (name == "test") return "check";
+        if (name == "gear") return "settings";
+        if (name == "delete") return "trash";
+        if (name == "latency") return "gauge";
+        if (name == "home") return "dashboard";
+        return name;
+    }
+
     public static void Draw(Graphics g, string name, RectangleF box, Color color, float stroke)
     {
         if (g == null || string.IsNullOrEmpty(name)) return;
         if (box.Width <= 0 || box.Height <= 0) return;
+        name = Alias(name);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         float sc = Math.Min(box.Width, box.Height) / 24f;
         float ox = box.X + (box.Width - 24f * sc) / 2f;
@@ -1538,7 +1409,7 @@ class FluentCard : Panel
         }
         if (Title != null && Title.Length > 0)
         {
-            Font f = Theme.FontAuto(Title, 11f, FontStyle.Bold); // cached, not owned
+            Font f = Theme.Heading(13f); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text))
             using (StringFormat sf = new StringFormat())
             {
@@ -1562,7 +1433,7 @@ class StatusChip : Control
     string text = "";
     public StatusChip()
     {
-        Size = new Size(170, 30);
+        Size = new Size(150, 28);
         TabStop = false;
         SetState(false, false, false);
     }
@@ -1589,8 +1460,8 @@ class StatusChip : Control
             using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
         }
         int cx = UiText.IsFa ? Width - 16 : 16, cy = Height / 2;
-        using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 4, cy - 4, 8, 8);
-        Font f = Theme.FontAuto(text, 10.5f, FontStyle.Bold); // cached, not owned
+        using (SolidBrush b = new SolidBrush(dot)) g.FillEllipse(b, cx - 3, cy - 3, 7, 7);
+        Font f = Theme.BodyStrong(9.5f); // cached, not owned
         using (SolidBrush b = new SolidBrush(Theme.Text))
         using (StringFormat sf = new StringFormat())
         {
@@ -1617,11 +1488,13 @@ class InfoBar : Panel
     enum BarKind { None, Error, Warn, Ok }
     BarKind kind = BarKind.None;
     string msg = "";
+    public event EventHandler Dismissed;
     public InfoBar()
     {
         Height = 36;
         Visible = false;
         TabStop = false;
+        Cursor = Cursors.Hand;
     }
     void Set(BarKind k, string m)
     {
@@ -1633,49 +1506,61 @@ class InfoBar : Panel
     public void ShowWarn(string m) { Set(BarKind.Warn, m); }
     public void ShowOk(string m) { Set(BarKind.Ok, m); }
     public void Clear() { kind = BarKind.None; msg = ""; Visible = false; Invalidate(); }
+
+    Rectangle CloseRect()
+    {
+        int x = UiText.IsFa ? 2 : Width - 22;
+        return new Rectangle(x, (Height - 20) / 2, 20, 20);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (kind == BarKind.None) return;
+        if (CloseRect().Contains(e.Location))
+        {
+            EventHandler h = Dismissed;
+            if (h != null) h(this, EventArgs.Empty);
+            else Clear();
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         if (kind == BarKind.None) return;
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         Color bg, fg, iconCol;
-        string glyph;
-        if (kind == BarKind.Error) { bg = Theme.ErrWeak; fg = Theme.Err; iconCol = Theme.Err; glyph = "!"; }
-        else if (kind == BarKind.Warn) { bg = Theme.WarnWeak; fg = Theme.Warn; iconCol = Theme.Warn; glyph = "!"; }
-        else { bg = Theme.OkWeak; fg = Theme.Text; iconCol = Theme.Ok; glyph = "i"; }
+        string icon;
+        if (kind == BarKind.Error) { bg = Theme.ErrWeak; fg = Theme.Err; iconCol = Theme.Err; icon = "warning"; }
+        else if (kind == BarKind.Warn) { bg = Theme.WarnWeak; fg = Theme.Warn; iconCol = Theme.Warn; icon = "warning"; }
+        else { bg = Theme.OkWeak; fg = Theme.Text; iconCol = Theme.Ok; icon = "info"; }
         Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadBtn))
         {
             using (SolidBrush b = new SolidBrush(bg)) g.FillPath(b, p);
             using (Pen pen = new Pen(Theme.Stroke)) g.DrawPath(pen, p);
         }
-        int cx = UiText.IsFa ? Width - 18 : 18, cy = Height / 2;
-        using (Pen pen = new Pen(iconCol, 1.6f)) g.DrawEllipse(pen, cx - 8, cy - 8, 16, 16);
-        Font f = Theme.Font(10f, FontStyle.Bold); // cached, not owned
-        using (SolidBrush b = new SolidBrush(iconCol))
-        using (StringFormat sf = new StringFormat())
-        {
-            sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-            sf.FormatFlags = StringFormatFlags.NoWrap;
-            g.DrawString(glyph, f, b, new RectangleF(cx - 10, cy - 10, 20, 20), sf);
-        }
-        f = Theme.FontAuto(msg, 9.5f, FontStyle.Regular); // cached, not owned
+        bool rtl = UiText.IsFa;
+        int iconCx = rtl ? Width - 20 : 20;
+        Icons.Draw(g, icon, new RectangleF(iconCx - 8, Height / 2f - 8, 16, 16), iconCol, 1.8f);
+        Rectangle closeR = CloseRect();
+        Icons.Draw(g, "close", new RectangleF(closeR.X + 3, closeR.Y + 3, 14, 14), Theme.Text2, 1.8f);
+        Font f = Theme.Caption(9.5f); // cached, not owned
+        float tx = rtl ? 30 : 36;
+        float tw = Math.Max(10, Width - tx - 30);
         using (SolidBrush b = new SolidBrush(fg))
         using (StringFormat sf = new StringFormat())
         {
             sf.LineAlignment = StringAlignment.Center;
             sf.Trimming = StringTrimming.EllipsisCharacter; sf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
-            if (UiText.IsFa)
+            if (rtl)
             {
                 sf.Alignment = StringAlignment.Far;
                 sf.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
-                g.DrawString(msg, f, b, new RectangleF(8, 0, Width - 46, Height), sf);
             }
-            else
-            {
-                sf.Alignment = StringAlignment.Near;
-                g.DrawString(msg, f, b, new RectangleF(38, 0, Width - 46, Height), sf);
-            }
+            else sf.Alignment = StringAlignment.Near;
+            g.DrawString(msg, f, b, new RectangleF(tx, 0, tw, Height), sf);
         }
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Invalidate(); }
@@ -1699,6 +1584,13 @@ class PowerToggle : Control
         }
     }
     public bool Busy { get { return busy; } set { busy = value; UpdateTimerState(); Invalidate(); } }
+    bool showText = true;
+    // false = power glyph only (compact/shell/mini); true = ON/OFF caption.
+    public bool ShowText
+    {
+        get { return showText; }
+        set { showText = value; Invalidate(); }
+    }
     bool hover;
     int phase = 0;
     System.Windows.Forms.Timer timer;
@@ -1775,20 +1667,13 @@ class PowerToggle : Control
             using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
             using (Pen pen = new Pen(edge)) g.DrawPath(pen, p);
         }
-        // power glyph
+        // power glyph (vector Icons set)
         float s = d / 120f;
-        using (Pen pen = new Pen(glyph, Math.Max(2f, 4f * s)))
+        int gw = (int)(46 * s);
+        Icons.Draw(g, "power", new RectangleF(cx - gw / 2f, cy - gw / 2f - lift, gw, gw), glyph, Math.Max(1.5f, 3.4f * s));
+        if (showText && Math.Min(Width, Height) >= 60)
         {
-            pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
-            pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
-            pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
-            int gw = (int)(44 * s), gh = (int)(44 * s);
-            g.DrawArc(pen, cx - gw / 2, cy - gh / 2 - lift, gw, gh, -55, 250);
-            g.DrawLine(pen, cx, cy - (int)(30 * s) - lift, cx, cy - (int)(6 * s) - lift);
-        }
-        if (Math.Min(Width, Height) >= 60)
-        {
-            Font f = Theme.Font(Math.Max(8f, 10f * s), FontStyle.Bold); // cached, not owned
+            Font f = Theme.Value(Math.Max(8f, 10f * s)); // cached, not owned
             using (SolidBrush b = new SolidBrush(glyph))
             using (StringFormat sf = new StringFormat())
             {
@@ -1847,7 +1732,7 @@ class NavItemPanel : Panel
         base.OnPaint(e);
         Graphics g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        Color fill = selected ? Theme.CardAlt : (hover ? Theme.CardAlt : Color.Transparent);
+        Color fill = selected ? Theme.CardAlt : (hover ? Color.FromArgb(120, Theme.CardAlt) : Color.Transparent);
         if (fill.A > 0)
         {
             Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
@@ -1870,23 +1755,18 @@ class NavItemPanel : Panel
             }
         }
         Color txc = selected ? Theme.Text : Theme.Text2;
-        string glyph = Theme.IconGlyph(iconKind);
         bool rtl = UiText.IsFa;
-        int iconX = rtl ? Width - 14 - Theme.IconBoxMd : 14;
-        int textX = 14;
-        if (glyph != null)
+        int iconBox = 18;
+        int iconX = rtl ? Width - 12 - iconBox : 12;
+        int textX = 12;
+        bool hasIcon = !string.IsNullOrEmpty(iconKind);
+        if (hasIcon)
         {
-            Font iconFont = Theme.IconFont(Theme.IconMd); // cached, not owned
-            using (SolidBrush b = new SolidBrush(txc))
-            using (StringFormat isf = new StringFormat())
-            {
-                isf.Alignment = StringAlignment.Center; isf.LineAlignment = StringAlignment.Center;
-                isf.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
-                g.DrawString(glyph, iconFont, b, new RectangleF(iconX, 0, Theme.IconBoxMd, Height), isf);
-            }
-            textX = rtl ? 14 : 14 + Theme.IconBoxMd + 4;
+            Color iconCol = selected ? Theme.AccentText : txc;
+            Icons.Draw(g, iconKind, new RectangleF(iconX, (Height - iconBox) / 2f, iconBox, iconBox), iconCol, 1.8f);
+            textX = rtl ? 12 : 12 + iconBox + 8;
         }
-        Font f = Theme.FontAuto(itemText, 10.5f, selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+        Font f = selected ? Theme.BodyStrong(10f) : Theme.Body(10f); // cached, not owned
         using (SolidBrush b = new SolidBrush(txc))
         using (StringFormat sf = new StringFormat())
         {
@@ -1914,7 +1794,6 @@ class NavItemPanel : Panel
 class LangSwitch : Control
 {
     public event EventHandler LangChanged;
-    bool hover;
     bool focusedHalfFa; // keyboard focus side; init from IsFa on GotFocus
 
     public LangSwitch()
@@ -1923,8 +1802,6 @@ class LangSwitch : Control
         TabStop = true;
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
-        MouseEnter += delegate { hover = true; Invalidate(); };
-        MouseLeave += delegate { hover = false; Invalidate(); };
         GotFocus += delegate { focusedHalfFa = UiText.IsFa; Invalidate(); };
         LostFocus += delegate { Invalidate(); };
     }
@@ -2023,7 +1900,7 @@ class LangSwitch : Control
             using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(cell.X, cell.Y, cell.Width, cell.Height, Theme.RadSegCell))
             using (Pen pen = new Pen(Theme.Accent)) g.DrawPath(pen, p);
         }
-        Font f = Theme.FontAuto(text, 10f, sel ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+        Font f = sel ? Theme.BodyStrong(9.5f) : Theme.CaptionStrong(9f); // cached, not owned
         Color col = sel ? Theme.AccentText : Theme.Text2;
         using (SolidBrush b = new SolidBrush(col))
         using (StringFormat sf = new StringFormat())
@@ -2050,7 +1927,7 @@ class FluentTextBox : TextBox
         set
         {
             placeholder = value ?? "";
-            Font = Theme.FontAuto(placeholder, Font.Size, Font.Style);
+            Font = Theme.Body(Font.Size);
             // Show immediately on first display (empty + unfocused), not only
             // after LostFocus. Keeps RealText == "" while shown.
             if (!focused && !syncing && placeholder.Length > 0 && Text.Trim().Length == 0)
@@ -2065,7 +1942,7 @@ class FluentTextBox : TextBox
         if (syncing || placeholder.Length == 0) return;
         syncing = true;
         placeholderShown = true;
-        Font = Theme.FontAuto(placeholder, Font.Size, Font.Style);
+        Font = Theme.Body(Font.Size);
         Text = placeholder;
         syncing = false;
         ForeColor = Theme.Text2;
@@ -2084,7 +1961,7 @@ class FluentTextBox : TextBox
         BorderStyle = BorderStyle.None;
         BackColor = Theme.CardAlt;
         ForeColor = Theme.Text;
-        Font = Theme.Font(10.5f, FontStyle.Regular);
+        Font = Theme.Body(10f);
         Height = 36;
         GotFocus += delegate
         {
@@ -2099,7 +1976,7 @@ class FluentTextBox : TextBox
                 ShowPlaceholder();
             Invalidate();
         };
-        TextChanged += delegate { if (!syncing) { ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; Font = Theme.FontAuto(placeholderShown ? placeholder : Text, Font.Size, Font.Style); } };
+        TextChanged += delegate { if (!syncing) { ForeColor = placeholderShown ? Theme.Text2 : Theme.Text; Font = Theme.Body(Font.Size); } };
     }
     public string RealText { get { return placeholderShown ? "" : Text; } }
     protected override void OnPaint(PaintEventArgs e)

@@ -751,7 +751,7 @@ class AccountRow : Control
         int avSize = compact ? 28 : 32;
         Rectangle av = new Rectangle(rtl ? body.X + body.Width - (avSize + 12) : body.X + (compact ? 8 : 12), body.Y + (body.Height - avSize) / 2, avSize, avSize);
         using (GraphicsPath pp = new GraphicsPath()) { pp.AddEllipse(av); using (SolidBrush b = new SolidBrush(Selected ? Theme.Accent : Theme.CardAlt2)) g.FillPath(b, pp); }
-        Font f = Theme.FontAuto(Initial, compact ? 11f : 12f, FontStyle.Bold); // cached, not owned
+        Font f = Theme.Type(compact ? 10f : 11f, FontWeight.SemiBold); // cached, not owned
         using (SolidBrush b = new SolidBrush(Selected ? Theme.OnAccent : Theme.Text2))
         using (StringFormat sf = new StringFormat())
         {
@@ -767,10 +767,10 @@ class AccountRow : Control
         {
             tf.Trimming = StringTrimming.EllipsisCharacter; tf.FormatFlags = StringFormatFlags.NoWrap;
             if (rtl) { tf.Alignment = StringAlignment.Far; tf.FormatFlags |= StringFormatFlags.DirectionRightToLeft; }
-            f = Theme.FontAuto(LabelText, compact ? 10.5f : (narrow ? 10f : 11f), Selected ? FontStyle.Bold : FontStyle.Regular); // cached, not owned
+            f = Theme.Type(compact ? 9.5f : (narrow ? 10f : 10.5f), Selected ? FontWeight.SemiBold : FontWeight.Regular); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text))
                 g.DrawString(LabelText, f, b, new RectangleF(textX, body.Y + (compact ? 4 : 7), textW, compact ? 18 : 19), tf);
-            f = Theme.FontAuto(SubText, compact ? 8.5f : 9, FontStyle.Regular); // cached, not owned
+            f = Theme.Caption(compact ? 8.5f : 9f); // cached, not owned
             using (SolidBrush b = new SolidBrush(Theme.Text2))
                 g.DrawString(SubText, f, b, new RectangleF(textX, body.Y + (compact ? 23 : 28), textW, compact ? 14 : 15), tf);
         }
@@ -789,29 +789,7 @@ class AccountRow : Control
             using (SolidBrush b = new SolidBrush(Theme.ErrWeak)) g.FillPath(b, pp);
         }
         Color tc = hoverDel ? Theme.Err : Theme.Text2;
-        string delGlyph = Theme.IconGlyph("delete");
-        Font delFont = delGlyph != null ? Theme.IconFont(Theme.IconSm) : null; // cached, not owned
-        if (delFont != null)
-        {
-            using (SolidBrush b = new SolidBrush(tc))
-            using (StringFormat sf = new StringFormat())
-            {
-                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
-                g.DrawString(delGlyph, delFont, b, tb, sf);
-            }
-        }
-        else
-        {
-            int tx = tb.X + tb.Width / 2, ty = tb.Y + tb.Height / 2 - 8;
-            using (Pen pen = new Pen(tc, 1.9f)) { pen.LineJoin = LineJoin.Round; pen.StartCap = LineCap.Round;
-                g.DrawLine(pen, tx - 7, ty + 2, tx + 7, ty + 2);
-                g.DrawLine(pen, tx - 2, ty - 2, tx + 2, ty - 2);
-                g.DrawRectangle(pen, tx - 6, ty + 4, 12, 14);
-                g.DrawLine(pen, tx - 2, ty + 8, tx - 2, ty + 14);
-                g.DrawLine(pen, tx + 2, ty + 8, tx + 2, ty + 14);
-            }
-        }
+        Icons.Draw(g, "trash", new RectangleF(tb.X + (tb.Width - 16) / 2f, tb.Y + (tb.Height - 16) / 2f, 16, 16), tc, 1.8f);
     }
 }
 
@@ -1117,28 +1095,16 @@ class CompactForm : Form
 
     Label StatCol(Panel parent, int x, string cap, Color col, string iconKind, out Label capOut)
     {
-        // Compact 3-col row: 24px tile (IconLg glyph scaled into tile) + stacked caption/value below.
-        string glyph = Theme.IconGlyph(iconKind);
+        // Compact 3-col row: 24px tile with vector icon + stacked caption/value below.
         int tx = x;
-        if (glyph != null)
         {
             Panel tile = new Panel(); tile.Location = new Point(x, 6); tile.Size = new Size(24, 24); tile.BackColor = Color.Transparent;
             tile.Paint += delegate(object ss, PaintEventArgs e)
             {
                 Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadBtn))
+                using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadTile))
                 using (SolidBrush b = new SolidBrush(tileTint(iconKind))) g.FillPath(b, gp);
-                Font iconFont = Theme.IconFont(Theme.IconSm + 2f);
-                if (iconFont != null)
-                {
-                    using (SolidBrush b2 = new SolidBrush(col))
-                    using (StringFormat sf = new StringFormat())
-                    {
-                        sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                        sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
-                        g.DrawString(glyph, iconFont, b2, tile.ClientRectangle, sf);
-                    }
-                }
+                Icons.Draw(g, iconKind, new RectangleF(4, 4, 16, 16), col, 1.8f);
             };
             parent.Controls.Add(tile);
             tx = x;
@@ -2093,8 +2059,6 @@ class DashboardForm : Form
     // Compact-mode tiles: tile left, caption+value stacked right (no overlap).
     int CardGlyph(Control parent, int x, int y, string kind)
     {
-        string glyph = Theme.IconGlyph(kind);
-        if (glyph == null) return x;
         Color tint = kind == "upload" ? Theme.Tint(Theme.Violet, 38)
             : kind == "latency" ? Theme.Tint(Theme.Ok, 38)
             : kind == "globe" ? Theme.Tint(Theme.Info, 38)
@@ -2108,19 +2072,9 @@ class DashboardForm : Form
         tile.Paint += delegate(object ss, PaintEventArgs e)
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadBtn))
+            using (GraphicsPath gp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadTile))
             using (SolidBrush b = new SolidBrush(tint)) g.FillPath(b, gp);
-            Font iconFont = Theme.IconFont(Theme.IconLg);
-            if (iconFont != null)
-            {
-                using (SolidBrush b2 = new SolidBrush(glyphCol))
-                using (StringFormat sf = new StringFormat())
-                {
-                    sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                    sf.FormatFlags = StringFormatFlags.NoClip | StringFormatFlags.NoWrap;
-                    g.DrawString(glyph, iconFont, b2, tile.ClientRectangle, sf);
-                }
-            }
+            Icons.Draw(g, kind, new RectangleF(7, 7, 18, 18), glyphCol, 1.8f);
         };
         parent.Controls.Add(tile);
         return x + Theme.IconTile + 8;
