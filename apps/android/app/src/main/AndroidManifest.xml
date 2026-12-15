@@ -6,7 +6,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="DNS اطلس"
+        android:label="DNS آتلان"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false">
 

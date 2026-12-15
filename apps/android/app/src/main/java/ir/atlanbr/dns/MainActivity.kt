@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.VpnService
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
@@ -28,8 +27,8 @@ import java.net.URL
  * 2. It opens a DNS-only VPN profile ([DnsVpnService]) that points the
  *    device DNS at the Atlan server while the helper is on.
  *
- * The user still sets Private DNS by hand if they want DoT; the app shows
- * the exact host to type and opens that system screen.
+ * The app does not set Private DNS (DoT); the DNS-only VPN profile above
+ * is the supported path, pointing at the server by IP.
  */
 class MainActivity : Activity() {
 
@@ -47,7 +46,7 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "DNS اطلس"
+            text = "DNS آتلان"
             textSize = 26f
             gravity = Gravity.CENTER
         }
@@ -88,17 +87,8 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        fmtNote(root, "۳) DNS خصوصی (DoT) را در تنظیمات اندروید روشن کنید. نام سرور: $DOT_HOST")
-        addButton(root, "باز کردن تنظیمات DNS خصوصی") {
-            try {
-                startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-            } catch (_: Exception) {
-                say("منوی بی‌سیم باز نشد. خودتان در تنظیمات، بخش «DNS خصوصی» را پیدا کنید.")
-            }
-        }
-
-        fmtNote(root, "۴) اگر نمی‌خواهید Private DNS را دستی تنظیم کنید، این دکمه DNS دستگاه را از راه تونل به سرور اطلس می‌دهد.")
-        addButton(root, "روشن کردن DNS اطلس") {
+        fmtNote(root, "۳) این دکمه DNS دستگاه را از راه تونل به سرور آتلان می‌دهد.")
+        addButton(root, "روشن کردن DNS آتلان") {
             val intent = VpnService.prepare(this)
             if (intent != null) {
                 startActivityForResult(intent, VPN_REQUEST)
@@ -111,7 +101,7 @@ class MainActivity : Activity() {
             status.text = "وضعیت: خاموش"
         }
 
-        fmtNote(root, "آدرس ساده DNS سرور: ${DnsVpnService.SERVER_IP}\nآدرس DoH: $DOH_URL")
+        fmtNote(root, "آدرس DNS سرور: ${DnsVpnService.SERVER_IP}")
         setContentView(root)
     }
 
@@ -128,7 +118,7 @@ class MainActivity : Activity() {
 
     private fun startVpn() {
         startService(Intent(this, DnsVpnService::class.java))
-        status.text = "وضعیت: روشن (DNS اطلس)"
+        status.text = "وضعیت: روشن (DNS آتلان)"
     }
 
     private fun fmtNote(root: LinearLayout, text: String) {
@@ -181,7 +171,5 @@ class MainActivity : Activity() {
     companion object {
         private const val VPN_REQUEST = 41
         private const val PANEL_HOST = "my.atlanbr.ir"
-        private const val DOT_HOST = "plus.atlanbr.ir"
-        private const val DOH_URL = "https://plus.atlanbr.ir/dns-query"
     }
 }
