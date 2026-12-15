@@ -280,7 +280,7 @@
                         <RowDefinition Height="14" />
                         <RowDefinition Height="80" />
                         <RowDefinition Height="12" />
-                        <RowDefinition Height="96" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="12" />
                         <RowDefinition Height="158" />
                         <RowDefinition Height="12" />
@@ -454,15 +454,38 @@
                                     <TextBlock Text="{Binding ChartMaxText}" FontSize="12" Foreground="{DynamicResource ABText2}" HorizontalAlignment="Right" />
                                 </Grid>
                                 <Viewbox Grid.Row="1" Stretch="Uniform" Margin="0,6,0,0">
-                                    <Canvas Width="464" Height="78">
+                                    <Canvas Width="464" Height="78" ClipToBounds="True">
+                                        <Canvas.Resources>
+                                            <LinearGradientBrush x:Key="ChartDownFillBrush" StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#590E7490" Offset="0" />
+                                                <GradientStop Color="#000E7490" Offset="1" />
+                                            </LinearGradientBrush>
+                                            <LinearGradientBrush x:Key="ChartUpFillBrush" StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#4D7C3AED" Offset="0" />
+                                                <GradientStop Color="#007C3AED" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Canvas.Resources>
                                         <Line X1="0" Y1="6" X2="463" Y2="6" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
                                         <Line X1="0" Y1="27" X2="463" Y2="27" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
                                         <Line X1="0" Y1="48" X2="463" Y2="48" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
                                         <Line X1="0" Y1="70" X2="463" Y2="70" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
-                                        <Polygon Points="{Binding ChartDownFillPoints}" Fill="{DynamicResource ABAccent}" Opacity="0.14" StrokeThickness="0" />
-                                        <Polygon Points="{Binding ChartUpFillPoints}" Fill="{DynamicResource ABViolet}" Opacity="0.12" StrokeThickness="0" />
-                                        <Polyline Points="{Binding ChartDownPoints}" Stroke="{DynamicResource ABAccent}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" />
-                                        <Polyline Points="{Binding ChartUpPoints}" Stroke="{DynamicResource ABViolet}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" />
+                                        <Canvas>
+                                            <Canvas.RenderTransform>
+                                                <TranslateTransform X="{Binding ChartOffset}" />
+                                            </Canvas.RenderTransform>
+                                            <Polygon Points="{Binding ChartDownFillPoints}" Fill="{StaticResource ChartDownFillBrush}" StrokeThickness="0" />
+                                            <Polygon Points="{Binding ChartUpFillPoints}" Fill="{StaticResource ChartUpFillBrush}" StrokeThickness="0" />
+                                            <Polyline Points="{Binding ChartDownPoints}" Stroke="{DynamicResource ABAccent}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                                <Polyline.Effect>
+                                                    <DropShadowEffect BlurRadius="5" ShadowDepth="0" Color="#FF0E7490" Opacity="0.45" />
+                                                </Polyline.Effect>
+                                            </Polyline>
+                                            <Polyline Points="{Binding ChartUpPoints}" Stroke="{DynamicResource ABViolet}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                                <Polyline.Effect>
+                                                    <DropShadowEffect BlurRadius="5" ShadowDepth="0" Color="#FF7C3AED" Opacity="0.4" />
+                                                </Polyline.Effect>
+                                            </Polyline>
+                                        </Canvas>
                                     </Canvas>
                                 </Viewbox>
                             </Grid>
@@ -635,6 +658,10 @@
                                 <Grid Margin="0,12,0,4">
                                     <TextBlock Text="{Binding RememberText}" FontSize="14" Foreground="{DynamicResource ABText}" VerticalAlignment="Center" />
                                     <ui:ToggleSwitch IsChecked="{Binding RememberWindow}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                                <Grid Margin="0,4,0,4">
+                                    <TextBlock Text="{Binding AutoConnectText}" FontSize="14" Foreground="{DynamicResource ABText}" VerticalAlignment="Center" />
+                                    <ui:ToggleSwitch IsChecked="{Binding AutoConnect}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                 </Grid>
                             </StackPanel>
                         </Border>

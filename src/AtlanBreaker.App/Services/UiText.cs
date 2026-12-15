@@ -76,6 +76,7 @@ public static class UiText
         public static string ThemeOled { get { return "OLED"; } }
     public static string Startup { get { return IsFa ? "شروع برنامه" : "Startup"; } }
     public static string RememberWindow { get { return IsFa ? "حفظ مد پنجره" : "Remember window"; } }
+    public static string AutoConnect { get { return IsFa ? "اتصال خودکار هنگام اجرا" : "Auto-connect on startup"; } }
     public static string VersionText { get { return "v2.2"; } }
     public static string Exit { get { return IsFa ? "خروج" : "Exit"; } }
     public static string ChartMax { get { return IsFa ? "بیشترین" : "max"; } }

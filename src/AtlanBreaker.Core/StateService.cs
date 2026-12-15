@@ -53,7 +53,11 @@ public class StateService
     public readonly AppState S = new AppState();
     Dictionary<string, long[]> prevCounters;
     DateTime prevAt;
+    readonly object counterLock = new object();
+    Dictionary<string, long[]> prevFastCounters = new Dictionary<string, long[]>();
+    DateTime prevFastAt;
     DateTime lastServiceFetch;
+    DateTime lastServiceAttempt;
     string lastServiceToken;
     public readonly List<string> Accounts = new List<string>();
     public int ActiveAccount = -1;
@@ -122,16 +126,19 @@ public class StateService
         string token = ActiveToken;
         if (token == null) { S.ServiceInfo = null; lastServiceToken = null; return; }
         bool changed = token != lastServiceToken;
-        if (!force && !changed && lastServiceFetch != DateTime.MinValue
-            && (DateTime.Now - lastServiceFetch).TotalMinutes < 5) return;
+        bool fresh = lastServiceFetch != DateTime.MinValue
+            && (DateTime.Now - lastServiceFetch).TotalMinutes < 5;
+        bool triedRecently = (DateTime.Now - lastServiceAttempt).TotalSeconds < 60;
+        if (!force && !changed && (fresh || triedRecently)) return;
+        lastServiceAttempt = DateTime.Now;
         string err;
         ServiceInfo info = AtlanCore.FetchServiceInfo(token, out err);
-        lastServiceFetch = DateTime.Now;
         lastServiceToken = token;
         if (info != null && info.HasData)
         {
             S.ServiceInfo = info;
             S.ServiceFetchedAt = DateTime.Now;
+            lastServiceFetch = DateTime.Now;
         }
         else if (changed) S.ServiceInfo = null;
     }
@@ -143,6 +150,47 @@ public class StateService
         S.TestMsg = d;
         S.Raise();
         return ok;
+    }
+
+    static bool CounterDelta(Dictionary<string, long[]> prev, Dictionary<string, long[]> cur, double sec, out double downMbps, out double upMbps, out long deltaBytes)
+    {
+        downMbps = -1; upMbps = -1; deltaBytes = 0;
+        if (prev == null || cur == null || cur.Count == 0 || sec < 0.2) return false;
+        long dRx = 0, dTx = 0;
+        foreach (KeyValuePair<string, long[]> kv in cur)
+        {
+            long[] p;
+            if (kv.Value != null && kv.Value.Length >= 2 && prev.TryGetValue(kv.Key, out p) && p != null && p.Length >= 2)
+            {
+                if (kv.Value[0] >= p[0]) dRx += kv.Value[0] - p[0];
+                if (kv.Value[1] >= p[1]) dTx += kv.Value[1] - p[1];
+            }
+        }
+        downMbps = dRx * 8.0 / sec / 1000000.0;
+        upMbps = dTx * 8.0 / sec / 1000000.0;
+        deltaBytes = dRx + dTx;
+        return true;
+    }
+
+    // Fast counter sample for the dashboard chart (~250ms cadence). Uses its
+    // own snapshot pair so RefreshAll's ~3s display rates stay smooth.
+    public bool SampleSpeeds(out double downMbps, out double upMbps)
+    {
+        downMbps = -1; upMbps = -1;
+        lock (counterLock)
+        {
+            Dictionary<string, long[]> cur = AtlanCore.AdapterCounters();
+            DateTime now = DateTime.Now;
+            bool ok = false;
+            if (prevFastAt != DateTime.MinValue && cur.Count > 0)
+            {
+                double sec = (now - prevFastAt).TotalSeconds;
+                long db;
+                ok = CounterDelta(prevFastCounters, cur, sec, out downMbps, out upMbps, out db);
+            }
+            if (cur.Count > 0) { prevFastCounters = cur; prevFastAt = now; }
+            return ok;
+        }
     }
 
     public void RefreshAll(bool announceIP)
@@ -161,32 +209,27 @@ public class StateService
         foreach (AdapterInfo2 a in adapters) details += a.Name + ": " + a.ServersText + (a.HasAtlan ? "  OK" : "") + "   ";
         S.Detail = details.Trim();
 
-        // traffic from real adapter counters
-        Dictionary<string, long[]> cur = AtlanCore.AdapterCounters();
-        DateTime now = DateTime.Now;
-        if (prevAt != DateTime.MinValue && cur.Count > 0)
+        // traffic from real adapter counters (slow snapshot pair; the chart
+        // sampler uses SampleSpeeds with its own pair under the same lock)
+        lock (counterLock)
         {
-            double sec = (now - prevAt).TotalSeconds;
-            if (sec >= 0.5)
+            Dictionary<string, long[]> cur = AtlanCore.AdapterCounters();
+            DateTime now = DateTime.Now;
+            if (prevAt != DateTime.MinValue && cur.Count > 0)
             {
-                long dRx = 0, dTx = 0;
-                foreach (AdapterInfo2 a in adapters)
+                double sec = (now - prevAt).TotalSeconds;
+                double dMbps, uMbps; long dBytes;
+                if (sec >= 0.5 && CounterDelta(prevCounters, cur, sec, out dMbps, out uMbps, out dBytes))
                 {
-                    long[] c, p;
-                    if (cur.TryGetValue(a.Name, out c) && prevCounters.TryGetValue(a.Name, out p))
-                    {
-                        if (c[0] >= p[0]) dRx += c[0] - p[0];
-                        if (c[1] >= p[1]) dTx += c[1] - p[1];
-                    }
+                    S.DownMbps = dMbps;
+                    S.UpMbps = uMbps;
+                    S.SessionBytes += dBytes;
+                    S.HistDown.Add(S.DownMbps); if (S.HistDown.Count > 90) S.HistDown.RemoveAt(0);
+                    S.HistUp.Add(S.UpMbps); if (S.HistUp.Count > 90) S.HistUp.RemoveAt(0);
                 }
-                S.DownMbps = dRx * 8.0 / sec / 1000000.0;
-                S.UpMbps = dTx * 8.0 / sec / 1000000.0;
-                S.SessionBytes += dRx + dTx;
-                S.HistDown.Add(S.DownMbps); if (S.HistDown.Count > 90) S.HistDown.RemoveAt(0);
-                S.HistUp.Add(S.UpMbps); if (S.HistUp.Count > 90) S.HistUp.RemoveAt(0);
             }
+            if (cur.Count > 0) { prevCounters = cur; prevAt = now; }
         }
-        if (cur.Count > 0) { prevCounters = cur; prevAt = now; }
 
         S.Ping = AtlanCore.PingMs();
         S.HistPing.Add(S.Ping < 0 ? 0 : S.Ping); if (S.HistPing.Count > 90) S.HistPing.RemoveAt(0);

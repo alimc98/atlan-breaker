@@ -48,6 +48,8 @@ namespace AtlanBreaker.App.ViewModels
         [ObservableProperty] string startupTitle = "";
         [ObservableProperty] string rememberText = "";
         [ObservableProperty] bool rememberWindow;
+        [ObservableProperty] string autoConnectText = "";
+        [ObservableProperty] bool autoConnect;
         [ObservableProperty] string aboutTitle = "";
         [ObservableProperty] string appName = "";
         [ObservableProperty] string versionText = "";
@@ -63,6 +65,11 @@ namespace AtlanBreaker.App.ViewModels
             settings.Save();
         }
 
+        partial void OnAutoConnectChanged(bool value)
+        {
+            core.SetAutoConnect(value);
+        }
+
         void Refresh()
         {
             AppearanceTitle = UiText.Appearance;
@@ -71,6 +78,8 @@ namespace AtlanBreaker.App.ViewModels
             // Assignment fires OnRememberWindowChanged only on actual change,
             // and then it just re-saves the same value — harmless.
             RememberWindow = settings.GetStr("start_last_mode", "1") != "0";
+            AutoConnectText = UiText.AutoConnect;
+            AutoConnect = settings.GetStr("auto_connect", "0") == "1";
             AboutTitle = UiText.About;
             AppName = UiText.AppTitle;
             VersionText = UiText.VersionText;

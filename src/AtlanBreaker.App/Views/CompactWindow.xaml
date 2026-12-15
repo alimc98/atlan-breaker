@@ -79,7 +79,7 @@
     <Grid Background="{DynamicResource ABBackground}" TextElement.FontFamily="{StaticResource ABFont}">
         <Grid.RowDefinitions>
             <RowDefinition Height="40" />
-            <RowDefinition Height="52" />
+            <RowDefinition Height="48" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -146,7 +146,7 @@
         </Border>
 
         <!-- Status chip + timer -->
-        <Grid Grid.Row="2" Margin="16,10,16,0">
+        <Grid Grid.Row="2" Margin="16,8,16,0">
             <Border Background="{DynamicResource ABCardAlt}" BorderBrush="{DynamicResource ABStroke}" BorderThickness="1" CornerRadius="14" Padding="12,5" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse Width="8" Height="8" Fill="{Binding ChipDotBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -157,13 +157,13 @@
         </Grid>
 
         <!-- Power disc -->
-        <Button Grid.Row="3" Style="{StaticResource ABPowerButton}" Width="96" Height="96" Margin="0,8,0,0"
+        <Button Grid.Row="3" Style="{StaticResource ABPowerButton}" Width="96" Height="88" Margin="0,4,0,0"
                 Background="{Binding PowerDiscBrush}" Foreground="{Binding PowerDiscForeground}"
                 HorizontalAlignment="Center" Command="{Binding TogglePowerCommand}" IsEnabled="{Binding ActionsEnabled}" />
 
         <!-- Headline -->
         <TextBlock Grid.Row="4" Text="{Binding Headline}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ABText}"
-                   HorizontalAlignment="Center" Margin="16,8,16,0" TextAlignment="Center" />
+                   HorizontalAlignment="Center" Margin="16,6,16,0" TextAlignment="Center" />
 
         <!-- Admin block (reserved height like the WinForms layout) -->
         <Border Grid.Row="5" Height="44" Margin="16,2,16,0">
@@ -180,7 +180,7 @@
         </Border>
 
         <!-- IP row -->
-        <Grid Grid.Row="6" Margin="16,4,16,0">
+        <Grid Grid.Row="6" Margin="16,2,16,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="36" />
             </Grid.ColumnDefinitions>
@@ -195,7 +195,7 @@
         </Grid>
 
         <!-- Stats card -->
-        <Border Grid.Row="7" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="14,10">
+        <Border Grid.Row="7" Style="{StaticResource ABCardStyle}" Margin="16,12,16,0" Padding="14,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
@@ -216,16 +216,19 @@
         </Border>
 
         <!-- Service summary (remaining traffic/requests + expiry) -->
-        <Border Grid.Row="8" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="12,8"
+        <Border Grid.Row="8" Style="{StaticResource ABCardStyle}" Margin="16,12,16,0" Padding="12,8"
                 Visibility="{Binding ServiceVisible, Converter={StaticResource BoolToVis}}">
-            <StackPanel Orientation="Horizontal">
-                <ui:SymbolIcon Symbol="Gauge20" FontSize="16" Foreground="{DynamicResource ABAccentText}" Margin="0,0,8,0" VerticalAlignment="Top" />
-                <TextBlock Text="{Binding ServiceSummaryText}" FontSize="12" Foreground="{DynamicResource ABText}" TextWrapping="Wrap" VerticalAlignment="Center" />
-            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon Grid.Column="0" Symbol="Gauge20" FontSize="16" Foreground="{DynamicResource ABAccentText}" Margin="0,2,8,0" VerticalAlignment="Top" />
+                <TextBlock Grid.Column="1" Text="{Binding ServiceSummaryText}" FontSize="12" Foreground="{DynamicResource ABText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
         </Border>
 
         <!-- Accounts card -->
-        <Border Grid.Row="9" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="14,10">
+        <Border Grid.Row="9" Style="{StaticResource ABCardStyle}" Margin="16,12,16,0" Padding="14,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
@@ -377,7 +380,7 @@
         </Border>
 
         <!-- Footer mode buttons -->
-        <StackPanel Grid.Row="11" Orientation="Horizontal" Margin="16,10,16,14">
+        <StackPanel Grid.Row="11" Orientation="Horizontal" Margin="16,8,16,10">
             <ui:Button Appearance="Secondary" Command="{Binding ShowDashboardCommand}" Padding="14,6">
                 <StackPanel Orientation="Horizontal">
                     <ui:SymbolIcon Symbol="Grid20" FontSize="15" Margin="0,0,8,0" />

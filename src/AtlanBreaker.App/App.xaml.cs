@@ -37,7 +37,7 @@ namespace AtlanBreaker.App
             theme = new ThemeService(settings);
             lang = new LanguageService(settings);
             var dialogs = new DialogService();
-            core = new CoreService(dialogs);
+            core = new CoreService(dialogs, settings);
 
             theme.Apply(theme.Mode);
 

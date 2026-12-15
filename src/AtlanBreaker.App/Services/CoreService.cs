@@ -16,7 +16,13 @@ namespace AtlanBreaker.App.Services
     {
         readonly StateService svc = new StateService();
         readonly IDialogService dialogs;
+        readonly SettingsStore settings;
         readonly Dispatcher dispatcher;
+
+        // Session power intent: the app only counts as connected after the
+        // user presses power in this run (or auto_connect=1 at startup).
+        // DNS set manually outside the app no longer auto-connects it.
+        public bool SessionOn { get; private set; }
 
         bool busy;
         bool testing;
@@ -29,9 +35,11 @@ namespace AtlanBreaker.App.Services
         DispatcherTimer uiTimer;
         DispatcherTimer tickTimer;
 
-        public CoreService(IDialogService dialogService)
+        public CoreService(IDialogService dialogService, SettingsStore settingsStore)
         {
             dialogs = dialogService;
+            settings = settingsStore;
+            SessionOn = settings.GetStr("auto_connect", "0") == "1";
             dispatcher = Application.Current.Dispatcher;
             S.Changed += delegate { RaiseChanged(); };
         }
@@ -89,6 +97,27 @@ namespace AtlanBreaker.App.Services
             QueueRefresh(false);
         }
 
+        // RefreshAll + session-intent mask: while the user has not powered on
+        // in this run, adapter DNS state must not present as connected.
+        void RefreshAllMasked(bool announce)
+        {
+            svc.RefreshAll(announce);
+            if (!SessionOn) { S.IsOn = false; S.AnyOn = false; S.Since = null; }
+        }
+
+        public bool TrySampleSpeeds(out double downMbps, out double upMbps)
+        {
+            return svc.SampleSpeeds(out downMbps, out upMbps);
+        }
+
+        public void SetAutoConnect(bool on)
+        {
+            settings.Set("auto_connect", on ? "1" : "0");
+            settings.Save();
+            SessionOn = on;
+            QueueRefresh(false);
+        }
+
         public void RefreshService()
         {
             ThreadPool.QueueUserWorkItem(delegate
@@ -105,7 +134,7 @@ namespace AtlanBreaker.App.Services
             refreshQueued = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { svc.RefreshAll(announce); }
+                try { RefreshAllMasked(announce); }
                 catch (Exception ex) { S.Error = ex.Message; }
                 refreshQueued = false;
                 S.Raise();
@@ -166,7 +195,7 @@ namespace AtlanBreaker.App.Services
         public void TogglePower(Window owner)
         {
             if (busy) return;
-            if (S.IsOn) { RestoreDns(owner); return; } // power off = restore previous DNS
+            if (SessionOn) { RestoreDns(owner); return; } // power off = restore previous DNS
             ClearFeedback();
             if (!AtlanCore.IsAdmin())
             {
@@ -174,6 +203,7 @@ namespace AtlanBreaker.App.Services
                 else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
                 return;
             }
+            SessionOn = true;
             SetBusyUi(true); S.Error = "";
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -185,8 +215,8 @@ namespace AtlanBreaker.App.Services
                     if (!string.IsNullOrEmpty(outText) && (outText.Contains("Exception") || outText.Contains("not found")))
                         S.Error = "DNS was not set. Try again.";
                 }
-                catch (Exception ex) { S.Error = ex.Message; }
-                svc.RefreshAll(false);
+                catch (Exception ex) { SessionOn = false; S.Error = ex.Message; }
+                RefreshAllMasked(false);
                 dispatcher.InvokeAsync(delegate { SetBusyUi(false); });
                 S.Raise();
             });
@@ -202,12 +232,13 @@ namespace AtlanBreaker.App.Services
                 else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
                 return;
             }
+            SessionOn = false;
             SetBusyUi(true); S.Error = "";
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try { AtlanCore.RestoreAll(AtlanCore.ListAdapters()); }
                 catch (Exception ex) { S.Error = ex.Message; }
-                svc.RefreshAll(false);
+                RefreshAllMasked(false);
                 dispatcher.InvokeAsync(delegate { SetBusyUi(false); });
                 S.Raise();
             });
