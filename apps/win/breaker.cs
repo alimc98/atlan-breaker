@@ -413,9 +413,16 @@ static class AtlanCore
         // tolerant reader: settings file may be written with escaped quotes
         // or a plain list; fall back to scanning the raw text for tokens.
         string raw = null;
-        try { string p = Path.Combine(ExeDir, SettingsFile); if (File.Exists(p)) raw = File.ReadAllText(p); } catch { }
-        Dictionary<string, object> s;
-        try { s = LoadSettings(); } catch { s = null; }
+        bool fileExists = false, parsed = false;
+        try { string p = Path.Combine(ExeDir, SettingsFile); fileExists = File.Exists(p); if (fileExists) raw = File.ReadAllText(p); } catch { }
+        Dictionary<string, object> s = null;
+        if (fileExists && raw != null)
+        {
+            // Trust a JSON settings object: its "accounts" key is authoritative
+            // (missing or empty means zero accounts). Only a file that fails to
+            // parse falls back to scanning raw text for tokens.
+            try { s = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(raw); parsed = s != null; } catch { parsed = false; }
+        }
         object v;
         if (s != null && s.TryGetValue("accounts", out v) && v != null)
         {
@@ -423,7 +430,7 @@ static class AtlanCore
                 foreach (object x in (System.Collections.ICollection)v) { string t = ParseToken(x.ToString()); if (t != null && !list.Contains(t)) list.Add(t); }
             else { string t = ParseToken(v.ToString()); if (t != null) list.Add(t); }
         }
-        if (list.Count == 0 && raw != null)
+        if (!parsed && list.Count == 0 && raw != null)
         {
             string cleaned = raw.Replace("\\\"", "\"");
             foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(cleaned, "([A-Za-z0-9_-]{8,64})"))
@@ -432,7 +439,7 @@ static class AtlanCore
                 if (t != null && !list.Contains(t)) list.Add(t);
             }
         }
-        if (list.Count == 0)
+        if (!fileExists && list.Count == 0)
         {
             string legacy = ReadToken();
             if (legacy != null) { legacy = ParseToken(legacy); if (legacy != null) list.Add(legacy); }

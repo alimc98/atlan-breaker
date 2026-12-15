@@ -18,6 +18,10 @@ using System.Windows.Forms;
 
 enum ThemeMode { Auto, Light, Dark }
 
+// Vazirmatn weights. Bold maps to the base family with a real Bold face;
+// the others are separate family names in the embedded collection.
+enum FontWeight { Thin, ExtraLight, Light, Regular, Medium, SemiBold, Bold, ExtraBold, Black }
+
 static class Theme
 {
     public static bool IsDark = true;
@@ -70,8 +74,11 @@ static class Theme
     // Retained for process lifetime: Families[0] stays valid only while
     // its owning PrivateFontCollection is alive (never disposed).
     static PrivateFontCollection _fontPfc;
+    // Vazirmatn weight -> family, resolved once from the embedded
+    // collection. Null until FaFamilies() has run (or if the font failed
+    // to load entirely, in which case callers use GenericSansSerif).
+    static readonly Dictionary<FontWeight, FontFamily> _fontWeights = new Dictionary<FontWeight, FontFamily>();
     static readonly object _fontLock = new object();
-    static FontFamily _fontLatin;
     static FontFamily _fontIcon;
     static bool _fontIconTried;
     static bool _fontIconIsFluent;
@@ -379,32 +386,37 @@ static class Theme
 
     // ---- fonts ----
 
-    static FontFamily LatinFamily()
+    // Vazirmatn family for a weight. The embedded file exposes every
+    // weight as its own family except Bold (base family + FontStyle.Bold).
+    static FontFamily WeightFamily(FontWeight w)
     {
-        // "Segoe UI Variable Text" ships with Win11; older Windows falls
-        // back to plain Segoe UI. Resolved once here and cached in
-        // _fontLatin for the process lifetime (never disposed).
-        if (_fontLatin != null) return _fontLatin;
-        lock (_fontLock)
-        {
-            if (_fontLatin != null) return _fontLatin;
-            FontFamily resolved = null;
-            try
-            {
-                FontFamily f = new FontFamily("Segoe UI Variable Text");
-                using (Font probe = new Font(f, 9f)) { GC.KeepAlive(probe); }
-                resolved = f;
-            }
-            catch
-            {
-                if (resolved != null) resolved.Dispose();
-                try { resolved = new FontFamily("Segoe UI"); }
-                catch { resolved = FontFamily.GenericSansSerif; }
-            }
-            _fontLatin = resolved;
-            return _fontLatin;
-        }
+        FontFamily ff;
+        if (_fontWeights.TryGetValue(w, out ff) && ff != null) return ff;
+        if (_fontWeights.TryGetValue(FontWeight.Regular, out ff) && ff != null) return ff;
+        return FontFamily.GenericSansSerif;
     }
+
+    // Vazirmatn-only font at size/weight (cached; do not dispose).
+    public static Font Type(float size, FontWeight weight)
+    {
+        FontStyle style = weight == FontWeight.Bold ? FontStyle.Bold : FontStyle.Regular;
+        FontFamily fam = weight == FontWeight.Bold ? WeightFamily(FontWeight.Regular) : WeightFamily(weight);
+        return CachedFont(fam, size, style);
+    }
+
+    // ---- type scale (sizes in pt) ----
+    public const float DisplayPt = 22f, H1Pt = 17f, H2Pt = 13f, H3Pt = 11f,
+        BodyPt = 10f, CaptionPt = 9f, MicroPt = 8f;
+
+    public static Font Display(float size) { return Type(size, FontWeight.Bold); }
+    public static Font Title(float size) { return Type(size, FontWeight.Bold); }
+    public static Font Heading(float size) { return Type(size, FontWeight.SemiBold); }
+    public static Font BodyStrong(float size) { return Type(size, FontWeight.SemiBold); }
+    public static Font Body(float size) { return Type(size, FontWeight.Regular); }
+    public static Font CaptionStrong(float size) { return Type(size, FontWeight.Medium); }
+    public static Font Caption(float size) { return Type(size, FontWeight.Regular); }
+    public static Font Value(float size) { return Type(size, FontWeight.Bold); }
+    public const float MinTextPt = 8f;
 
     // Icon font family: Segoe Fluent Icons -> Segoe MDL2 Assets -> null
     // (null = caller falls back to hand-drawn vector paint). Resolved
@@ -525,18 +537,16 @@ static class Theme
         return CachedFont(ff, size, FontStyle.Regular);
     }
 
-    // Latin/UI font: Segoe UI Variable Text -> Segoe UI. (cached; do not dispose)
+    // Legacy shims (migration): every text surface is Vazirmatn now, for
+    // Persian and Latin alike. (cached; do not dispose)
     public static Font Font(float size, FontStyle style)
     {
-        return CachedFont(LatinFamily(), size, style);
+        return Type(size, style == FontStyle.Bold ? FontWeight.Bold : FontWeight.Regular);
     }
 
-    // Persian font: embedded/side-by-side Vazirmatn when available,
-    // otherwise the same Latin fallback chain as Font(). (cached)
+    // Legacy shim kept for existing call sites; identical to Font().
     public static Font FontFa(float size, FontStyle style)
     {
-        FontFamily ff = FaFamily();
-        if (ff != null) return CachedFont(ff, size, style);
         return Font(size, style);
     }
 
@@ -547,10 +557,10 @@ static class Theme
         return false;
     }
 
-    // Persian-containing text -> Vazirmatn, otherwise Latin (Segoe).
+    // Legacy shim: the text argument is ignored — the app is Vazirmatn-only.
     public static Font FontAuto(string text, float size, FontStyle style)
     {
-        return HasFa(text) ? FontFa(size, style) : Font(size, style);
+        return Font(size, style);
     }
 
     static FontFamily FaFamily()
@@ -583,6 +593,7 @@ static class Theme
                             {
                                 _fontPfc = pfc; // retained: keeps family valid
                                 _fontFa = pfc.Families[0];
+                                RegisterWeightFamilies(pfc);
                                 return _fontFa;
                             }
                             pfc.Dispose();
@@ -605,6 +616,7 @@ static class Theme
                     {
                         _fontPfc = pfc; // retained: keeps family valid
                         _fontFa = pfc.Families[0];
+                        RegisterWeightFamilies(pfc);
                         return _fontFa;
                     }
                     pfc.Dispose();
@@ -614,6 +626,32 @@ static class Theme
             _fontFa = null;
             return null;
         }
+    }
+
+    // Maps each named weight family in the collection to its FontWeight.
+    // Called under _fontLock. Families[0] ("Vazirmatn") is Regular; Bold
+    // is the same family with FontStyle.Bold (handled in Type()).
+    static void RegisterWeightFamilies(PrivateFontCollection pfc)
+    {
+        _fontWeights.Clear();
+        foreach (FontFamily f in pfc.Families)
+        {
+            string n = f.Name;
+            if (EqualsIgnoreCase(n, "Vazirmatn Thin")) _fontWeights[FontWeight.Thin] = f;
+            else if (EqualsIgnoreCase(n, "Vazirmatn ExtraLight")) _fontWeights[FontWeight.ExtraLight] = f;
+            else if (EqualsIgnoreCase(n, "Vazirmatn Light")) _fontWeights[FontWeight.Light] = f;
+            else if (EqualsIgnoreCase(n, "Vazirmatn Medium")) _fontWeights[FontWeight.Medium] = f;
+            else if (EqualsIgnoreCase(n, "Vazirmatn SemiBold")) _fontWeights[FontWeight.SemiBold] = f;
+            else if (EqualsIgnoreCase(n, "Vazirmatn ExtraBold")) _fontWeights[FontWeight.ExtraBold] = f;
+            else if (EqualsIgnoreCase(n, "Vazirmatn Black")) _fontWeights[FontWeight.Black] = f;
+        }
+        if (_fontFa != null) _fontWeights[FontWeight.Regular] = _fontFa;
+        if (!_fontWeights.ContainsKey(FontWeight.Bold)) _fontWeights[FontWeight.Bold] = _fontFa;
+    }
+
+    static bool EqualsIgnoreCase(string a, string b)
+    {
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 }
 
