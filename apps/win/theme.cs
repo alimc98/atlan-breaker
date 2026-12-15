@@ -1354,9 +1354,6 @@ class Spinner : Control
 
 class FluentCard : Panel
 {
-    // When true, body paints edge-to-edge (no shadow inset) — for tiny
-    // nested cards (map tip) whose labels sit at fixed coords.
-    public bool Flat;
     string title = "";
     public string Title
     {
@@ -1380,8 +1377,6 @@ class FluentCard : Panel
         // Reserve title band (title y=10..30) so children start below it.
         // Body is painted inset by the shadow pads, so children need the
         // same left/top offset to stay visually inside the card face.
-        // Flat (nested tip) keeps legacy padding — its labels use fixed coords.
-        if (Flat) { Padding = new Padding(Theme.CardPadding, (title != null && title.Length > 0) ? 36 : Theme.CardPadding, Theme.CardPadding, Theme.CardPadding); return; }
         Padding = new Padding(Theme.ShadowPadX + Theme.CardPadding,
                                Theme.ShadowPadTop + ((title != null && title.Length > 0) ? 36 : Theme.CardPadding),
                                Theme.ShadowPadX + Theme.CardPadding, Theme.ShadowPadBottom + Theme.CardPadding);
@@ -1395,11 +1390,9 @@ class FluentCard : Panel
         // expands past the face but stays inside client bounds — no
         // clipping at card edges. Children keep their coords; Padding
         // above adds the same pads so layout is unchanged visually.
-        Rectangle r = Flat
-            ? new Rectangle(0, 0, Width - 1, Height - 1)
-            : new Rectangle(Theme.ShadowPadX, Theme.ShadowPadTop,
+        Rectangle r = new Rectangle(Theme.ShadowPadX, Theme.ShadowPadTop,
                             Width - Theme.ShadowPadX * 2 - 1, Height - Theme.ShadowPadTop - Theme.ShadowPadBottom - 1);
-        if (!Theme.IsDark && !Flat)
+        if (!Theme.IsDark)
             Theme.DrawCardShadow(g, r, Theme.RadCard);
         Color edgeCol = Theme.IsDark ? Theme.Stroke : Theme.CardEdgeLight;
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadCard))
@@ -1597,6 +1590,8 @@ class PowerToggle : Control
     public PowerToggle()
     {
         DoubleBuffered = true;
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+        BackColor = Color.Transparent;
         Size = new Size(120, 120);
         Cursor = Cursors.Hand;
         TabStop = false;
