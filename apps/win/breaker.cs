@@ -864,6 +864,8 @@ class CompactForm : Form
     readonly List<Action> langRefreshers = new List<Action>();
     ThemeToggle themeToggleC;
     ToolTip tipC;
+    protected override void OnPaintBackground(PaintEventArgs e) { Theme.PaintBackdrop(e.Graphics, ClientRectangle); }
+
     public CompactForm(bool elevatedFlag, bool startMini, bool startDashFlag)
     {
         elevated = elevatedFlag; S.Elevated = elevatedFlag; startDash = startDashFlag;
@@ -1854,10 +1856,12 @@ class DashboardForm : Form
     // settings page
     ThemeMode selectedMode = ThemeMode.Auto;
     bool syncing;
-    Panel segAuto, segLight, segDark;
+    Panel segAuto, segLight, segDark, segOled;
     FluentSwitch swRemember;
     Label lblSetRem, lblSetApp, lblAdminRow;
     FluentCard cardTheme, cardStartup;
+
+    protected override void OnPaintBackground(PaintEventArgs e) { Theme.PaintBackdrop(e.Graphics, ClientRectangle); }
 
     public DashboardForm(CompactForm hostForm)
     {
@@ -1872,22 +1876,24 @@ class DashboardForm : Form
         CompactForm.ApplyFormDirection(this, false);
 
         // ---------------- sidebar ----------------
-        side = new Panel(); side.Location = new Point(0, 0); side.Size = new Size(208, 672); side.BackColor = Theme.SideBg;
+        side = new Panel(); side.Location = new Point(0, 0); side.Size = new Size(208, 672); side.BackColor = Color.Transparent;
         side.Paint += delegate(object s, PaintEventArgs e)
         {
+            // frosted sidebar: translucent SideBg over the glass backdrop
+            using (SolidBrush b = new SolidBrush(Theme.WithAlpha(Theme.SideBg, Theme.IsDark ? 208 : 218))) e.Graphics.FillRectangle(b, e.ClipRectangle);
             int x = UiText.IsFa ? 0 : side.Width - 1;
             using (SolidBrush b = new SolidBrush(Theme.StrokeStrong)) e.Graphics.FillRectangle(b, x, 0, 1, side.Height);
         };
         Controls.Add(side);
         LogoPicture mark = new LogoPicture(); mark.Mono = false; mark.Location = new Point(16, 12); mark.Size = new Size(176, 52); mark.BackColor = Color.Transparent;
         side.Controls.Add(mark);
-        lblSideTitle = Lab(side, 16, 70, UiText.AppTitle, 11, FontWeight.SemiBold, Theme.Text); lblSideTitle.BackColor = Theme.SideBg;
-        lblSideTag = Lab(side, 16, 90, UiText.Tagline, 9, FontWeight.Regular, Theme.Text2); lblSideTag.BackColor = Theme.SideBg;
+        lblSideTitle = Lab(side, 16, 70, UiText.AppTitle, 11, FontWeight.SemiBold, Theme.Text); lblSideTitle.BackColor = Color.Transparent;
+        lblSideTag = Lab(side, 16, 90, UiText.Tagline, 9, FontWeight.Regular, Theme.Text2); lblSideTag.BackColor = Color.Transparent;
         NavItem(side, 112, UiText.Dashboard, true, delegate { ShowPage(ShellPage.Dashboard); }, "dashboard");
         NavItem(side, 152, UiText.Compact, false, delegate { host.FocusCompact(); }, "compact");
         NavItem(side, 192, UiText.Mini, false, delegate { host.ShowMini(); }, "mini");
         NavItem(side, 232, UiText.SettingsTitle, false, delegate { ShowPage(ShellPage.Settings); }, "settings");
-        lblVerSide = Lab(side, 12, 646, UiText.VersionText, 8, FontWeight.Regular, Theme.Text2); lblVerSide.BackColor = Theme.SideBg;
+        lblVerSide = Lab(side, 12, 646, UiText.VersionText, 8, FontWeight.Regular, Theme.Text2); lblVerSide.BackColor = Color.Transparent;
         langSwitchD = new LangSwitch();
         langSwitchD.Location = new Point(12, 616);
         langSwitchD.LangChanged += delegate { host.ApplyLanguage(); };
@@ -1907,6 +1913,7 @@ class DashboardForm : Form
             if (segAuto != null) segAuto.Invalidate();
             if (segLight != null) segLight.Invalidate();
             if (segDark != null) segDark.Invalidate();
+            if (segOled != null) segOled.Invalidate();
             if (swRemember != null) swRemember.Invalidate();
             if (langSwitchD != null) langSwitchD.Invalidate();
             if (themeToggleD != null) themeToggleD.Invalidate();
@@ -2034,9 +2041,10 @@ class DashboardForm : Form
 
         // ================= Settings page =================
         FluentCard cTheme = Card(232, 74, 824, 116); cTheme.Title = UiText.Appearance; cardTheme = cTheme; settingsControls.Add(cTheme);
-        segAuto = SegCell(cTheme, 16, 44, 250, UiText.ThemeAuto, ThemeMode.Auto, "auto");
-        segLight = SegCell(cTheme, 276, 44, 250, UiText.ThemeLight, ThemeMode.Light, "sun");
-        segDark = SegCell(cTheme, 536, 44, 250, UiText.ThemeDark, ThemeMode.Dark, "moon");
+        segAuto = SegCell(cTheme, 16, 44, 190, UiText.ThemeAuto, ThemeMode.Auto, "auto");
+        segLight = SegCell(cTheme, 214, 44, 190, UiText.ThemeLight, ThemeMode.Light, "sun");
+        segDark = SegCell(cTheme, 412, 44, 190, UiText.ThemeDark, ThemeMode.Dark, "moon");
+        segOled = SegCell(cTheme, 610, 44, 190, UiText.ThemeOled, ThemeMode.Oled, "moon");
 
         FluentCard cStart = Card(232, 202, 824, 96); cStart.Title = UiText.Startup; cardStartup = cStart; settingsControls.Add(cStart);
         lblSetRem = Lab(cStart, 16, 40, UiText.RememberWindow, 10, FontWeight.Regular, Theme.Text);
@@ -2155,7 +2163,7 @@ class DashboardForm : Form
         ni.Text = text;
         ni.IconKind = iconKind;
         ni.Selected = on;
-        ni.BackColor = Theme.SideBg;
+        ni.BackColor = Color.Transparent;
         navItems.Add(ni);
         if (click != null) ni.Click += click;
         parent.Controls.Add(ni);
@@ -2285,7 +2293,7 @@ class DashboardForm : Form
         {
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             bool on = selectedMode == m;
-            string liveText = m == ThemeMode.Auto ? UiText.ThemeAuto : (m == ThemeMode.Light ? UiText.ThemeLight : UiText.ThemeDark);
+            string liveText = m == ThemeMode.Auto ? UiText.ThemeAuto : (m == ThemeMode.Light ? UiText.ThemeLight : (m == ThemeMode.Oled ? UiText.ThemeOled : UiText.ThemeDark));
             Rectangle rr = new Rectangle(1, 1, p.Width - 2, p.Height - 2);
             Color fill = on ? Theme.AccentWeak : Theme.CardAlt;
             Color edge = on ? Theme.Accent : Theme.Stroke;
@@ -2507,6 +2515,8 @@ class AddAccountDialog : Form
     Spinner spinner;
     bool checking;
 
+    protected override void OnPaintBackground(PaintEventArgs e) { Theme.PaintBackdrop(e.Graphics, ClientRectangle); }
+
     public AddAccountDialog(CompactForm hostForm)
     {
         host = hostForm;
@@ -2685,6 +2695,8 @@ class OnboardingForm : Form
     System.Windows.Forms.Timer verifiedTimer;
     Step step = Step.Welcome;
     bool checking;
+
+    protected override void OnPaintBackground(PaintEventArgs e) { Theme.PaintBackdrop(e.Graphics, ClientRectangle); }
 
     public OnboardingForm()
     {

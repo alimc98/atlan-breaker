@@ -16,7 +16,7 @@ using System.Windows.Forms;
 // constructor applies the dark palette so tokens are valid before
 // Load() runs; Load() re-applies the palette by registry value.
 
-enum ThemeMode { Auto, Light, Dark }
+enum ThemeMode { Auto, Light, Dark, Oled }
 
 // Vazirmatn weights. Bold maps to the base family with a real Bold face;
 // the others are separate family names in the embedded collection.
@@ -132,7 +132,7 @@ static class Theme
         Load("auto");
     }
 
-    // modeKey: settings value - "auto" | "light" | "dark" (default auto).
+    // modeKey: settings value - "auto" | "light" | "dark" | "oled" (default auto).
     // Auto follows the OS AppsUseLightTheme registry value.
     public static void Load(string modeKey)
     {
@@ -143,6 +143,7 @@ static class Theme
     {
         if (string.Equals(modeKey, "light", StringComparison.OrdinalIgnoreCase)) return ThemeMode.Light;
         if (string.Equals(modeKey, "dark", StringComparison.OrdinalIgnoreCase)) return ThemeMode.Dark;
+        if (string.Equals(modeKey, "oled", StringComparison.OrdinalIgnoreCase)) return ThemeMode.Oled;
         return ThemeMode.Auto;
     }
 
@@ -150,6 +151,7 @@ static class Theme
     {
         if (mode == ThemeMode.Light) return "light";
         if (mode == ThemeMode.Dark) return "dark";
+        if (mode == ThemeMode.Oled) return "oled";
         return "auto";
     }
 
@@ -176,10 +178,11 @@ static class Theme
     public static void ApplyMode(ThemeMode mode)
     {
         Mode = mode;
-        bool dark = mode == ThemeMode.Dark
+        bool dark = mode == ThemeMode.Dark || mode == ThemeMode.Oled
             || (mode == ThemeMode.Auto && RegistryDark());
         IsDark = dark;
         Apply(dark);
+        if (mode == ThemeMode.Oled) ApplyOled();
     }
 
     // Semantic old->new color map by field name, for control-tree walks:
@@ -241,20 +244,20 @@ static class Theme
             StrokeStrong = Color.FromArgb(46, 255, 255, 255);
             Text = C("#FFFFFF");
             Text2 = C("#B5B5B5");
-            Accent = C("#2563EB");
-            AccentHover = C("#1D4ED8");
+            Accent = C("#0E7490");
+            AccentHover = C("#155E75");
             OnAccent = C("#FFFFFF");
-            AccentText = C("#7DB3FF"); // Accent as text on Card/AccentWeak (dark pale)
+            AccentText = C("#22D3EE"); // Accent as text on Card/AccentWeak (dark pale cyan)
             Ok = C("#6CCB5F");
             OkWeak = Color.FromArgb(41, 108, 203, 95); // rgba(108,203,95,.16)
             Warn = C("#F7B500");
             WarnWeak = Color.FromArgb(38, 247, 181, 0); // rgba(247,181,0,.15)
             Err = C("#FF99A4");
             ErrWeak = C("#44272A");
-            Info = C("#60A5FA");
+            Info = C("#38BDF8");
             Bar = C("#3B3B3B");
             Violet = C("#B394FF"); // lightened for >=4.5:1 text on dark Card (was #9A6BF5 ~3.9:1)
-            AccentWeak = Color.FromArgb(38, 37, 99, 235); // rgba(37,99,235,.15)
+            AccentWeak = Color.FromArgb(56, 14, 116, 144); // rgba(14,116,144,.22)
             // Dark: CardAlt lighter than Card -> top lighter, bottom one step deeper.
             CardGradTop = CardAlt; CardGradBottom = Card;
         }
@@ -269,22 +272,71 @@ static class Theme
             StrokeStrong = Color.FromArgb(38, 0, 0, 0);
             Text = C("#1B1B1B");
             Text2 = C("#5D5D5D");
-            Accent = C("#2563EB");
-            AccentHover = C("#1D4ED8");
+            Accent = C("#0E7490");
+            AccentHover = C("#155E75");
             OnAccent = C("#FFFFFF");
-            AccentText = C("#1D4ED8"); // Accent as text on AccentWeak fill
+            AccentText = C("#0E7490"); // Accent as text on AccentWeak fill
             Ok = C("#107C10");
             OkWeak = C("#E6F4EA");
             Warn = C("#9D5D00");
             WarnWeak = C("#FFF4CE");
             Err = C("#C50F1F");
             ErrWeak = C("#FDE7E9");
-            Info = C("#2563EB");
+            Info = C("#0284C7");
             Bar = C("#E6E6E6");
             Violet = C("#7C4DDB"); // darkened for >=4.5:1 text value on light Card (was #9A6BF5 ~3.6:1)
-            AccentWeak = C("#D9E4FC");
+            AccentWeak = C("#D9F0F7");
             // Light: Card white lighter than CardAlt -> top lighter, bottom one step deeper.
             CardGradTop = Card; CardGradBottom = CardAlt;
+        }
+    }
+
+    // OLED palette: true-black surfaces for OLED panels (dark text/stroke
+    // tokens stay at dark-mode values for contrast on black).
+    static void ApplyOled()
+    {
+        Bg = C("#000000");
+        Card = C("#0B0B0D");
+        CardAlt = C("#121214");
+        CardAlt2 = C("#1B1B1E");
+        SideBg = C("#000000");
+        Stroke = Color.FromArgb(35, 255, 255, 255);
+        StrokeStrong = Color.FromArgb(61, 255, 255, 255);
+        Text2 = C("#A8A8AD");
+        Bar = C("#1B1B1E");
+        CardGradTop = CardAlt;
+        CardGradBottom = Card;
+    }
+
+    public static Color WithAlpha(Color c, int a)
+    {
+        return Color.FromArgb(Math.Max(0, Math.Min(255, a)), c.R, c.G, c.B);
+    }
+
+    // Frosted-glass backdrop: Bg fill + two soft brand glows (teal top-right,
+    // cyan bottom-left) with radial falloff. Painted via OnPaintBackground;
+    // translucent cards/sidebar over it read as frosted glass.
+    public static void PaintBackdrop(Graphics g, Rectangle rect)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        using (SolidBrush b = new SolidBrush(Bg)) g.FillRectangle(b, rect);
+        int a = Mode == ThemeMode.Oled ? 18 : (IsDark ? 30 : 20);
+        Glow(g, new RectangleF(rect.Right - rect.Width * 0.55f, -rect.Height * 0.30f, rect.Width * 0.85f, rect.Height * 0.75f), Color.FromArgb(a, 13, 148, 136));
+        Glow(g, new RectangleF(-rect.Width * 0.30f, rect.Height * 0.55f, rect.Width * 0.70f, rect.Height * 0.65f), Color.FromArgb(Math.Max(0, a - 6), 34, 211, 238));
+    }
+
+    static void Glow(Graphics g, RectangleF r, Color c)
+    {
+        if (c.A <= 0) return;
+        using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
+        {
+            p.AddEllipse(r);
+            using (System.Drawing.Drawing2D.PathGradientBrush pb = new System.Drawing.Drawing2D.PathGradientBrush(p))
+            {
+                pb.CenterColor = c;
+                pb.SurroundColors = new Color[] { Color.FromArgb(0, c.R, c.G, c.B) };
+                g.FillPath(pb, p);
+            }
         }
     }
 
@@ -1398,6 +1450,9 @@ class FluentCard : Panel
         using (System.Drawing.Drawing2D.GraphicsPath p = Theme.RoundRect(r.X, r.Y, r.Width, r.Height, Theme.RadCard))
         {
             using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(r, Theme.CardGradTop, Theme.CardGradBottom, System.Drawing.Drawing2D.LinearGradientMode.Vertical)) g.FillPath(gb, p);
+            // glass sheen: faint diagonal sweep over the card face
+            Color sheen = Theme.IsDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(16, 13, 148, 136);
+            using (System.Drawing.Drawing2D.LinearGradientBrush sb = new System.Drawing.Drawing2D.LinearGradientBrush(r, sheen, Color.FromArgb(0, sheen.R, sheen.G, sheen.B), System.Drawing.Drawing2D.LinearGradientMode.ForwardDiagonal)) g.FillPath(sb, p);
             using (Pen pen = new Pen(edgeCol)) g.DrawPath(pen, p);
         }
         if (Title != null && Title.Length > 0)
@@ -2077,13 +2132,14 @@ static class UiText
     public static string NoAccountYet { get { return IsFa ? "حسابی ثبت نشده" : "No account yet"; } }
     public static string ServerReplying { get { return IsFa ? "سرور پاسخ می‌دهد" : "Server is replying"; } }
     public static string ServerNoReply { get { return IsFa ? "سرور پاسخی نداد" : "Server did not reply"; } }
-    public static string Tagline { get { return IsFa ? "Break the Barriers" : "Break the Barriers"; } }
+    public static string Tagline { get { return "BREAK THE LIMITS"; } }
     public static string AppTitle { get { return "Atlan Breaker"; } }
     public static string SettingsTitle { get { return IsFa ? "تنظیمات" : "Settings"; } }
     public static string Appearance { get { return IsFa ? "ظاهر" : "Appearance"; } }
     public static string ThemeAuto { get { return IsFa ? "خودکار" : "Auto"; } }
     public static string ThemeLight { get { return IsFa ? "روشن" : "Light"; } }
     public static string ThemeDark { get { return IsFa ? "تیره" : "Dark"; } }
+    public static string ThemeOled { get { return "OLED"; } }
     public static string Startup { get { return IsFa ? "شروع برنامه" : "Startup"; } }
     public static string RememberWindow { get { return IsFa ? "حفظ مد پنجره" : "Remember window"; } }
     public static string VersionText { get { return "v2.2"; } }
