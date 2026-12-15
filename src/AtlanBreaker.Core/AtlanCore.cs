@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -87,21 +88,31 @@ public static class AtlanCore
         return null;
     }
 
+    static bool IsWindowsPlatform { get { return RuntimeInformation.IsOSPlatform(OSPlatform.Windows); } }
+
+    [DllImport("libc", EntryPoint = "getuid")]
+    static extern uint GetUid();
+
     public static bool IsAdmin()
     {
         try
         {
-            using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent())
+            if (IsWindowsPlatform)
             {
-                System.Security.Principal.WindowsPrincipal p = new System.Security.Principal.WindowsPrincipal(id);
-                return p.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                {
+                    System.Security.Principal.WindowsPrincipal p = new System.Security.Principal.WindowsPrincipal(id);
+                    return p.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                }
             }
+            return GetUid() == 0;
         }
         catch { return false; }
     }
 
     public static bool ElevateMe()
     {
+        if (!IsWindowsPlatform) return false; // Linux/macOS: run the app via pkexec/sudo instead
         try
         {
             ProcessStartInfo psi = new ProcessStartInfo();
@@ -207,22 +218,23 @@ public static class AtlanCore
         catch (Exception ex) { errText = ex.Message; return new ServiceInfo(); }
     }
 
-    static string RunPS(string script)
+    // Run a child process, capturing stdout+stderr concurrently (sequential
+    // ReadToEnd can deadlock when the child fills the unread pipe buffer).
+    // Never throws; missing binary or timeout yields what was captured ("").
+    static string RunCmd(string file, string args, int timeoutMs)
     {
         try
         {
             ProcessStartInfo psi = new ProcessStartInfo();
-            psi.FileName = "powershell.exe";
-            psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + script.Replace("\"", "\\\"") + "\"";
+            psi.FileName = file;
+            psi.Arguments = args;
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
             using (Process p = Process.Start(psi))
             {
-                // Read both streams concurrently: sequential ReadToEnd can
-                // deadlock when the child fills the unread pipe buffer.
                 Task<string> outTask = p.StandardOutput.ReadToEndAsync();
                 Task<string> errTask = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } }
+                if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } }
                 try { outTask.Wait(2000); } catch { }
                 try { errTask.Wait(2000); } catch { }
                 string o = outTask.Status == TaskStatus.RanToCompletion ? outTask.Result : "";
@@ -233,8 +245,16 @@ public static class AtlanCore
         catch { return ""; }
     }
 
+    static string RunPS(string script)
+    {
+        return RunCmd("powershell.exe",
+            "-NoProfile -ExecutionPolicy Bypass -Command \"" + script.Replace("\"", "\\\"") + "\"",
+            30000);
+    }
+
     public static List<AdapterInfo2> ListAdapters()
     {
+        if (!IsWindowsPlatform) return ListAdaptersLinux();
         string script = "Get-NetIPInterface -AddressFamily IPv4 | Where-Object {$_.ConnectionState -eq 'Connected'} | ForEach-Object { $c = $null; try { $c = Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue } catch {}; [pscustomobject]@{ Name=$_.InterfaceAlias; Idx=$_.InterfaceIndex; Servers=@($c.ServerAddresses) } } | ConvertTo-Json -Compress";
         string text = (RunPS(script) ?? "").Trim();
         List<AdapterInfo2> list = new List<AdapterInfo2>();
@@ -267,6 +287,7 @@ public static class AtlanCore
     // name -> [receivedBytes, sentBytes]
     public static Dictionary<string, long[]> AdapterCounters()
     {
+        if (!IsWindowsPlatform) return AdapterCountersLinux();
         Dictionary<string, long[]> map = new Dictionary<string, long[]>();
         string script = "Get-NetAdapterStatistics -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ Name=$_.Name; Rx=[long]$_.ReceivedBytes; Tx=[long]$_.SentBytes } } | ConvertTo-Json -Compress";
         string text = (RunPS(script) ?? "").Trim();
@@ -304,6 +325,7 @@ public static class AtlanCore
 
     public static string SetDns(List<AdapterInfo2> adapters)
     {
+        if (!IsWindowsPlatform) return SetDnsLinux(adapters);
         if (adapters.Count == 0) return "No active adapter found.";
         List<string> parts = new List<string>();
         foreach (AdapterInfo2 a in adapters)
@@ -314,9 +336,169 @@ public static class AtlanCore
 
     public static string RestoreOne(AdapterInfo2 a, List<string> ips)
     {
+        if (!IsWindowsPlatform) return RestoreOneLinux(a, ips);
         if (ips != null && ips.Count > 0)
             return RunPS("Set-DnsClientServerAddress -InterfaceIndex " + a.Index + " -ServerAddresses " + string.Join(",", ips.ToArray()) + " -ErrorAction Stop");
         return RunPS("Set-DnsClientServerAddress -InterfaceIndex " + a.Index + " -ResetServerAddresses -ErrorAction Stop");
+    }
+
+    // ---- Linux platform: NetworkManager (nmcli) + systemd-resolved
+    // (resolvectl) + /sys/class/net counters. Adapter identity is the
+    // interface name (eth0, wlan0...); Index stays 0.
+
+    static string QuoteArg(string s) { return "\"" + (s ?? "").Replace("\"", "\\\"") + "\""; }
+
+    static List<string> SplitIps(string text)
+    {
+        List<string> ips = new List<string>();
+        if (string.IsNullOrEmpty(text)) return ips;
+        foreach (string tok in text.Split(new char[] { ' ', '\t', '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string t = tok.Trim().TrimEnd(':');
+            IPAddress ip;
+            if (IPAddress.TryParse(t, out ip) && !ips.Contains(ip.ToString())) ips.Add(ip.ToString());
+        }
+        return ips;
+    }
+
+    // device -> NetworkManager connection name (active connections only)
+    static Dictionary<string, string> NmcliActiveMap()
+    {
+        Dictionary<string, string> map = new Dictionary<string, string>();
+        string text = RunCmd("nmcli", "-t -f NAME,DEVICE connection show --active", 8000);
+        if (string.IsNullOrEmpty(text)) return map;
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0) continue;
+            int colon = line.LastIndexOf(':');
+            if (colon <= 0 || colon >= line.Length - 1) continue;
+            string conn = line.Substring(0, colon).Replace("\\:", ":");
+            string dev = line.Substring(colon + 1).Trim();
+            if (dev.Length > 0 && dev != "--") map[dev] = conn;
+        }
+        return map;
+    }
+
+    static List<string> ResolvectlDns(string iface)
+    {
+        string text = RunCmd("resolvectl", "dns " + iface, 5000);
+        int close = text.IndexOf(')');
+        if (close >= 0) text = text.Substring(close + 1);
+        return SplitIps(text);
+    }
+
+    static List<string> NmcliDns(string conn)
+    {
+        return SplitIps(RunCmd("nmcli", "-g IP4.DNS connection show " + QuoteArg(conn), 8000));
+    }
+
+    static List<string> ResolvConfServers()
+    {
+        List<string> ips = new List<string>();
+        try
+        {
+            if (File.Exists("/etc/resolv.conf"))
+                foreach (string line in File.ReadAllLines("/etc/resolv.conf"))
+                {
+                    string t = line.Trim();
+                    if (t.StartsWith("nameserver "))
+                    {
+                        IPAddress ip;
+                        if (IPAddress.TryParse(t.Substring("nameserver ".Length).Trim(), out ip)) ips.Add(ip.ToString());
+                    }
+                }
+        }
+        catch { }
+        return ips;
+    }
+
+    static List<AdapterInfo2> ListAdaptersLinux()
+    {
+        List<AdapterInfo2> list = new List<AdapterInfo2>();
+        List<string> ifaces = new List<string>();
+        try
+        {
+            foreach (string d in Directory.GetDirectories("/sys/class/net"))
+            {
+                string n = Path.GetFileName(d);
+                if (n != "lo" && n.Length > 0) ifaces.Add(n);
+            }
+        }
+        catch { }
+        ifaces.Sort();
+        Dictionary<string, string> conns = NmcliActiveMap();
+        foreach (string iface in ifaces)
+        {
+            List<string> servers = ResolvectlDns(iface);
+            if (servers.Count == 0 && conns.ContainsKey(iface)) servers = NmcliDns(conns[iface]);
+            AdapterInfo2 a = new AdapterInfo2();
+            a.Name = iface; a.Index = 0; a.Servers = servers;
+            list.Add(a);
+        }
+        bool anyServers = false;
+        foreach (AdapterInfo2 a in list) if (a.Servers.Count > 0) anyServers = true;
+        if (!anyServers && list.Count > 0)
+        {
+            List<string> global = ResolvConfServers();
+            foreach (AdapterInfo2 a in list) a.Servers = new List<string>(global);
+        }
+        return list;
+    }
+
+    static long ReadLongFile(string path)
+    {
+        try { long v; if (long.TryParse(File.ReadAllText(path).Trim(), out v)) return v; } catch { }
+        return 0;
+    }
+
+    static Dictionary<string, long[]> AdapterCountersLinux()
+    {
+        Dictionary<string, long[]> map = new Dictionary<string, long[]>();
+        try
+        {
+            foreach (string d in Directory.GetDirectories("/sys/class/net"))
+            {
+                string n = Path.GetFileName(d);
+                if (n == "lo" || n.Length == 0) continue;
+                map[n] = new long[] { ReadLongFile(Path.Combine(d, "statistics", "rx_bytes")), ReadLongFile(Path.Combine(d, "statistics", "tx_bytes")) };
+            }
+        }
+        catch { }
+        return map;
+    }
+
+    static string SetDnsLinux(List<AdapterInfo2> adapters)
+    {
+        if (adapters == null || adapters.Count == 0) return "No active adapter found.";
+        Dictionary<string, string> conns = NmcliActiveMap();
+        string log = "";
+        foreach (AdapterInfo2 a in adapters)
+        {
+            string conn;
+            if (!conns.TryGetValue(a.Name, out conn))
+            {
+                log += "Error: no NetworkManager connection for " + a.Name + "\n";
+                continue;
+            }
+            log += RunCmd("nmcli", "connection modify " + QuoteArg(conn) + " ipv4.dns " + ServerIP + " ipv4.ignore-auto-dns yes", 10000);
+            log += RunCmd("nmcli", "connection up " + QuoteArg(conn), 20000);
+        }
+        return log;
+    }
+
+    static string RestoreOneLinux(AdapterInfo2 a, List<string> ips)
+    {
+        Dictionary<string, string> conns = NmcliActiveMap();
+        string conn;
+        if (a == null || !conns.TryGetValue(a.Name, out conn))
+            return "Error: no NetworkManager connection for " + (a == null ? "" : a.Name);
+        string modify;
+        if (ips != null && ips.Count > 0)
+            modify = "connection modify " + QuoteArg(conn) + " ipv4.dns " + string.Join(" ", ips.ToArray()) + " ipv4.ignore-auto-dns yes";
+        else
+            modify = "connection modify " + QuoteArg(conn) + " ipv4.dns \"\" ipv4.ignore-auto-dns no";
+        return RunCmd("nmcli", modify, 10000) + RunCmd("nmcli", "connection up " + QuoteArg(conn), 20000);
     }
 
     public static void SaveBackup(List<AdapterInfo2> adapters)

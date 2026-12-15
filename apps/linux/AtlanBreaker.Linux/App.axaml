@@ -1,0 +1,11 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fluent="using:Avalonia.Themes.Fluent"
+             x:Class="AtlanBreaker.Linux.App">
+    <Application.Styles>
+        <fluent:FluentTheme />
+    </Application.Styles>
+    <Application.Resources>
+        <FontFamily x:Key="AppFont">avares://AtlanBreaker/Assets#Vazirmatn</FontFamily>
+    </Application.Resources>
+</Application>

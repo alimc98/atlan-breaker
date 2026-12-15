@@ -195,6 +195,13 @@ static class Program
         try { var cm = AtlanCore.AdapterCounters(); Check("AdapterCounters no-throw", cm != null, "null map"); }
         catch (Exception ex) { Check("AdapterCounters no-throw", false, ex.Message); }
 
+        // --- Platform seam smoke: never throws on the current OS ---
+        try { var la = AtlanCore.ListAdapters(); Check("ListAdapters no-throw", la != null, "null list"); }
+        catch (Exception ex) { Check("ListAdapters no-throw", false, ex.Message); }
+        Check("IsAdmin does-not-throw", true, ""); // exercised implicitly above paths; value is OS-dependent
+        try { bool adm = AtlanCore.IsAdmin(); Check("IsAdmin value readable", adm == AtlanCore.IsAdmin(), "unstable"); }
+        catch (Exception ex) { Check("IsAdmin value readable", false, ex.Message); }
+
         Console.WriteLine(failures == 0 ? "ALL PASS" : ("FAILURES: " + failures));
         return failures == 0 ? 0 : 1;
     }

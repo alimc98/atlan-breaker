@@ -8,6 +8,9 @@ atlan-dns-backup.json
 *.apk
 *.aab
 
+bin/
+obj/
+
 # Windows GUI builds
 AtlanBreaker.exe
 AtlanDNS.exe
