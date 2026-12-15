@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace AtlanBreaker.Core
 {
@@ -23,7 +24,6 @@ public static class AtlanCore
 {
     public const string PanelHost = "my.atlanbr.ir";
     public const string ServerIP = "94.184.37.126";
-    public const string DnsHost = "plus.atlanbr.ir";
     public const string CredsFile = "atlan-dns.txt";
     public const string BackupFile = "atlan-dns-backup.json";
     public const string SettingsFile = "atlan-breaker.json";
@@ -209,18 +209,28 @@ public static class AtlanCore
 
     static string RunPS(string script)
     {
-        ProcessStartInfo psi = new ProcessStartInfo();
-        psi.FileName = "powershell.exe";
-        psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + script.Replace("\"", "\\\"") + "\"";
-        psi.UseShellExecute = false; psi.CreateNoWindow = true;
-        psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-        using (Process p = Process.Start(psi))
+        try
         {
-            string o = p.StandardOutput.ReadToEnd();
-            string e = p.StandardError.ReadToEnd();
-            p.WaitForExit();
-            return o + e;
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = "powershell.exe";
+            psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + script.Replace("\"", "\\\"") + "\"";
+            psi.UseShellExecute = false; psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+            using (Process p = Process.Start(psi))
+            {
+                // Read both streams concurrently: sequential ReadToEnd can
+                // deadlock when the child fills the unread pipe buffer.
+                Task<string> outTask = p.StandardOutput.ReadToEndAsync();
+                Task<string> errTask = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } }
+                try { outTask.Wait(2000); } catch { }
+                try { errTask.Wait(2000); } catch { }
+                string o = outTask.Status == TaskStatus.RanToCompletion ? outTask.Result : "";
+                string e = errTask.Status == TaskStatus.RanToCompletion ? errTask.Result : "";
+                return o + e;
+            }
         }
+        catch { return ""; }
     }
 
     public static List<AdapterInfo2> ListAdapters()
@@ -409,11 +419,12 @@ public static class AtlanCore
                 if (Uri.TryCreate(raw, UriKind.Absolute, out u))
                 {
                     string p = u.AbsolutePath;
+                    int segLen = 6;
                     int i = p.IndexOf("/ddns/", StringComparison.OrdinalIgnoreCase);
-                    if (i < 0) i = p.IndexOf("/my/", StringComparison.OrdinalIgnoreCase);
+                    if (i < 0) { i = p.IndexOf("/my/", StringComparison.OrdinalIgnoreCase); segLen = 4; }
                     if (i >= 0)
                     {
-                        string rest = p.Substring(i + (p.Substring(i).StartsWith("/ddns/") ? 6 : 4));
+                        string rest = p.Substring(i + segLen);
                         string tok = rest.Split('/')[0].Trim();
                         if (tok.Length >= 4) return tok;
                     }

@@ -45,6 +45,8 @@ static class Program
         Eq("ParseToken my url", AtlanCore.ParseToken("https://my.atlanbr.ir/my/TOK123456"), "TOK123456");
         Eq("ParseToken too short", AtlanCore.ParseToken("abc"), null);
         Eq("ParseToken in text", AtlanCore.ParseToken("link: zzzz9999yyyy end"), "zzzz9999yyyy");
+        Eq("ParseToken ddns uppercase", AtlanCore.ParseToken("https://my.atlanbr.ir/DDNS/TOKEN12345"), "TOKEN12345");
+        Eq("ParseToken my mixedcase", AtlanCore.ParseToken("https://my.atlanbr.ir/My/TOK123456"), "TOK123456");
 
         // --- ShortToken ---
         Eq("ShortToken null", AtlanCore.ShortToken(null), "");
@@ -175,6 +177,23 @@ static class Program
         Check("ServiceInfo null no data", !si.HasData, "HasData=true");
         si = ServiceInfoParser.ParsePortal("");
         Check("ServiceInfo empty no data", !si.HasData, "HasData=true");
+
+        // --- RemoveAccountAt preserves the active token ---
+        Clean();
+        AtlanCore.SaveAccounts(new List<string> { "aaaa1111bbbb", "cccc2222dddd", "eeee3333ffff" }, 1);
+        StateService svc2 = new StateService();
+        Eq("RemoveAccountAt setup active", svc2.ActiveToken, "cccc2222dddd");
+        Check("RemoveAccountAt before-active ok", svc2.RemoveAccountAt(0), "returned false");
+        Eq("RemoveAccountAt keeps active token", svc2.ActiveToken, "cccc2222dddd");
+        Eq("RemoveAccountAt count after remove", svc2.Accounts.Count, 2);
+        Check("RemoveAccountAt active ok", svc2.RemoveAccountAt(svc2.ActiveAccount), "returned false");
+        Eq("RemoveAccountAt active falls to remaining", svc2.ActiveToken, "eeee3333ffff");
+        Check("RemoveAccountAt out of range", !svc2.RemoveAccountAt(9), "returned true");
+        Clean();
+
+        // --- AdapterCounters does not throw (windows PowerShell path) ---
+        try { var cm = AtlanCore.AdapterCounters(); Check("AdapterCounters no-throw", cm != null, "null map"); }
+        catch (Exception ex) { Check("AdapterCounters no-throw", false, ex.Message); }
 
         Console.WriteLine(failures == 0 ? "ALL PASS" : ("FAILURES: " + failures));
         return failures == 0 ? 0 : 1;

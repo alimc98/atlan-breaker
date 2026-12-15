@@ -81,11 +81,11 @@ public static class UiText
     public static string Connection { get { return IsFa ? "اتصال" : "Connection"; } }
     public static string Log { get { return IsFa ? "لاگ" : "Log"; } }
     public static string WindowMode { get { return IsFa ? "حالت پنجره" : "Window mode"; } }
-    public static string PanelDns { get { return IsFa ? "DNS اطلس‌برکر" : "AtlanBreaker DNS"; } }
+    public static string PanelDns { get { return IsFa ? "DNS آتلان‌برکر" : "AtlanBreaker DNS"; } }
     public static string DirectDns { get { return IsFa ? "DNS مستقیم" : "Direct DNS"; } }
     public static string NoDns { get { return IsFa ? "بدون DNS (پیش‌فرض سیستم)" : "No DNS (system default)"; } }
-    public static string ConnViaPanel { get { return IsFa ? "حل نام‌ها از طریق DNS اطلس‌برکر انجام می‌شود" : "Name resolution goes through AtlanBreaker DNS"; } }
-    public static string ConnDirectOnly { get { return IsFa ? "DNS اطلس‌برکر روی هیچ آداپتوری فعال نیست" : "AtlanBreaker DNS is not active on any adapter"; } }
+    public static string ConnViaPanel { get { return IsFa ? "حل نام‌ها از طریق DNS آتلان‌برکر انجام می‌شود" : "Name resolution goes through AtlanBreaker DNS"; } }
+    public static string ConnDirectOnly { get { return IsFa ? "DNS آتلان‌برکر روی هیچ آداپتوری فعال نیست" : "AtlanBreaker DNS is not active on any adapter"; } }
     public static string NoAdaptersText { get { return IsFa ? "آداپتور شبکه‌ای پیدا نشد" : "No network adapter found"; } }
     public static string LogRefresh { get { return IsFa ? "بازخوانی" : "Refresh"; } }
     public static string LogCopy { get { return IsFa ? "کپی" : "Copy"; } }

@@ -93,7 +93,7 @@ namespace AtlanBreaker.App.ViewModels
             AboutTitle = UiText.About;
             AppName = UiText.AppTitle;
             VersionText = UiText.VersionText;
-            HostText = AtlanCore.DnsHost;
+            HostText = AtlanCore.ServerIP;
             AdminStatusText = UiText.AdminRow + ": " + (core.S.Elevated ? UiText.AdminStatusOn : UiText.AdminStatusOff);
             AdminActionText = UiText.AdminAction;
             AdminActionVisible = !core.S.Elevated;

@@ -87,7 +87,7 @@ namespace AtlanBreaker.App.ViewModels
                 : CurrentPage == ShellPage.Connection ? UiText.Connection
                 : CurrentPage == ShellPage.Log ? UiText.Log
                 : UiText.Dashboard;
-            PageSub = CurrentPage == ShellPage.Settings || CurrentPage == ShellPage.Connection ? AtlanCore.DnsHost
+            PageSub = CurrentPage == ShellPage.Settings || CurrentPage == ShellPage.Connection ? AtlanCore.ServerIP
                 : CurrentPage == ShellPage.Log ? "atlan-breaker.log"
                 : UiText.OffHint;
         }

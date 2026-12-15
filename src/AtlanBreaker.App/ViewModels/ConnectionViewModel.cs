@@ -34,7 +34,7 @@ namespace AtlanBreaker.App.ViewModels
 
         void Refresh()
         {
-            HostText = AtlanCore.DnsHost + " · " + AtlanCore.ServerIP;
+            HostText = AtlanCore.ServerIP;
             Adapters.Clear();
             bool anyPanel = false;
             foreach (AdapterInfo2 a in core.S.Adapters)

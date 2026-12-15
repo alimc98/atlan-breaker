@@ -119,6 +119,23 @@ public class StateService
         return true;
     }
 
+    // Remove by index while keeping the same account active when possible:
+    // removing a non-active account before the active one must not switch
+    // the selection to a neighbouring account.
+    public bool RemoveAccountAt(int idx)
+    {
+        if (idx < 0 || idx >= Accounts.Count) return false;
+        string keep = idx == ActiveAccount ? null : ActiveToken;
+        Accounts.RemoveAt(idx);
+        if (Accounts.Count == 0) ActiveAccount = -1;
+        else if (keep != null) ActiveAccount = Accounts.IndexOf(keep);
+        else ActiveAccount = Math.Min(idx, Accounts.Count - 1);
+        AtlanCore.SaveAccounts(Accounts, ActiveAccount);
+        UpdateAccountLabel();
+        S.Raise();
+        return true;
+    }
+
     // Portal subscription data for the active account. Fetched on announce
     // refreshes and at most every 5 minutes otherwise; a failed fetch keeps
     // the previous snapshot. Runs on the caller's (background) thread.

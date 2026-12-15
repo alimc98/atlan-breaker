@@ -301,7 +301,7 @@ namespace AtlanBreaker.App.ViewModels
             RefreshService(s);
 
             ServerTitle = UiText.Server;
-            ServerHostText = AtlanCore.DnsHost;
+            ServerHostText = AtlanCore.ServerIP;
             ServerIpText = AtlanCore.ServerIP;
             ServerPingText = s.Ping < 0 ? UiText.NotFound : s.Ping + " ms";
             ServerStateText = s.Ping < 0 ? UiText.ServerNoReply : UiText.ServerReplying;

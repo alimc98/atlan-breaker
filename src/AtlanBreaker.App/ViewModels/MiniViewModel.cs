@@ -56,7 +56,7 @@ namespace AtlanBreaker.App.ViewModels
             DownCaption = UiText.Download;
             UpCaption = UiText.Upload;
             ServerCaption = UiText.Server;
-            ServerHostText = AtlanCore.DnsHost;
+            ServerHostText = AtlanCore.ServerIP;
             DownText = s.DownMbps < 0 ? "-" : s.DownMbps.ToString("0.0") + " Mbps";
             UpText = s.UpMbps < 0 ? "-" : s.UpMbps.ToString("0.0") + " Mbps";
             LogoOnDarkVisible = theme != null ? theme.IsDark : true;

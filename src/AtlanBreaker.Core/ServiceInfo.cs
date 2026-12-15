@@ -116,7 +116,7 @@ namespace AtlanBreaker.Core
             if (remainIx >= 0)
             {
                 string after = t.Substring(remainIx);
-                if (after.IndexOf("بدون محدودیت", StringComparison.Ordinal) == 0 + after.IndexOf("بدون محدودیت", StringComparison.Ordinal) && after.StartsWith("ترافیک باقیمانده"))
+                if (after.StartsWith("ترافیک باقیمانده"))
                 {
                     // label first, then either a size or بدون محدودیت
                     int labEnd = "ترافیک باقیمانده".Length;

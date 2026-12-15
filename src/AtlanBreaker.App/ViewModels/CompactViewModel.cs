@@ -88,7 +88,7 @@ namespace AtlanBreaker.App.ViewModels
             AppState s = core.S;
 
             AppTitleText = UiText.AppTitle;
-            HostText = AtlanCore.DnsHost;
+            HostText = AtlanCore.ServerIP;
             ChipText = UiText.StatusFull(s.IsOn, s.AnyOn, s.HasAdapters);
             ChipDotBrush = Brush(!s.HasAdapters ? "ABErr" : (s.IsOn ? "ABOk" : (s.AnyOn ? "ABWarn" : "ABText2")));
             OnPropertyChanged(nameof(ChipDotBrush));

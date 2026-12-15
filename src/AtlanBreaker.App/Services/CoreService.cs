@@ -26,7 +26,7 @@ namespace AtlanBreaker.App.Services
 
         bool busy;
         bool testing;
-        bool refreshQueued;
+        volatile bool refreshQueued;
 
         string feedbackText = "";
         string feedbackKind = ""; // "ok" | "warn" | "err" | ""
@@ -221,7 +221,7 @@ namespace AtlanBreaker.App.Services
                     AtlanCore.SaveBackup(cur);
                     string outText = AtlanCore.SetDns(cur);
                     if (!string.IsNullOrEmpty(outText) && (outText.Contains("Exception") || outText.Contains("not found")))
-                        S.Error = "DNS was not set. Try again.";
+                    { SessionOn = false; S.Error = "DNS was not set. Try again."; }
                 }
                 catch (Exception ex) { SessionOn = false; S.Error = ex.Message; }
                 RefreshAllMasked(false);
@@ -299,21 +299,9 @@ namespace AtlanBreaker.App.Services
         public bool RemoveAccountFrom(int idx)
         {
             if (idx < 0 || idx >= svc.Accounts.Count) return false;
-            int cur = svc.ActiveAccount;
-            if (idx == cur)
-            {
-                bool r = svc.RemoveActiveAccount();
-                if (r) { ClearFeedback(); SetFeedback(Map("Account removed."), "ok"); QueueRefresh(true); }
-                return r;
-            }
-            if (svc.SwitchAccount(idx))
-            {
-                svc.RemoveActiveAccount();
-                if (svc.Accounts.Count > 0) svc.SwitchAccount(Math.Min(cur, svc.Accounts.Count - 1));
-                ClearFeedback(); SetFeedback(Map("Account removed."), "ok"); QueueRefresh(true);
-                return true;
-            }
-            return false;
+            bool r = svc.RemoveAccountAt(idx);
+            if (r) { ClearFeedback(); SetFeedback(Map("Account removed."), "ok"); QueueRefresh(true); }
+            return r;
         }
 
         // --- link validation (panel check, same as WinForms validator) ---

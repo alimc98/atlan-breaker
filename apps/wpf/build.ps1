@@ -40,7 +40,7 @@ $env:DOTNET_ROOT = Split-Path -Parent $dotnet
 
 Write-Host "dotnet: $dotnet"
 & $dotnet publish $proj -c $Configuration -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
     -o $publishDir --nologo -v minimal
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
