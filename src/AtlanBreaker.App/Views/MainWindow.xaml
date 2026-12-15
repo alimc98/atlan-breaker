@@ -174,7 +174,7 @@
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource ABNavButton}">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSettingsPage}" Value="False">
+                                        <DataTrigger Binding="{Binding IsDashboardPage}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource ABCardAlt}" />
                                             <Setter Property="Foreground" Value="{DynamicResource ABText}" />
                                             <Setter Property="BorderBrush" Value="{DynamicResource ABAccent}" />
@@ -188,16 +188,40 @@
                                 <TextBlock Text="{Binding NavDashboardText}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource ABNavButton}" Command="{Binding GoCompactCommand}">
+                        <Button Command="{Binding GoConnectionCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ABNavButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsConnectionPage}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ABCardAlt}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource ABText}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ABAccent}" />
+                                            <Setter Property="BorderThickness" Value="3,0,0,0" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="Window20" FontSize="18" Margin="0,0,10,0" />
-                                <TextBlock Text="{Binding NavCompactText}" VerticalAlignment="Center" />
+                                <ui:SymbolIcon Symbol="Globe20" FontSize="18" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding NavConnectionText}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource ABNavButton}" Command="{Binding GoMiniCommand}">
+                        <Button Command="{Binding GoLogCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ABNavButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLogPage}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ABCardAlt}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource ABText}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ABAccent}" />
+                                            <Setter Property="BorderThickness" Value="3,0,0,0" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon Symbol="PictureInPictureEnter20" FontSize="18" Margin="0,0,10,0" />
-                                <TextBlock Text="{Binding NavMiniText}" VerticalAlignment="Center" />
+                                <ui:SymbolIcon Symbol="DocumentText20" FontSize="18" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding NavLogText}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding GoSettingsCommand}">
@@ -216,6 +240,22 @@
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="Settings20" FontSize="18" Margin="0,0,10,0" />
                                 <TextBlock Text="{Binding NavSettingsText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="3" VerticalAlignment="Bottom" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding NavWindowModeText}" FontSize="10" Foreground="{DynamicResource ABText2}" Margin="16,0,12,6" />
+                        <Button Style="{StaticResource ABNavButton}" Command="{Binding GoCompactCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Window20" FontSize="18" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding NavCompactText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource ABNavButton}" Command="{Binding GoMiniCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="PictureInPictureEnter20" FontSize="18" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding NavMiniText}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -269,7 +309,7 @@
                         <Style TargetType="Grid">
                             <Setter Property="Visibility" Value="Visible" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding DataContext.IsSettingsPage, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="True">
+                                <DataTrigger Binding="{Binding DataContext.IsDashboardPage, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="False">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                             </Style.Triggers>
@@ -475,16 +515,8 @@
                                             </Canvas.RenderTransform>
                                             <Polygon Points="{Binding ChartDownFillPoints}" Fill="{StaticResource ChartDownFillBrush}" StrokeThickness="0" />
                                             <Polygon Points="{Binding ChartUpFillPoints}" Fill="{StaticResource ChartUpFillBrush}" StrokeThickness="0" />
-                                            <Polyline Points="{Binding ChartDownPoints}" Stroke="{DynamicResource ABAccent}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                                                <Polyline.Effect>
-                                                    <DropShadowEffect BlurRadius="5" ShadowDepth="0" Color="#FF0E7490" Opacity="0.45" />
-                                                </Polyline.Effect>
-                                            </Polyline>
-                                            <Polyline Points="{Binding ChartUpPoints}" Stroke="{DynamicResource ABViolet}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                                                <Polyline.Effect>
-                                                    <DropShadowEffect BlurRadius="5" ShadowDepth="0" Color="#FF7C3AED" Opacity="0.4" />
-                                                </Polyline.Effect>
-                                            </Polyline>
+                                            <Polyline Points="{Binding ChartDownPoints}" Stroke="{DynamicResource ABAccent}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                            <Polyline Points="{Binding ChartUpPoints}" Stroke="{DynamicResource ABViolet}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                         </Canvas>
                                     </Canvas>
                                 </Viewbox>
@@ -668,6 +700,25 @@
 
                         <Border Style="{StaticResource ABCardStyle}" Padding="16,12" Margin="0,12,0,0">
                             <StackPanel>
+                                <TextBlock Text="{Binding UpdatesTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+                                <TextBlock Text="{Binding UpdateStatusText}" FontSize="13" Foreground="{DynamicResource ABText2}" Margin="0,10,0,0" />
+                                <ProgressBar Height="6" Margin="0,10,0,0" Minimum="0" Maximum="100" Value="{Binding UpdateProgress}"
+                                             Background="{DynamicResource ABBar}" Foreground="{DynamicResource ABAccent}" BorderThickness="0"
+                                             Visibility="{Binding IsUpdateBusy, Converter={StaticResource BoolToVis}}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <ui:Button Appearance="Secondary" Command="{Binding CheckUpdateCommand}" Padding="14,6">
+                                        <TextBlock Text="{Binding CheckUpdateText}" />
+                                    </ui:Button>
+                                    <ui:Button Appearance="Primary" Command="{Binding DownloadUpdateCommand}" Padding="14,6" Margin="8,0,0,0"
+                                               Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding DownloadInstallText}" />
+                                    </ui:Button>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource ABCardStyle}" Padding="16,12" Margin="0,12,0,0">
+                            <StackPanel>
                                 <TextBlock Text="{Binding AboutTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
                                 <Grid Margin="0,14,0,4">
                                     <Grid.ColumnDefinitions>
@@ -721,6 +772,97 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
+                </Grid>
+
+                <!-- ===== Connection page ===== -->
+                <Grid x:Name="ConnectionPage" Grid.Row="1" Margin="0,6,0,0">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.IsConnectionPage, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Style="{StaticResource ABCardStyle}" Padding="16,12">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SummaryText}" FontSize="14" Foreground="{DynamicResource ABText}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding HostText}" FontSize="12" Foreground="{DynamicResource ABText2}" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding Adapters}" Margin="0,12,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource ABCardStyle}" Padding="16,12" Margin="0,0,0,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+                                                    <TextBlock Text="{Binding ServersText}" FontSize="12" Foreground="{DynamicResource ABText2}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <Border Grid.Column="1" CornerRadius="10" Padding="10,4" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{DynamicResource ABCardAlt}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource ABStroke}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPanel}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource ABOkWeak}" />
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource ABOk}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding StateText}" FontSize="11" Foreground="{DynamicResource ABText}" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ===== Log page ===== -->
+                <Grid x:Name="LogPage" Grid.Row="1" Margin="0,6,0,0">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.IsLogPage, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Border Style="{StaticResource ABCardStyle}" Padding="16,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                                <ui:Button Appearance="Secondary" Command="{Binding RefreshCommand}" Padding="12,5">
+                                    <TextBlock Text="{Binding RefreshText}" />
+                                </ui:Button>
+                                <ui:Button Appearance="Secondary" Command="{Binding CopyLogCommand}" Padding="12,5" Margin="8,0,0,0">
+                                    <TextBlock Text="{Binding CopyText}" />
+                                </ui:Button>
+                                <ui:Button Appearance="Secondary" Command="{Binding OpenFolderCommand}" Padding="12,5" Margin="8,0,0,0">
+                                    <TextBlock Text="{Binding OpenFolderText}" />
+                                </ui:Button>
+                            </StackPanel>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding LogText}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ABText2}" TextWrapping="NoWrap" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
                 </Grid>
 
                 <!-- Notice bar -->

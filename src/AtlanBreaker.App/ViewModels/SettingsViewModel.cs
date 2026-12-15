@@ -21,12 +21,15 @@ namespace AtlanBreaker.App.ViewModels
         readonly CoreService core;
         readonly ThemeService theme;
         readonly SettingsStore settings;
+        readonly UpdateService updates;
+        UpdateInfo pendingUpdate;
 
-        public SettingsViewModel(CoreService coreService, ThemeService themeService, LanguageService languageService, SettingsStore settingsStore)
+        public SettingsViewModel(CoreService coreService, ThemeService themeService, LanguageService languageService, SettingsStore settingsStore, UpdateService updateService)
         {
             core = coreService;
             theme = themeService;
             settings = settingsStore;
+            updates = updateService;
 
             Modes = new ObservableCollection<AppearanceModeVm>
             {
@@ -58,6 +61,13 @@ namespace AtlanBreaker.App.ViewModels
         [ObservableProperty] string adminActionText = "";
         [ObservableProperty] bool adminActionVisible;
         [ObservableProperty] bool logoOnDarkVisible;
+        [ObservableProperty] string updatesTitle = "";
+        [ObservableProperty] string updateStatusText = "";
+        [ObservableProperty] string checkUpdateText = "";
+        [ObservableProperty] string downloadInstallText = "";
+        [ObservableProperty] bool isUpdateAvailable;
+        [ObservableProperty] bool isUpdateBusy;
+        [ObservableProperty] double updateProgress;
 
         partial void OnRememberWindowChanged(bool value)
         {
@@ -88,6 +98,13 @@ namespace AtlanBreaker.App.ViewModels
             AdminActionText = UiText.AdminAction;
             AdminActionVisible = !core.S.Elevated;
             LogoOnDarkVisible = theme.IsDark;
+            UpdatesTitle = UiText.Updates;
+            CheckUpdateText = UiText.CheckUpdate;
+            DownloadInstallText = UiText.DownloadInstall;
+            if (!IsUpdateBusy && !IsUpdateAvailable && string.IsNullOrEmpty(UpdateStatusText))
+                UpdateStatusText = UiText.VersionText;
+            if (IsUpdateAvailable && pendingUpdate != null)
+                UpdateStatusText = UiText.UpdateAvailable(pendingUpdate.Tag);
 
             foreach (AppearanceModeVm m in Modes)
             {
@@ -106,5 +123,41 @@ namespace AtlanBreaker.App.ViewModels
 
         [RelayCommand]
         void RestartAsAdmin() { core.TryElevate(Application.Current.MainWindow); }
+
+        [RelayCommand]
+        async System.Threading.Tasks.Task CheckUpdate()
+        {
+            if (IsUpdateBusy) return;
+            IsUpdateBusy = true;
+            IsUpdateAvailable = false;
+            pendingUpdate = null;
+            UpdateStatusText = UiText.UpdateChecking;
+            UpdateInfo info = await updates.CheckAsync(System.Threading.CancellationToken.None);
+            IsUpdateBusy = false;
+            if (info != null)
+            {
+                pendingUpdate = info;
+                IsUpdateAvailable = true;
+                UpdateStatusText = UiText.UpdateAvailable(info.Tag);
+                AppLog.Write("Update available (manual check): " + info.Tag);
+            }
+            else
+            {
+                UpdateStatusText = string.IsNullOrEmpty(updates.LastError) ? UiText.UpdateUpToDate : UiText.UpdateFailed;
+            }
+        }
+
+        [RelayCommand]
+        async System.Threading.Tasks.Task DownloadUpdate()
+        {
+            if (IsUpdateBusy || pendingUpdate == null) return;
+            IsUpdateBusy = true;
+            UpdateProgress = 0;
+            UpdateStatusText = UiText.UpdateDownloading;
+            var progress = new System.Progress<double>(delegate(double p) { UpdateProgress = p; });
+            string err = await updates.DownloadAndInstallAsync(pendingUpdate, progress, System.Threading.CancellationToken.None);
+            IsUpdateBusy = false;
+            UpdateStatusText = err == null ? UiText.UpdateInstalling : UiText.UpdateFailed;
+        }
     }
 }

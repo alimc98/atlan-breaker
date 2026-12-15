@@ -8,6 +8,8 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AtlanBreaker.App.ViewModels
 {
+    public enum ShellPage { Dashboard, Settings, Connection, Log }
+
     public partial class ShellViewModel : ObservableObject
     {
         readonly CoreService core;
@@ -31,7 +33,7 @@ namespace AtlanBreaker.App.ViewModels
         public event Action CompactRequested;
         public event Action MiniRequested;
 
-        [ObservableProperty] bool isSettingsPage;
+        [ObservableProperty] ShellPage currentPage = ShellPage.Dashboard;
 
         [ObservableProperty] string pageTitle = "";
         [ObservableProperty] string pageSub = "";
@@ -55,12 +57,21 @@ namespace AtlanBreaker.App.ViewModels
         [ObservableProperty] string navCompactText = "";
         [ObservableProperty] string navMiniText = "";
         [ObservableProperty] string navSettingsText = "";
+        [ObservableProperty] string navConnectionText = "";
+        [ObservableProperty] string navLogText = "";
+        [ObservableProperty] string navWindowModeText = "";
 
-        public bool IsDashboardPage { get { return !IsSettingsPage; } }
+        public bool IsDashboardPage { get { return CurrentPage == ShellPage.Dashboard; } }
+        public bool IsSettingsPage { get { return CurrentPage == ShellPage.Settings; } }
+        public bool IsConnectionPage { get { return CurrentPage == ShellPage.Connection; } }
+        public bool IsLogPage { get { return CurrentPage == ShellPage.Log; } }
 
-        partial void OnIsSettingsPageChanged(bool value)
+        partial void OnCurrentPageChanged(ShellPage value)
         {
             OnPropertyChanged(nameof(IsDashboardPage));
+            OnPropertyChanged(nameof(IsSettingsPage));
+            OnPropertyChanged(nameof(IsConnectionPage));
+            OnPropertyChanged(nameof(IsLogPage));
             RefreshHeader();
         }
 
@@ -72,8 +83,13 @@ namespace AtlanBreaker.App.ViewModels
 
         void RefreshHeader()
         {
-            PageTitle = IsSettingsPage ? UiText.SettingsTitle : UiText.Dashboard;
-            PageSub = IsSettingsPage ? AtlanCore.DnsHost : UiText.OffHint;
+            PageTitle = CurrentPage == ShellPage.Settings ? UiText.SettingsTitle
+                : CurrentPage == ShellPage.Connection ? UiText.Connection
+                : CurrentPage == ShellPage.Log ? UiText.Log
+                : UiText.Dashboard;
+            PageSub = CurrentPage == ShellPage.Settings || CurrentPage == ShellPage.Connection ? AtlanCore.DnsHost
+                : CurrentPage == ShellPage.Log ? "atlan-breaker.log"
+                : UiText.OffHint;
         }
 
         void RefreshState()
@@ -106,6 +122,9 @@ namespace AtlanBreaker.App.ViewModels
             NavCompactText = UiText.Compact;
             NavMiniText = UiText.Mini;
             NavSettingsText = UiText.SettingsTitle;
+            NavConnectionText = UiText.Connection;
+            NavLogText = UiText.Log;
+            NavWindowModeText = UiText.WindowMode;
             OnPropertyChanged(nameof(IsEnSelected));
             OnPropertyChanged(nameof(IsFaSelected));
             OnPropertyChanged(nameof(IsSunSelected));
@@ -115,10 +134,16 @@ namespace AtlanBreaker.App.ViewModels
         }
 
         [RelayCommand]
-        void GoDashboard() { IsSettingsPage = false; }
+        void GoDashboard() { CurrentPage = ShellPage.Dashboard; }
 
         [RelayCommand]
-        void GoSettings() { IsSettingsPage = true; }
+        void GoSettings() { CurrentPage = ShellPage.Settings; }
+
+        [RelayCommand]
+        void GoConnection() { CurrentPage = ShellPage.Connection; }
+
+        [RelayCommand]
+        void GoLog() { CurrentPage = ShellPage.Log; }
 
         [RelayCommand]
         void GoCompact() { if (CompactRequested != null) CompactRequested(); }

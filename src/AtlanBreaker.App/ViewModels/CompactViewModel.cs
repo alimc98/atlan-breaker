@@ -193,7 +193,7 @@ namespace AtlanBreaker.App.ViewModels
             else if (!string.IsNullOrEmpty(si.ExpiresText)) part3 = UiText.ServiceExpiry + " " + si.ExpiresText
                 + (si.DaysLeft.HasValue ? " (" + (si.DaysLeft.Value < 0 ? UiText.ServiceExpired : UiText.ServiceDaysLeft(si.DaysLeft.Value)) + ")" : "");
             else part3 = UiText.ServiceExpiry + ": " + UiText.ServiceNoExpiry;
-            ServiceSummaryText = UiText.ServiceTitle + "  ·  " + part1 + "  ·  " + part2 + "  ·  " + part3;
+            ServiceSummaryText = UiText.FaDigits(UiText.ServiceTitle + "  ·  " + part1 + "  ·  " + part2 + "  ·  " + part3);
         }
 
         static Window Owner() { return Application.Current.MainWindow; }

@@ -62,6 +62,9 @@ namespace AtlanBreaker.App.Services
         public event Action StateChanged;
         public event Action Tick;
 
+        // Raised when the app must quit now (elevated restart, update install).
+        public event Action ExitRequested;
+
         void RaiseChanged()
         {
             if (dispatcher.CheckAccess())
@@ -124,6 +127,9 @@ namespace AtlanBreaker.App.Services
             {
                 try { svc.RefreshServiceInfo(true); }
                 catch { }
+                AppLog.Write(S.ServiceInfo != null && S.ServiceInfo.HasData
+                    ? "Service info fetched."
+                    : "Service info fetch returned no data.");
                 S.Raise();
             });
         }
@@ -136,6 +142,7 @@ namespace AtlanBreaker.App.Services
             {
                 try { RefreshAllMasked(announce); }
                 catch (Exception ex) { S.Error = ex.Message; }
+                if (announce) AppLog.Write("Announce: " + (S.RegMsg ?? ""));
                 refreshQueued = false;
                 S.Raise();
             });
@@ -150,6 +157,7 @@ namespace AtlanBreaker.App.Services
         // ---- host feedback (single source for every notice bar) ----
         public void SetFeedback(string text, string kind)
         {
+            if (!string.IsNullOrEmpty(text)) AppLog.Write("[" + (kind ?? "") + "] " + text);
             feedbackText = text ?? "";
             feedbackKind = (kind == "ok" || kind == "warn" || kind == "err") ? kind : "";
             feedbackAt = Environment.TickCount;
@@ -199,11 +207,11 @@ namespace AtlanBreaker.App.Services
             ClearFeedback();
             if (!AtlanCore.IsAdmin())
             {
-                if (dialogs.ConfirmAdminGate(owner)) AtlanCore.ElevateMe();
-                else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
+                if (!TryElevate(owner)) { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
                 return;
             }
             SessionOn = true;
+            AppLog.Write("Power ON.");
             SetBusyUi(true); S.Error = "";
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -228,11 +236,11 @@ namespace AtlanBreaker.App.Services
             ClearFeedback();
             if (!AtlanCore.IsAdmin())
             {
-                if (dialogs.ConfirmAdminGate(owner)) AtlanCore.ElevateMe();
-                else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
+                if (!TryElevate(owner)) { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
                 return;
             }
             SessionOn = false;
+            AppLog.Write("Power OFF (restore previous DNS).");
             SetBusyUi(true); S.Error = "";
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -244,9 +252,17 @@ namespace AtlanBreaker.App.Services
             });
         }
 
-        public void TryElevate(Window owner)
+        // Returns true when the user confirmed (elevated copy launching; this
+        // instance then exits via ExitRequested so only one instance stays).
+        public bool TryElevate(Window owner)
         {
-            if (dialogs.ConfirmAdminGate(owner)) AtlanCore.ElevateMe();
+            if (!dialogs.ConfirmAdminGate(owner)) return false;
+            if (AtlanCore.ElevateMe())
+            {
+                AppLog.Write("Restarting elevated as administrator.");
+                if (ExitRequested != null) ExitRequested();
+            }
+            return true;
         }
 
         public void RunTest()

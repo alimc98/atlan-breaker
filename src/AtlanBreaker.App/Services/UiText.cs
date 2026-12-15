@@ -77,6 +77,40 @@ public static class UiText
     public static string Startup { get { return IsFa ? "شروع برنامه" : "Startup"; } }
     public static string RememberWindow { get { return IsFa ? "حفظ مد پنجره" : "Remember window"; } }
     public static string AutoConnect { get { return IsFa ? "اتصال خودکار هنگام اجرا" : "Auto-connect on startup"; } }
+    public static string AlreadyRunning { get { return IsFa ? "برنامه در حال اجرا است." : "Atlan Breaker is already running."; } }
+    public static string Connection { get { return IsFa ? "اتصال" : "Connection"; } }
+    public static string Log { get { return IsFa ? "لاگ" : "Log"; } }
+    public static string WindowMode { get { return IsFa ? "حالت پنجره" : "Window mode"; } }
+    public static string PanelDns { get { return IsFa ? "DNS اطلس‌برکر" : "AtlanBreaker DNS"; } }
+    public static string DirectDns { get { return IsFa ? "DNS مستقیم" : "Direct DNS"; } }
+    public static string NoDns { get { return IsFa ? "بدون DNS (پیش‌فرض سیستم)" : "No DNS (system default)"; } }
+    public static string ConnViaPanel { get { return IsFa ? "حل نام‌ها از طریق DNS اطلس‌برکر انجام می‌شود" : "Name resolution goes through AtlanBreaker DNS"; } }
+    public static string ConnDirectOnly { get { return IsFa ? "DNS اطلس‌برکر روی هیچ آداپتوری فعال نیست" : "AtlanBreaker DNS is not active on any adapter"; } }
+    public static string NoAdaptersText { get { return IsFa ? "آداپتور شبکه‌ای پیدا نشد" : "No network adapter found"; } }
+    public static string LogRefresh { get { return IsFa ? "بازخوانی" : "Refresh"; } }
+    public static string LogCopy { get { return IsFa ? "کپی" : "Copy"; } }
+    public static string LogOpenFolder { get { return IsFa ? "باز کردن پوشه" : "Open folder"; } }
+    public static string LogEmpty { get { return IsFa ? "لاگی ثبت نشده است" : "No log entries yet"; } }
+    public static string Updates { get { return IsFa ? "به‌روزرسانی" : "Updates"; } }
+    public static string CheckUpdate { get { return IsFa ? "بررسی به‌روزرسانی" : "Check for updates"; } }
+    public static string UpdateChecking { get { return IsFa ? "در حال بررسی…" : "Checking…"; } }
+    public static string UpdateUpToDate { get { return IsFa ? "نسخه شما به‌روز است" : "You are up to date"; } }
+    public static string UpdateAvailable(string version) { return IsFa ? "نسخه " + version + " منتشر شده است" : "Version " + version + " is available"; }
+    public static string DownloadInstall { get { return IsFa ? "دانلود و نصب" : "Download & install"; } }
+    public static string UpdateDownloading { get { return IsFa ? "در حال دانلود…" : "Downloading…"; } }
+    public static string UpdateInstalling { get { return IsFa ? "در حال نصب و راه‌اندازی مجدد…" : "Installing and restarting…"; } }
+    public static string UpdateFailed { get { return IsFa ? "به‌روزرسانی ناموفق بود" : "Update failed"; } }
+
+    // Converts ASCII digits to Persian digits in FA mode (keeps numbers in a
+    // line consistent: volume/bytes use Latin digits, counts already Persian).
+    public static string FaDigits(string s)
+    {
+        if (s == null || !IsFa) return s;
+        StringBuilder sb = new StringBuilder(s.Length);
+        foreach (char c in s)
+            sb.Append(c >= '0' && c <= '9' ? "۰۱۲۳۴۵۶۷۸۹"[c - '0'] : c);
+        return sb.ToString();
+    }
     public static string VersionText { get { return "v2.2"; } }
     public static string Exit { get { return IsFa ? "خروج" : "Exit"; } }
     public static string ChartMax { get { return IsFa ? "بیشترین" : "max"; } }

@@ -77,6 +77,12 @@ namespace AtlanBreaker.App.Services
             tray.ToolTipText = "Atlan Breaker - " + UiText.StatusFull(s.IsOn, s.AnyOn, s.HasAdapters);
         }
 
+        public void ShowBalloon(string title, string message)
+        {
+            try { tray.ShowBalloonTip(title, message, BalloonIcon.Info); }
+            catch { }
+        }
+
         public void Dispose()
         {
             try { tray.Dispose(); } catch { }

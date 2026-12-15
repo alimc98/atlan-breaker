@@ -25,6 +25,13 @@ namespace AtlanBreaker.App
         // intercept Close -> Hide (to tray) unless this is set.
         public bool IsExiting { get; private set; }
 
+        System.Threading.Mutex singleInstanceMutex;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr hWnd);
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -38,6 +45,21 @@ namespace AtlanBreaker.App
             lang = new LanguageService(settings);
             var dialogs = new DialogService();
             core = new CoreService(dialogs, settings);
+            core.ExitRequested += delegate { IsExiting = true; if (tray != null) tray.Dispose(); Shutdown(); };
+
+            DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+            {
+                AppLog.Write("Unhandled exception: " + e.Exception);
+                e.Handled = true;
+            };
+
+            if (!TryTakeSingleInstance(e.Args))
+            {
+                ActivateExistingInstance();
+                MessageBox.Show(UiText.AlreadyRunning, "Atlan Breaker", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
 
             theme.Apply(theme.Mode);
 
@@ -67,11 +89,15 @@ namespace AtlanBreaker.App
                 forceDash = true;
             }
 
+            var updates = new UpdateService(settings, delegate { IsExiting = true; if (tray != null) tray.Dispose(); Shutdown(); });
+
             var shell = new ShellViewModel(core, theme, lang);
             var dash = new DashboardViewModel(core, lang);
-            var setv = new SettingsViewModel(core, theme, lang, settings);
+            var setv = new SettingsViewModel(core, theme, lang, settings, updates);
+            var conn = new ConnectionViewModel(core, lang);
+            var logv = new LogViewModel(core, lang);
 
-            var main = new MainWindow(shell, dash, setv);
+            var main = new MainWindow(shell, dash, setv, conn, logv);
             MainWindow = main;
             shellVm = shell;
             mainWindow = main;
@@ -110,20 +136,65 @@ namespace AtlanBreaker.App
 
             if (startMode == "compact") ShowCompact();
             else if (startMode == "mini") ShowMini();
-            else ShowDashboard(false);
+            else ShowDashboardPage(ShellPage.Dashboard);
             lang.ApplyToWindows();
 
             tray = new TrayService(core, lang,
                 delegate { ShowCompact(); },
-                delegate { ShowDashboard(false); },
+                delegate { ShowDashboardPage(ShellPage.Dashboard); },
                 delegate { ShowMini(); },
-                delegate { ShowDashboard(true); },
+                delegate { ShowDashboardPage(ShellPage.Settings); },
                 delegate
                 {
                     IsExiting = true;
                     if (tray != null) tray.Dispose();
                     Shutdown();
                 });
+
+            AppLog.Write("Started; mode=" + startMode + " elevated=" + AtlanCore.IsAdmin() + " sessionOn=" + core.SessionOn);
+            updates.CheckInBackground(delegate(string tag)
+            {
+                core.SetFeedback(UiText.UpdateAvailable(tag), "ok");
+                if (tray != null) tray.ShowBalloon(UiText.Updates, UiText.UpdateAvailable(tag));
+            });
+        }
+
+        // Single instance via named mutex. The elevated restart (--elevated)
+        // retries briefly because the parent instance may still be exiting.
+        bool TryTakeSingleInstance(string[] args)
+        {
+            bool elevated = false;
+            foreach (string a in args) if (a == "--elevated") elevated = true;
+            for (int attempt = 0; ; attempt++)
+            {
+                bool created;
+                singleInstanceMutex = new System.Threading.Mutex(true, @"Global\AtlanBreaker.SingleInstance", out created);
+                if (created) return true;
+                try { singleInstanceMutex.Dispose(); } catch { }
+                singleInstanceMutex = null;
+                if (!elevated || attempt >= 30) return false;
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+
+        void ActivateExistingInstance()
+        {
+            try
+            {
+                int me = System.Diagnostics.Process.GetCurrentProcess().Id;
+                foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("AtlanBreaker"))
+                {
+                    if (p.Id == me) continue;
+                    IntPtr h = p.MainWindowHandle;
+                    if (h != IntPtr.Zero)
+                    {
+                        ShowWindow(h, 9);
+                        SetForegroundWindow(h);
+                    }
+                    break;
+                }
+            }
+            catch { }
         }
 
         void SaveMainPos()
@@ -154,12 +225,12 @@ namespace AtlanBreaker.App
             if (miniWindow != null && miniWindow.IsVisible) { miniWindow.SavePos(); miniWindow.Hide(); }
         }
 
-        void ShowDashboard(bool settingsPage)
+        void ShowDashboardPage(ShellPage page)
         {
             if (mainWindow == null) return;
             HideCompact();
             HideMini();
-            shellVm.IsSettingsPage = settingsPage;
+            shellVm.CurrentPage = page;
             mainWindow.Show();
             mainWindow.Activate();
         }
@@ -190,8 +261,8 @@ namespace AtlanBreaker.App
                     var dlg = new AddAccountWindow(vm);
                     return dlg.ShowDialog() == true;
                 };
-                compactVm.DashboardRequested += delegate { ShowDashboard(false); };
-                compactVm.SettingsRequested += delegate { ShowDashboard(true); };
+                compactVm.DashboardRequested += delegate { ShowDashboardPage(ShellPage.Dashboard); };
+                compactVm.SettingsRequested += delegate { ShowDashboardPage(ShellPage.Settings); };
                 compactVm.MiniRequested += delegate { ShowMini(); };
                 compactWindow = new CompactWindow(compactVm, settings);
                 lang.ApplyToWindows();

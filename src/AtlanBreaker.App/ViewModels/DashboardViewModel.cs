@@ -28,16 +28,16 @@ namespace AtlanBreaker.App.ViewModels
         readonly CoreService core;
         string accountsSignature = "";
 
-        // Live scrolling chart: samples every 250ms from the fast counter
-        // pair; between samples a 16ms frame timer pans the geometry left
+        // Live scrolling chart: samples every 500ms (EMA-smoothed) from the
+        // fast counter pair; between samples a 16ms frame timer pans left
         // by one sample spacing and Catmull-Rom smoothing keeps the curve
         // continuous. A new sample drops the oldest point and compensates
         // the offset in the same UI operation, so the pan never jumps.
-        const int ChartCapacity = 98;
+        const int ChartCapacity = 122;
         const double ChartWidth = 464.0;
         const double ChartHeight = 78.0;
-        const double ChartSpacing = ChartWidth / 96.0;
-        const int SampleMs = 250;
+        const double ChartSpacing = ChartWidth / 120.0;
+        const int SampleMs = 500;
         readonly List<double> chartDown = new List<double>();
         readonly List<double> chartUp = new List<double>();
         double chartDispMax = 0.1;
@@ -45,6 +45,8 @@ namespace AtlanBreaker.App.ViewModels
         readonly DispatcherTimer frameTimer;
         bool sampling;
         long lastFrameTick;
+        double smoothDown, smoothUp;
+        bool smoothInit;
 
         public DashboardViewModel(CoreService coreService, LanguageService languageService)
         {
@@ -216,6 +218,16 @@ namespace AtlanBreaker.App.ViewModels
         {
             if (down < 0) down = chartDown.Count > 0 ? chartDown[chartDown.Count - 1] : 0;
             if (up < 0) up = chartUp.Count > 0 ? chartUp[chartUp.Count - 1] : 0;
+            // EMA smoothing (like financial charts) so 500ms counter deltas
+            // do not make the curve jitter sample-to-sample.
+            if (!smoothInit) { smoothDown = down; smoothUp = up; smoothInit = true; }
+            else
+            {
+                smoothDown += (down - smoothDown) * 0.35;
+                smoothUp += (up - smoothUp) * 0.35;
+            }
+            down = smoothDown;
+            up = smoothUp;
             chartDown.Add(down);
             chartUp.Add(up);
             while (chartDown.Count > ChartCapacity) chartDown.RemoveAt(0);
@@ -434,6 +446,13 @@ namespace AtlanBreaker.App.ViewModels
                 ServiceExpiryBrush = Brush("ABOk");
             }
             OnPropertyChanged(nameof(ServiceExpiryBrush));
+            // One consistent digit set across the card in FA mode.
+            ServiceVolumeText = UiText.FaDigits(ServiceVolumeText);
+            ServiceVolumeSub = UiText.FaDigits(ServiceVolumeSub);
+            ServiceRequestsText = UiText.FaDigits(ServiceRequestsText);
+            ServiceRequestsSub = UiText.FaDigits(ServiceRequestsSub);
+            ServiceExpiryText = UiText.FaDigits(ServiceExpiryText);
+            ServiceExpirySub = UiText.FaDigits(ServiceExpirySub);
         }
 
         static Window Owner() { return Application.Current.MainWindow; }

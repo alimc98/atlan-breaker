@@ -28,6 +28,7 @@ public class AppState
     public string TestMsg = "";
     public string RegMsg = "";
     public string Detail = "";
+    public List<AdapterInfo2> Adapters = new List<AdapterInfo2>();
     public string Error = "";
     public bool Busy;
     public ServiceInfo ServiceInfo;
@@ -208,6 +209,7 @@ public class StateService
         string details = "";
         foreach (AdapterInfo2 a in adapters) details += a.Name + ": " + a.ServersText + (a.HasAtlan ? "  OK" : "") + "   ";
         S.Detail = details.Trim();
+        S.Adapters = adapters;
 
         // traffic from real adapter counters (slow snapshot pair; the chart
         // sampler uses SampleSpeeds with its own pair under the same lock)

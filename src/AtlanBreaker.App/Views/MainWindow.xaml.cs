@@ -6,12 +6,14 @@ namespace AtlanBreaker.App.Views
 {
     public partial class MainWindow : FluentWindow
     {
-        public MainWindow(ShellViewModel shell, DashboardViewModel dash, SettingsViewModel settings)
+        public MainWindow(ShellViewModel shell, DashboardViewModel dash, SettingsViewModel settings, ConnectionViewModel connection, LogViewModel log)
         {
             InitializeComponent();
             DataContext = shell;
             DashboardPage.DataContext = dash;
             SettingsPage.DataContext = settings;
+            ConnectionPage.DataContext = connection;
+            LogPage.DataContext = log;
 
             Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
             {
