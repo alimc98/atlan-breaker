@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -26,15 +28,23 @@ namespace AtlanBreaker.App.ViewModels
         readonly CoreService core;
         string accountsSignature = "";
 
-        // Chart animation: displayed samples ease toward the sampled
-        // targets on a 50ms timer instead of jumping every refresh.
-        readonly List<double> dispDown = new List<double>();
-        readonly List<double> dispUp = new List<double>();
-        List<double> targetDown = new List<double>();
-        List<double> targetUp = new List<double>();
-        double dispMax = 0.01;
-        double targetMax = 0.01;
+        // Live scrolling chart: samples every 250ms from the fast counter
+        // pair; between samples a 16ms frame timer pans the geometry left
+        // by one sample spacing and Catmull-Rom smoothing keeps the curve
+        // continuous. A new sample drops the oldest point and compensates
+        // the offset in the same UI operation, so the pan never jumps.
+        const int ChartCapacity = 98;
+        const double ChartWidth = 464.0;
+        const double ChartHeight = 78.0;
+        const double ChartSpacing = ChartWidth / 96.0;
+        const int SampleMs = 250;
+        readonly List<double> chartDown = new List<double>();
+        readonly List<double> chartUp = new List<double>();
+        double chartDispMax = 0.1;
         readonly DispatcherTimer chartTimer;
+        readonly DispatcherTimer frameTimer;
+        bool sampling;
+        long lastFrameTick;
 
         public DashboardViewModel(CoreService coreService, LanguageService languageService)
         {
@@ -42,9 +52,14 @@ namespace AtlanBreaker.App.ViewModels
             core.StateChanged += Refresh;
             languageService.Changed += Refresh;
             chartTimer = new DispatcherTimer();
-            chartTimer.Interval = TimeSpan.FromMilliseconds(50);
-            chartTimer.Tick += delegate { TickChart(); };
+            chartTimer.Interval = TimeSpan.FromMilliseconds(SampleMs);
+            chartTimer.Tick += delegate { QueueSample(); };
             chartTimer.Start();
+            frameTimer = new DispatcherTimer();
+            frameTimer.Interval = TimeSpan.FromMilliseconds(16);
+            frameTimer.Tick += delegate { FrameTick(); };
+            frameTimer.Start();
+            lastFrameTick = Environment.TickCount64;
             Refresh();
         }
 
@@ -76,6 +91,7 @@ namespace AtlanBreaker.App.ViewModels
         [ObservableProperty] string chartUpPoints = "";
         [ObservableProperty] string chartDownFillPoints = "";
         [ObservableProperty] string chartUpFillPoints = "";
+        [ObservableProperty] double chartOffset;
         [ObservableProperty] string serviceTitleText = "";
         [ObservableProperty] bool serviceVisible;
         [ObservableProperty] bool serviceUnknownVisible;
@@ -125,84 +141,106 @@ namespace AtlanBreaker.App.ViewModels
             return v as Brush;
         }
 
-        static string Points(List<double> hist, double w, double h)
+        static string Num(double v)
         {
-            if (hist == null || hist.Count < 2) return "";
-            double max = 0.01;
-            foreach (double v in hist) if (v > max) max = v;
-            return Points(hist, w, h, max);
+            return v.ToString("0.#", CultureInfo.InvariantCulture);
         }
 
-        static string Points(List<double> hist, double w, double h, double max)
+        static string SmoothPoints(List<double> hist, double max)
         {
             if (hist == null || hist.Count < 2) return "";
-            if (max < 0.01) max = 0.01;
+            if (max < 0.1) max = 0.1;
             StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < hist.Count; i++)
+            int n = hist.Count;
+            for (int i = 0; i < n - 1; i++)
             {
-                double x = (w - 1) * i / (hist.Count - 1);
-                double y = h - 8 - (hist[i] / max) * (h - 18);
-                if (i > 0) sb.Append(' ');
-                sb.Append(x.ToString("0.#")).Append(',').Append(y.ToString("0.#"));
+                double p0 = hist[Math.Max(0, i - 1)];
+                double p1 = hist[i];
+                double p2 = hist[i + 1];
+                double p3 = hist[Math.Min(n - 1, i + 2)];
+                for (int s = 0; s < 4; s++)
+                {
+                    double t = s / 4.0;
+                    double t2 = t * t, t3 = t2 * t;
+                    double v = 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+                    if (v < 0) v = 0;
+                    double x = (i + t) * ChartSpacing;
+                    double y = ChartHeight - 4 - (v / max) * (ChartHeight - 12);
+                    if (sb.Length > 0) sb.Append(' ');
+                    sb.Append(Num(x)).Append(',').Append(Num(y));
+                }
             }
+            double lx = (n - 1) * ChartSpacing;
+            double ly = ChartHeight - 4 - (Math.Max(0, hist[n - 1]) / max) * (ChartHeight - 12);
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(Num(lx)).Append(',').Append(Num(ly));
             return sb.ToString();
         }
 
-        static string FillPoints(string line, double w, double h)
+        static string FillPoints(string line, int count)
         {
-            if (string.IsNullOrEmpty(line)) return "";
-            return line + " " + (w - 1).ToString("0.#") + "," + (h - 8).ToString("0.#")
-                + " 0," + (h - 8).ToString("0.#");
+            if (string.IsNullOrEmpty(line) || count < 2) return "";
+            double lastX = (count - 1) * ChartSpacing;
+            return line + " " + Num(lastX) + "," + Num(ChartHeight) + " 0," + Num(ChartHeight);
         }
 
         void UpdateChartPoints()
         {
-            ChartDownPoints = Points(dispDown, 464, 78, dispMax);
-            ChartUpPoints = Points(dispUp, 464, 78, dispMax);
-            ChartDownFillPoints = FillPoints(ChartDownPoints, 464, 78);
-            ChartUpFillPoints = FillPoints(ChartUpPoints, 464, 78);
+            ChartDownPoints = SmoothPoints(chartDown, chartDispMax);
+            ChartUpPoints = SmoothPoints(chartUp, chartDispMax);
+            ChartDownFillPoints = FillPoints(ChartDownPoints, chartDown.Count);
+            ChartUpFillPoints = FillPoints(ChartUpPoints, chartUp.Count);
             OnPropertyChanged(nameof(ChartDownPoints));
             OnPropertyChanged(nameof(ChartUpPoints));
             OnPropertyChanged(nameof(ChartDownFillPoints));
             OnPropertyChanged(nameof(ChartUpFillPoints));
         }
 
-        void SetChartTargets(List<double> down, List<double> up)
+        void QueueSample()
         {
-            targetDown = down != null ? new List<double>(down) : new List<double>();
-            targetUp = up != null ? new List<double>(up) : new List<double>();
-            double mx = 0.01;
-            foreach (double v in targetDown) if (v > mx) mx = v;
-            foreach (double v in targetUp) if (v > mx) mx = v;
-            targetMax = mx;
-            if (dispDown.Count != targetDown.Count || dispUp.Count != targetUp.Count)
+            if (sampling) return;
+            sampling = true;
+            ThreadPool.QueueUserWorkItem(delegate
             {
-                dispDown.Clear(); dispDown.AddRange(targetDown);
-                dispUp.Clear(); dispUp.AddRange(targetUp);
-                dispMax = targetMax;
-            }
+                double d, u;
+                bool ok = core.TrySampleSpeeds(out d, out u);
+                Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    sampling = false;
+                    if (ok) AppendSample(d, u);
+                }));
+            });
+        }
+
+        void AppendSample(double down, double up)
+        {
+            if (down < 0) down = chartDown.Count > 0 ? chartDown[chartDown.Count - 1] : 0;
+            if (up < 0) up = chartUp.Count > 0 ? chartUp[chartUp.Count - 1] : 0;
+            chartDown.Add(down);
+            chartUp.Add(up);
+            while (chartDown.Count > ChartCapacity) chartDown.RemoveAt(0);
+            while (chartUp.Count > ChartCapacity) chartUp.RemoveAt(0);
+            double rawMax = 0;
+            foreach (double v in chartDown) if (v > rawMax) rawMax = v;
+            foreach (double v in chartUp) if (v > rawMax) rawMax = v;
+            double targetMax = Math.Max(0.1, rawMax * 1.15);
+            chartDispMax += (targetMax - chartDispMax) * 0.35;
+            if (Math.Abs(targetMax - chartDispMax) < 0.01) chartDispMax = targetMax;
+            ChartOffset += ChartSpacing;
+            while (ChartOffset > ChartSpacing) ChartOffset -= ChartSpacing;
+            ChartMaxText = rawMax > 0.05 ? UiText.ChartMax + " " + rawMax.ToString("0.0", CultureInfo.InvariantCulture) + " Mbps" : "";
             UpdateChartPoints();
         }
 
-        void TickChart()
+        void FrameTick()
         {
-            bool moving = false;
-            for (int i = 0; i < dispDown.Count && i < targetDown.Count; i++)
-            {
-                double d = targetDown[i] - dispDown[i];
-                if (Math.Abs(d) > 0.005) { dispDown[i] += d * 0.22; moving = true; }
-                else if (dispDown[i] != targetDown[i]) { dispDown[i] = targetDown[i]; moving = true; }
-            }
-            for (int i = 0; i < dispUp.Count && i < targetUp.Count; i++)
-            {
-                double d = targetUp[i] - dispUp[i];
-                if (Math.Abs(d) > 0.005) { dispUp[i] += d * 0.22; moving = true; }
-                else if (dispUp[i] != targetUp[i]) { dispUp[i] = targetUp[i]; moving = true; }
-            }
-            double dm = targetMax - dispMax;
-            if (Math.Abs(dm) > 0.005) { dispMax += dm * 0.18; moving = true; }
-            else if (dispMax != targetMax) { dispMax = targetMax; moving = true; }
-            if (moving) UpdateChartPoints();
+            long now = Environment.TickCount64;
+            double dtMs = now - lastFrameTick;
+            lastFrameTick = now;
+            if (dtMs <= 0 || dtMs > 500) dtMs = 16;
+            double off = ChartOffset - ChartSpacing * (dtMs / SampleMs);
+            while (off < -ChartSpacing) off += ChartSpacing;
+            if (ChartOffset != off) ChartOffset = off;
         }
 
         void Refresh()
@@ -246,11 +284,7 @@ namespace AtlanBreaker.App.ViewModels
             TrafficTitle = UiText.Traffic;
             LegendDownText = UiText.Download;
             LegendUpText = UiText.Upload;
-            SetChartTargets(s.HistDown, s.HistUp);
-            double mx = 0;
-            foreach (double v in s.HistDown) if (v > mx) mx = v;
-            foreach (double v in s.HistUp) if (v > mx) mx = v;
-            ChartMaxText = mx > 0 ? UiText.ChartMax + " " + mx.ToString("0.0") + " Mbps" : "";
+            // chart series/scale are maintained by the 250ms sampler + frame timer
 
             RefreshService(s);
 
