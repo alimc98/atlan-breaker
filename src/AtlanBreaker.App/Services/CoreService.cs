@@ -89,6 +89,16 @@ namespace AtlanBreaker.App.Services
             QueueRefresh(false);
         }
 
+        public void RefreshService()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { svc.RefreshServiceInfo(true); }
+                catch { }
+                S.Raise();
+            });
+        }
+
         public void QueueRefresh(bool announce)
         {
             if (refreshQueued) return;

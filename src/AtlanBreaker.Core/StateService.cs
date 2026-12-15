@@ -30,6 +30,8 @@ public class AppState
     public string Detail = "";
     public string Error = "";
     public bool Busy;
+    public ServiceInfo ServiceInfo;
+    public DateTime ServiceFetchedAt;
     public event Action Changed;
     public bool Elevated;
 
@@ -51,6 +53,8 @@ public class StateService
     public readonly AppState S = new AppState();
     Dictionary<string, long[]> prevCounters;
     DateTime prevAt;
+    DateTime lastServiceFetch;
+    string lastServiceToken;
     public readonly List<string> Accounts = new List<string>();
     public int ActiveAccount = -1;
     public StateService()
@@ -108,6 +112,28 @@ public class StateService
         UpdateAccountLabel();
         S.Raise();
         return true;
+    }
+
+    // Portal subscription data for the active account. Fetched on announce
+    // refreshes and at most every 5 minutes otherwise; a failed fetch keeps
+    // the previous snapshot. Runs on the caller's (background) thread.
+    public void RefreshServiceInfo(bool force)
+    {
+        string token = ActiveToken;
+        if (token == null) { S.ServiceInfo = null; lastServiceToken = null; return; }
+        bool changed = token != lastServiceToken;
+        if (!force && !changed && lastServiceFetch != DateTime.MinValue
+            && (DateTime.Now - lastServiceFetch).TotalMinutes < 5) return;
+        string err;
+        ServiceInfo info = AtlanCore.FetchServiceInfo(token, out err);
+        lastServiceFetch = DateTime.Now;
+        lastServiceToken = token;
+        if (info != null && info.HasData)
+        {
+            S.ServiceInfo = info;
+            S.ServiceFetchedAt = DateTime.Now;
+        }
+        else if (changed) S.ServiceInfo = null;
     }
 
     public bool RunConnectionTest()
@@ -181,6 +207,8 @@ public class StateService
                 else { S.PublicIP = null; S.RegMsg = "Public IP not found. Try again."; }
             }
         }
+
+        RefreshServiceInfo(announceIP);
     }
 
 }

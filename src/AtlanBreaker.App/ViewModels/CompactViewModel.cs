@@ -72,6 +72,8 @@ namespace AtlanBreaker.App.ViewModels
         [ObservableProperty] bool isSunSelected;
         [ObservableProperty] bool isMoonSelected;
         [ObservableProperty] bool logoOnDarkVisible;
+        [ObservableProperty] string serviceSummaryText = "";
+        [ObservableProperty] bool serviceVisible;
 
         public ObservableCollection<AccountRowVm> Accounts { get; } = new ObservableCollection<AccountRowVm>();
 
@@ -132,6 +134,7 @@ namespace AtlanBreaker.App.ViewModels
             NoticeIsError = core.NoticeKind == "err";
             OnPropertyChanged(nameof(NoticeIsError));
 
+            RefreshServiceSummary(s);
             SettingsTitleText = UiText.SettingsTitle;
             FooterDashboardText = UiText.Dashboard;
             FooterMiniText = UiText.Mini;
@@ -170,6 +173,27 @@ namespace AtlanBreaker.App.ViewModels
                     Accounts[i].Selected = i == core.Service.ActiveAccount;
                 }
             }
+        }
+
+        void RefreshServiceSummary(AppState s)
+        {
+            ServiceInfo si = s.ServiceInfo;
+            bool has = si != null && si.HasData;
+            ServiceVisible = has;
+            OnPropertyChanged(nameof(ServiceVisible));
+            if (!has) { ServiceSummaryText = ""; return; }
+            string part1 = si.VolumeLimited
+                ? UiText.ServiceVolumeLeft + ": " + CoreService.FormatBytes(si.RemainingBytes)
+                : UiText.ServiceVolumeLeft + ": " + UiText.ServiceUnlimited;
+            string part2 = si.RequestsLimited && si.HasReqToday
+                ? UiText.ServiceTodayLeft(si.RemainingReqToday)
+                : (si.HasReqToday ? UiText.ServiceReqToday(si.UsedReqToday) : UiText.ServiceRequestsLeft + ": " + UiText.ServiceUnlimited);
+            string part3;
+            if (si.Blocked) part3 = UiText.ServiceBlocked;
+            else if (!string.IsNullOrEmpty(si.ExpiresText)) part3 = UiText.ServiceExpiry + " " + si.ExpiresText
+                + (si.DaysLeft.HasValue ? " (" + (si.DaysLeft.Value < 0 ? UiText.ServiceExpired : UiText.ServiceDaysLeft(si.DaysLeft.Value)) + ")" : "");
+            else part3 = UiText.ServiceExpiry + ": " + UiText.ServiceNoExpiry;
+            ServiceSummaryText = UiText.ServiceTitle + "  ·  " + part1 + "  ·  " + part2 + "  ·  " + part3;
         }
 
         static Window Owner() { return Application.Current.MainWindow; }

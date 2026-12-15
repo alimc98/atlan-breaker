@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 
 namespace AtlanBreaker.App.Services
 {
@@ -78,6 +79,36 @@ public static class UiText
     public static string VersionText { get { return "v2.2"; } }
     public static string Exit { get { return IsFa ? "خروج" : "Exit"; } }
     public static string ChartMax { get { return IsFa ? "بیشترین" : "max"; } }
+    public static string ServiceTitle { get { return IsFa ? "سرویس من" : "My service"; } }
+    public static string ServiceVolumeLeft { get { return IsFa ? "حجم باقی‌مانده" : "Remaining traffic"; } }
+    public static string ServiceRequestsLeft { get { return IsFa ? "درخواست DNS امروز" : "DNS requests today"; } }
+    public static string ServiceExpiry { get { return IsFa ? "تاریخ انقضا" : "Expiry"; } }
+    public static string ServiceUnlimited { get { return IsFa ? "بدون محدودیت" : "Unlimited"; } }
+    public static string ServiceNoExpiry { get { return IsFa ? "بدون پایان" : "No expiry"; } }
+    public static string ServiceUnknown { get { return IsFa ? "اطلاعات سرویس دریافت نشد؛ اتصال اینترنت را بررسی کنید" : "Service info unavailable; check your connection"; } }
+    public static string ServiceBlocked { get { return IsFa ? "غیرفعال یا تمام‌شده" : "Inactive or finished"; } }
+    public static string ServiceActive { get { return IsFa ? "اشتراک فعال" : "Active subscription"; } }
+    public static string ServiceExpired { get { return IsFa ? "تمام شده" : "Expired"; } }
+    public static string ServiceDaysLeft(int days)
+    {
+        if (IsFa) return days == 1 ? "۱ روز مانده" : days + " روز مانده";
+        return days == 1 ? "1 day left" : days + " days left";
+    }
+    public static string ServiceTodayLeft(long left) { return IsFa ? Num(left) + " درخواست مانده" : Num(left) + " requests left"; }
+    public static string ServiceReqToday(long used) { return IsFa ? Num(used) + " درخواست امروز" : Num(used) + " requests today"; }
+    public static string ServiceOfLimit(string usedPctText, string limitText) { return IsFa ? "از " + limitText : "of " + limitText; }
+    public static string ServiceUsedPct(int pct) { return IsFa ? Num(pct) + "٪ مصرف شده" : Num(pct) + "% used"; }
+    public static string ServiceReqSub(long used, long limit) { return IsFa ? Num(limit) + " درخواست در روز · امروز " + Num(used) : Num(limit) + " requests/day · " + Num(used) + " today"; }
+    public static string ServiceDownUp(string down, string up) { return IsFa ? "دانلود " + down + " · آپلود " + up : "Down " + down + " · Up " + up; }
+    static string Num(long v)
+    {
+        if (!IsFa) return v.ToString();
+        const string fa = "۰۱۲۳۴۵۶۷۸۹";
+        string en = v.ToString();
+        StringBuilder sb = new StringBuilder(en.Length);
+        foreach (char c in en) sb.Append(c >= '0' && c <= '9' ? fa[c - '0'] : c);
+        return sb.ToString();
+    }
     public static string NotFound { get { return IsFa ? "یافت نشد" : "not found"; } }
     public static string AccountRowLabel(int n) { return IsFa ? "حساب " + n : "Account " + n; }
 

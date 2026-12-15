@@ -4,8 +4,8 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:svc="clr-namespace:AtlanBreaker.App.Services"
         Title="Atlan Breaker"
-        Width="1112" Height="737"
-        MinWidth="900" MinHeight="620"
+        Width="1112" Height="792"
+        MinWidth="900" MinHeight="700"
         WindowBackdropType="Mica"
         WindowCornerPreference="Round"
         ExtendsContentIntoTitleBar="True"
@@ -139,7 +139,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Image Grid.Row="0" Source="pack://application:,,,/Assets/logo-on-dark.png" Height="52" Margin="16,12,16,0" Stretch="Uniform">
+                    <Image Grid.Row="0" Source="pack://application:,,,/Assets/emblem-on-dark.png" Height="60" Margin="16,12,16,0" Stretch="Uniform" FlowDirection="LeftToRight">
                         <Image.Style>
                             <Style TargetType="Image">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -151,7 +151,7 @@
                             </Style>
                         </Image.Style>
                     </Image>
-                    <Image Grid.Row="0" Source="pack://application:,,,/Assets/logo-on-light.png" Height="52" Margin="16,12,16,0" Stretch="Uniform">
+                    <Image Grid.Row="0" Source="pack://application:,,,/Assets/emblem-on-light.png" Height="60" Margin="16,12,16,0" Stretch="Uniform" FlowDirection="LeftToRight">
                         <Image.Style>
                             <Style TargetType="Image">
                                 <Setter Property="Visibility" Value="Visible" />
@@ -280,9 +280,11 @@
                         <RowDefinition Height="14" />
                         <RowDefinition Height="80" />
                         <RowDefinition Height="12" />
-                        <RowDefinition Height="160" />
+                        <RowDefinition Height="96" />
                         <RowDefinition Height="12" />
-                        <RowDefinition Height="160" />
+                        <RowDefinition Height="158" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="136" />
                     </Grid.RowDefinitions>
 
                     <!-- Hero -->
@@ -379,8 +381,60 @@
                         </Border>
                     </Grid>
 
+                    <!-- Service: remaining volume / DNS requests / expiry -->
+                    <Border Grid.Row="4" Style="{StaticResource ABCardStyle}" Padding="16,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon Symbol="Gauge20" FontSize="16" Foreground="{DynamicResource ABAccentText}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ServiceTitleText}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ui:Button Appearance="Secondary" Command="{Binding RefreshServiceCommand}" HorizontalAlignment="Right" Padding="10,3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="ArrowClockwise20" FontSize="13" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding ServiceRefreshText}" FontSize="12" />
+                                    </StackPanel>
+                                </ui:Button>
+                            </Grid>
+                            <TextBlock Grid.Row="1" Text="{Binding ServiceUnknownText}" FontSize="12" Foreground="{DynamicResource ABText2}" Margin="0,8,0,0"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding ServiceUnknownVisible, Converter={StaticResource BoolToVis}}" />
+                            <Grid Grid.Row="1" Margin="0,8,0,0" Visibility="{Binding ServiceVisible, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{Binding ServiceVolumeCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                                    <TextBlock Text="{Binding ServiceVolumeText}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource ABText}" TextTrimming="CharacterEllipsis" />
+                                    <ProgressBar Height="5" Margin="0,4,0,3" Minimum="0" Maximum="100" Value="{Binding ServiceVolumePct}"
+                                                 Background="{DynamicResource ABBar}" Foreground="{DynamicResource ABAccent}" BorderThickness="0"
+                                                 Visibility="{Binding ServiceVolumeBarVisible, Converter={StaticResource BoolToVis}}" />
+                                    <TextBlock Text="{Binding ServiceVolumeSub}" FontSize="11" Foreground="{DynamicResource ABText2}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{Binding ServiceRequestsCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                                    <TextBlock Text="{Binding ServiceRequestsText}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource ABText}" TextTrimming="CharacterEllipsis" />
+                                    <ProgressBar Height="5" Margin="0,4,0,3" Minimum="0" Maximum="100" Value="{Binding ServiceRequestsPct}"
+                                                 Background="{DynamicResource ABBar}" Foreground="{DynamicResource ABViolet}" BorderThickness="0"
+                                                 Visibility="{Binding ServiceRequestsBarVisible, Converter={StaticResource BoolToVis}}" />
+                                    <TextBlock Text="{Binding ServiceRequestsSub}" FontSize="11" Foreground="{DynamicResource ABText2}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="{Binding ServiceExpiryCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                                    <TextBlock Text="{Binding ServiceExpiryText}" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource ABText}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding ServiceExpirySub}" FontSize="11" Foreground="{Binding ServiceExpiryBrush}" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
                     <!-- Traffic + Server -->
-                    <Grid Grid.Row="4">
+                    <Grid Grid.Row="6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="496" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -405,8 +459,10 @@
                                         <Line X1="0" Y1="27" X2="463" Y2="27" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
                                         <Line X1="0" Y1="48" X2="463" Y2="48" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
                                         <Line X1="0" Y1="70" X2="463" Y2="70" Stroke="{DynamicResource ABStroke}" StrokeThickness="1" />
-                                        <Polyline Points="{Binding ChartDownPoints}" Stroke="{DynamicResource ABAccent}" StrokeThickness="2" Fill="Transparent" StrokeLineJoin="Round" />
-                                        <Polyline Points="{Binding ChartUpPoints}" Stroke="{DynamicResource ABViolet}" StrokeThickness="2" Fill="Transparent" StrokeLineJoin="Round" />
+                                        <Polygon Points="{Binding ChartDownFillPoints}" Fill="{DynamicResource ABAccent}" Opacity="0.14" StrokeThickness="0" />
+                                        <Polygon Points="{Binding ChartUpFillPoints}" Fill="{DynamicResource ABViolet}" Opacity="0.12" StrokeThickness="0" />
+                                        <Polyline Points="{Binding ChartDownPoints}" Stroke="{DynamicResource ABAccent}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" />
+                                        <Polyline Points="{Binding ChartUpPoints}" Stroke="{DynamicResource ABViolet}" StrokeThickness="2.5" Fill="Transparent" StrokeLineJoin="Round" />
                                     </Canvas>
                                 </Viewbox>
                             </Grid>
@@ -431,7 +487,7 @@
                     </Grid>
 
                     <!-- Accounts -->
-                    <Border Grid.Row="6" Style="{StaticResource ABCardStyle}" Padding="16,10">
+                    <Border Grid.Row="8" Style="{StaticResource ABCardStyle}" Padding="16,10">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
@@ -590,8 +646,8 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="170" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Grid Grid.Column="0" Height="52">
-                                        <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Stretch="Uniform" HorizontalAlignment="Left">
+                                    <Grid Grid.Column="0" Height="72">
+                                        <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Stretch="Uniform" HorizontalAlignment="Left" FlowDirection="LeftToRight">
                                             <Image.Style>
                                                 <Style TargetType="Image">
                                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -603,7 +659,7 @@
                                                 </Style>
                                             </Image.Style>
                                         </Image>
-                                        <Image Source="pack://application:,,,/Assets/logo-on-light.png" Stretch="Uniform" HorizontalAlignment="Left">
+                                        <Image Source="pack://application:,,,/Assets/logo-on-light.png" Stretch="Uniform" HorizontalAlignment="Left" FlowDirection="LeftToRight">
                                             <Image.Style>
                                                 <Style TargetType="Image">
                                                     <Setter Property="Visibility" Value="Visible" />

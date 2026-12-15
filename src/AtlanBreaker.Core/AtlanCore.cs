@@ -191,6 +191,22 @@ public static class AtlanCore
         catch (Exception ex) { errText = ex.Message; return false; }
     }
 
+    // Client portal page for a token (same secret as the DDNS link):
+    // https://<PanelHost>/my/<token>. Parsed tolerantly; never throws.
+    public static ServiceInfo FetchServiceInfo(string token, out string errText)
+    {
+        errText = null;
+        if (string.IsNullOrEmpty(token)) { errText = "No account linked."; return new ServiceInfo(); }
+        try
+        {
+            string body;
+            int code = GetStatus("https://" + PanelHost + "/my/" + token, 15000, out body);
+            if (code < 200 || code >= 300) { errText = "Panel reply not OK (" + code + ")"; return new ServiceInfo(); }
+            return ServiceInfoParser.ParsePortal(body);
+        }
+        catch (Exception ex) { errText = ex.Message; return new ServiceInfo(); }
+    }
+
     static string RunPS(string script)
     {
         ProcessStartInfo psi = new ProcessStartInfo();

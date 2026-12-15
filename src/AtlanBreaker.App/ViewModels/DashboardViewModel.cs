@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AtlanBreaker.App.Services;
 using AtlanBreaker.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,11 +26,25 @@ namespace AtlanBreaker.App.ViewModels
         readonly CoreService core;
         string accountsSignature = "";
 
+        // Chart animation: displayed samples ease toward the sampled
+        // targets on a 50ms timer instead of jumping every refresh.
+        readonly List<double> dispDown = new List<double>();
+        readonly List<double> dispUp = new List<double>();
+        List<double> targetDown = new List<double>();
+        List<double> targetUp = new List<double>();
+        double dispMax = 0.01;
+        double targetMax = 0.01;
+        readonly DispatcherTimer chartTimer;
+
         public DashboardViewModel(CoreService coreService, LanguageService languageService)
         {
             core = coreService;
             core.StateChanged += Refresh;
             languageService.Changed += Refresh;
+            chartTimer = new DispatcherTimer();
+            chartTimer.Interval = TimeSpan.FromMilliseconds(50);
+            chartTimer.Tick += delegate { TickChart(); };
+            chartTimer.Start();
             Refresh();
         }
 
@@ -59,6 +74,27 @@ namespace AtlanBreaker.App.ViewModels
         [ObservableProperty] string chartMaxText = "";
         [ObservableProperty] string chartDownPoints = "";
         [ObservableProperty] string chartUpPoints = "";
+        [ObservableProperty] string chartDownFillPoints = "";
+        [ObservableProperty] string chartUpFillPoints = "";
+        [ObservableProperty] string serviceTitleText = "";
+        [ObservableProperty] bool serviceVisible;
+        [ObservableProperty] bool serviceUnknownVisible;
+        [ObservableProperty] string serviceUnknownText = "";
+        [ObservableProperty] string serviceVolumeCaption = "";
+        [ObservableProperty] string serviceVolumeText = "";
+        [ObservableProperty] string serviceVolumeSub = "";
+        [ObservableProperty] double serviceVolumePct;
+        [ObservableProperty] bool serviceVolumeBarVisible;
+        [ObservableProperty] string serviceRequestsCaption = "";
+        [ObservableProperty] string serviceRequestsText = "";
+        [ObservableProperty] string serviceRequestsSub = "";
+        [ObservableProperty] double serviceRequestsPct;
+        [ObservableProperty] bool serviceRequestsBarVisible;
+        [ObservableProperty] string serviceExpiryCaption = "";
+        [ObservableProperty] string serviceExpiryText = "";
+        [ObservableProperty] string serviceExpirySub = "";
+        [ObservableProperty] Brush serviceExpiryBrush;
+        [ObservableProperty] string serviceRefreshText = "";
         [ObservableProperty] string downCaption = "";
         [ObservableProperty] string upCaption = "";
         [ObservableProperty] string pingCaption = "";
@@ -94,6 +130,13 @@ namespace AtlanBreaker.App.ViewModels
             if (hist == null || hist.Count < 2) return "";
             double max = 0.01;
             foreach (double v in hist) if (v > max) max = v;
+            return Points(hist, w, h, max);
+        }
+
+        static string Points(List<double> hist, double w, double h, double max)
+        {
+            if (hist == null || hist.Count < 2) return "";
+            if (max < 0.01) max = 0.01;
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < hist.Count; i++)
             {
@@ -103,6 +146,63 @@ namespace AtlanBreaker.App.ViewModels
                 sb.Append(x.ToString("0.#")).Append(',').Append(y.ToString("0.#"));
             }
             return sb.ToString();
+        }
+
+        static string FillPoints(string line, double w, double h)
+        {
+            if (string.IsNullOrEmpty(line)) return "";
+            return line + " " + (w - 1).ToString("0.#") + "," + (h - 8).ToString("0.#")
+                + " 0," + (h - 8).ToString("0.#");
+        }
+
+        void UpdateChartPoints()
+        {
+            ChartDownPoints = Points(dispDown, 464, 78, dispMax);
+            ChartUpPoints = Points(dispUp, 464, 78, dispMax);
+            ChartDownFillPoints = FillPoints(ChartDownPoints, 464, 78);
+            ChartUpFillPoints = FillPoints(ChartUpPoints, 464, 78);
+            OnPropertyChanged(nameof(ChartDownPoints));
+            OnPropertyChanged(nameof(ChartUpPoints));
+            OnPropertyChanged(nameof(ChartDownFillPoints));
+            OnPropertyChanged(nameof(ChartUpFillPoints));
+        }
+
+        void SetChartTargets(List<double> down, List<double> up)
+        {
+            targetDown = down != null ? new List<double>(down) : new List<double>();
+            targetUp = up != null ? new List<double>(up) : new List<double>();
+            double mx = 0.01;
+            foreach (double v in targetDown) if (v > mx) mx = v;
+            foreach (double v in targetUp) if (v > mx) mx = v;
+            targetMax = mx;
+            if (dispDown.Count != targetDown.Count || dispUp.Count != targetUp.Count)
+            {
+                dispDown.Clear(); dispDown.AddRange(targetDown);
+                dispUp.Clear(); dispUp.AddRange(targetUp);
+                dispMax = targetMax;
+            }
+            UpdateChartPoints();
+        }
+
+        void TickChart()
+        {
+            bool moving = false;
+            for (int i = 0; i < dispDown.Count && i < targetDown.Count; i++)
+            {
+                double d = targetDown[i] - dispDown[i];
+                if (Math.Abs(d) > 0.005) { dispDown[i] += d * 0.22; moving = true; }
+                else if (dispDown[i] != targetDown[i]) { dispDown[i] = targetDown[i]; moving = true; }
+            }
+            for (int i = 0; i < dispUp.Count && i < targetUp.Count; i++)
+            {
+                double d = targetUp[i] - dispUp[i];
+                if (Math.Abs(d) > 0.005) { dispUp[i] += d * 0.22; moving = true; }
+                else if (dispUp[i] != targetUp[i]) { dispUp[i] = targetUp[i]; moving = true; }
+            }
+            double dm = targetMax - dispMax;
+            if (Math.Abs(dm) > 0.005) { dispMax += dm * 0.18; moving = true; }
+            else if (dispMax != targetMax) { dispMax = targetMax; moving = true; }
+            if (moving) UpdateChartPoints();
         }
 
         void Refresh()
@@ -146,14 +246,13 @@ namespace AtlanBreaker.App.ViewModels
             TrafficTitle = UiText.Traffic;
             LegendDownText = UiText.Download;
             LegendUpText = UiText.Upload;
-            ChartDownPoints = Points(s.HistDown, 464, 78);
-            ChartUpPoints = Points(s.HistUp, 464, 78);
+            SetChartTargets(s.HistDown, s.HistUp);
             double mx = 0;
             foreach (double v in s.HistDown) if (v > mx) mx = v;
             foreach (double v in s.HistUp) if (v > mx) mx = v;
             ChartMaxText = mx > 0 ? UiText.ChartMax + " " + mx.ToString("0.0") + " Mbps" : "";
-            OnPropertyChanged(nameof(ChartDownPoints));
-            OnPropertyChanged(nameof(ChartUpPoints));
+
+            RefreshService(s);
 
             ServerTitle = UiText.Server;
             ServerHostText = AtlanCore.DnsHost;
@@ -204,6 +303,105 @@ namespace AtlanBreaker.App.ViewModels
             }
         }
 
+        void RefreshService(AppState s)
+        {
+            ServiceTitleText = UiText.ServiceTitle;
+            ServiceRefreshText = UiText.ReRegister;
+            ServiceInfo si = s.ServiceInfo;
+            bool has = si != null && si.HasData;
+            ServiceVisible = has;
+            ServiceUnknownVisible = !has;
+            OnPropertyChanged(nameof(ServiceVisible));
+            OnPropertyChanged(nameof(ServiceUnknownVisible));
+            if (!has)
+            {
+                ServiceUnknownText = UiText.ServiceUnknown;
+                ServiceVolumeCaption = UiText.ServiceVolumeLeft;
+                ServiceRequestsCaption = UiText.ServiceRequestsLeft;
+                ServiceExpiryCaption = UiText.ServiceExpiry;
+                ServiceVolumeText = "-";
+                ServiceRequestsText = "-";
+                ServiceExpiryText = "-";
+                ServiceVolumeSub = "";
+                ServiceRequestsSub = "";
+                ServiceExpirySub = "";
+                ServiceVolumeBarVisible = false;
+                ServiceRequestsBarVisible = false;
+                ServiceExpiryBrush = Brush("ABText2");
+                OnPropertyChanged(nameof(ServiceExpiryBrush));
+                return;
+            }
+
+            ServiceVolumeCaption = UiText.ServiceVolumeLeft;
+            if (si.VolumeLimited)
+            {
+                ServiceVolumeText = CoreService.FormatBytes(si.RemainingBytes);
+                double pct = si.VolumeUsedPct >= 0 ? si.VolumeUsedPct
+                    : (si.LimitBytes > 0 ? Math.Min(100.0, Math.Max(0.0, (si.LimitBytes - si.RemainingBytes) * 100.0 / si.LimitBytes)) : -1);
+                ServiceVolumePct = pct >= 0 ? pct : 0;
+                ServiceVolumeBarVisible = pct >= 0;
+                string sub = "";
+                if (si.LimitBytes > 0) sub = UiText.ServiceOfLimit("", CoreService.FormatBytes(si.LimitBytes));
+                if (pct >= 0) sub += (sub.Length > 0 ? "  ·  " : "") + UiText.ServiceUsedPct((int)pct);
+                if (si.HasDownUp) sub += (sub.Length > 0 ? "  ·  " : "") + UiText.ServiceDownUp(CoreService.FormatBytes(si.DownBytes), CoreService.FormatBytes(si.UpBytes));
+                ServiceVolumeSub = sub;
+            }
+            else
+            {
+                ServiceVolumeText = UiText.ServiceUnlimited;
+                ServiceVolumeBarVisible = false;
+                ServiceVolumePct = 0;
+                ServiceVolumeSub = si.HasDownUp
+                    ? UiText.ServiceDownUp(CoreService.FormatBytes(si.DownBytes), CoreService.FormatBytes(si.UpBytes)) : "";
+            }
+            OnPropertyChanged(nameof(ServiceVolumePct));
+            OnPropertyChanged(nameof(ServiceVolumeBarVisible));
+
+            ServiceRequestsCaption = UiText.ServiceRequestsLeft;
+            if (si.RequestsLimited)
+            {
+                ServiceRequestsText = si.HasReqToday ? UiText.ServiceTodayLeft(si.RemainingReqToday) : UiText.ServiceUnlimited;
+                ServiceRequestsSub = si.HasReqToday
+                    ? UiText.ServiceReqSub(si.UsedReqToday, si.DailyReqLimit)
+                    : si.DailyReqLimit + " / day";
+                ServiceRequestsPct = si.ReqUsedPct >= 0 ? si.ReqUsedPct : 0;
+                ServiceRequestsBarVisible = si.ReqUsedPct >= 0;
+            }
+            else
+            {
+                ServiceRequestsText = si.HasReqToday ? UiText.ServiceReqToday(si.UsedReqToday) : UiText.ServiceUnlimited;
+                ServiceRequestsSub = "";
+                ServiceRequestsBarVisible = false;
+                ServiceRequestsPct = 0;
+            }
+            OnPropertyChanged(nameof(ServiceRequestsPct));
+            OnPropertyChanged(nameof(ServiceRequestsBarVisible));
+
+            ServiceExpiryCaption = UiText.ServiceExpiry;
+            ServiceExpiryText = !string.IsNullOrEmpty(si.ExpiresText) ? si.ExpiresText : UiText.ServiceNoExpiry;
+            if (si.Blocked)
+            {
+                ServiceExpirySub = UiText.ServiceBlocked;
+                ServiceExpiryBrush = Brush("ABErr");
+            }
+            else if (si.DaysLeft.HasValue && si.DaysLeft.Value < 0)
+            {
+                ServiceExpirySub = UiText.ServiceExpired;
+                ServiceExpiryBrush = Brush("ABErr");
+            }
+            else if (si.DaysLeft.HasValue)
+            {
+                ServiceExpirySub = UiText.ServiceDaysLeft(si.DaysLeft.Value) + "  ·  " + UiText.ServiceActive;
+                ServiceExpiryBrush = si.DaysLeft.Value <= 7 ? Brush("ABWarn") : Brush("ABOk");
+            }
+            else
+            {
+                ServiceExpirySub = UiText.ServiceActive;
+                ServiceExpiryBrush = Brush("ABOk");
+            }
+            OnPropertyChanged(nameof(ServiceExpiryBrush));
+        }
+
         static Window Owner() { return Application.Current.MainWindow; }
 
         [RelayCommand(CanExecute = nameof(CanAct))]
@@ -221,6 +419,9 @@ namespace AtlanBreaker.App.ViewModels
 
         [RelayCommand]
         void TestConnection() { core.RunTest(); }
+
+        [RelayCommand]
+        void RefreshService() { core.RefreshService(); }
 
         [RelayCommand]
         void Elevate() { core.TryElevate(Owner()); }

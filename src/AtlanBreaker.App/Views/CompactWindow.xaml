@@ -86,6 +86,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -98,7 +99,7 @@
             <Grid Margin="16,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Grid VerticalAlignment="Center">
-                        <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Height="24" Stretch="Uniform">
+                        <Image Source="pack://application:,,,/Assets/emblem-on-dark.png" Height="36" Stretch="Uniform" FlowDirection="LeftToRight">
                             <Image.Style>
                                 <Style TargetType="Image">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -110,7 +111,7 @@
                                 </Style>
                             </Image.Style>
                         </Image>
-                        <Image Source="pack://application:,,,/Assets/logo-on-light.png" Height="24" Stretch="Uniform">
+                        <Image Source="pack://application:,,,/Assets/emblem-on-light.png" Height="36" Stretch="Uniform" FlowDirection="LeftToRight">
                             <Image.Style>
                                 <Style TargetType="Image">
                                     <Setter Property="Visibility" Value="Visible" />
@@ -214,8 +215,17 @@
             </Grid>
         </Border>
 
+        <!-- Service summary (remaining traffic/requests + expiry) -->
+        <Border Grid.Row="8" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="12,8"
+                Visibility="{Binding ServiceVisible, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal">
+                <ui:SymbolIcon Symbol="Gauge20" FontSize="16" Foreground="{DynamicResource ABAccentText}" Margin="0,0,8,0" VerticalAlignment="Top" />
+                <TextBlock Text="{Binding ServiceSummaryText}" FontSize="12" Foreground="{DynamicResource ABText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
         <!-- Accounts card -->
-        <Border Grid.Row="8" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="14,10">
+        <Border Grid.Row="9" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="14,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
@@ -318,7 +328,7 @@
         </Border>
 
         <!-- Notice bar -->
-        <Border Grid.Row="9" CornerRadius="8" Padding="12,6" Margin="16,10,16,0"
+        <Border Grid.Row="10" CornerRadius="8" Padding="12,6" Margin="16,10,16,0"
                 Visibility="{Binding NoticeVisible, Converter={StaticResource BoolToVis}}">
             <Border.Style>
                 <Style TargetType="Border">
@@ -367,7 +377,7 @@
         </Border>
 
         <!-- Footer mode buttons -->
-        <StackPanel Grid.Row="10" Orientation="Horizontal" Margin="16,10,16,14">
+        <StackPanel Grid.Row="11" Orientation="Horizontal" Margin="16,10,16,14">
             <ui:Button Appearance="Secondary" Command="{Binding ShowDashboardCommand}" Padding="14,6">
                 <StackPanel Orientation="Horizontal">
                     <ui:SymbolIcon Symbol="Grid20" FontSize="15" Margin="0,0,8,0" />
