@@ -1,0 +1,169 @@
+<ui:FluentWindow x:Class="AtlanBreaker.App.Views.OnboardingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Atlan Breaker"
+        Width="860" Height="560"
+        ResizeMode="NoResize"
+        WindowBackdropType="Mica"
+        WindowCornerPreference="Round"
+        ExtendsContentIntoTitleBar="True"
+        Background="Transparent">
+
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="Enter" Command="{Binding VerifyCommand}" />
+    </ui:FluentWindow.InputBindings>
+
+    <ui:FluentWindow.Resources>
+        <Style x:Key="ABSegment" TargetType="ToggleButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ABStroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource ABText2}" />
+            <Setter Property="FontFamily" Value="{StaticResource ABFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ABAccentWeak}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ABAccent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ABAccentText}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ABCardAlt}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
+
+    <Grid Background="{DynamicResource ABBackground}" TextElement.FontFamily="{StaticResource ABFont}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="340" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Brand panel (leading side; mirrored in FA by FlowDirection) -->
+        <Border Grid.Column="0" Grid.RowSpan="2">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FF0E7490" Offset="0" />
+                    <GradientStop Color="#FF155E75" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <StackPanel Margin="24,96,24,0">
+                <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Height="84" Stretch="Uniform" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding AppTitleText}" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,16,0,0" />
+                <TextBlock Text="{Binding TaglineText}" FontSize="12" Foreground="#D2FFFFFF" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,56,0,0">
+                    <ui:SymbolIcon Symbol="CheckmarkCircle20" FontSize="16" Foreground="White" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Bullet1Text}" FontSize="14" Foreground="White" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <ui:SymbolIcon Symbol="CheckmarkCircle20" FontSize="16" Foreground="White" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Bullet2Text}" FontSize="14" Foreground="White" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <ui:SymbolIcon Symbol="CheckmarkCircle20" FontSize="16" Foreground="White" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Bullet3Text}" FontSize="14" Foreground="White" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ui:TitleBar Grid.Column="1" Grid.Row="0" Title="Atlan Breaker" ShowMaximize="False" ShowMinimize="False" />
+
+        <!-- Form panel -->
+        <Grid Grid.Column="1" Grid.Row="1">
+            <!-- lang + theme toggles (trailing corner) -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,60,0">
+                <ToggleButton Style="{StaticResource ABSegment}" Width="44" Height="28"
+                              IsChecked="{Binding IsEnSelected, Mode=OneWay}" Command="{Binding SetLanguageEnglishCommand}" Content="EN" />
+                <ToggleButton Style="{StaticResource ABSegment}" Width="44" Height="28" Margin="6,0,0,0"
+                              IsChecked="{Binding IsFaSelected, Mode=OneWay}" Command="{Binding SetLanguageFaCommand}" Content="فارسی" />
+                <ToggleButton Style="{StaticResource ABSegment}" Width="34" Height="28" Margin="10,0,0,0"
+                              IsChecked="{Binding IsSunSelected, Mode=OneWay}" Command="{Binding SetThemeLightCommand}">
+                    <ui:SymbolIcon Symbol="WeatherSunny20" FontSize="15" />
+                </ToggleButton>
+                <ToggleButton Style="{StaticResource ABSegment}" Width="34" Height="28" Margin="6,0,0,0"
+                              IsChecked="{Binding IsMoonSelected, Mode=OneWay}" Command="{Binding SetThemeDarkCommand}">
+                    <ui:SymbolIcon Symbol="WeatherMoon20" FontSize="15" />
+                </ToggleButton>
+            </StackPanel>
+
+            <!-- Step: welcome -->
+            <StackPanel Visibility="{Binding IsWelcome, Converter={StaticResource BoolToVis}}"
+                        Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="44" Height="44" CornerRadius="10" Background="{DynamicResource ABAccentWeak}" HorizontalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Shield20" FontSize="24" Foreground="{DynamicResource ABAccentText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding WelcomeTitleText}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource ABText}"
+                           HorizontalAlignment="Center" Margin="0,18,0,0" TextAlignment="Center" />
+                <TextBlock Text="{Binding WelcomeBodyText}" FontSize="14" Foreground="{DynamicResource ABText2}"
+                           HorizontalAlignment="Center" Margin="0,8,0,0" TextAlignment="Center" />
+                <ui:Button Appearance="Primary" Command="{Binding BeginCommand}" Height="52" Margin="0,28,0,0" HorizontalAlignment="Stretch">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Add20" FontSize="18" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding CtaText}" FontSize="16" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button Appearance="Secondary" Command="{Binding QuitCommand}" Width="120" Height="34" Margin="0,16,0,0" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding QuitText}" />
+                </ui:Button>
+            </StackPanel>
+
+            <!-- Step: link -->
+            <StackPanel Visibility="{Binding IsLink, Converter={StaticResource BoolToVis}}"
+                        Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:Button Appearance="Secondary" Command="{Binding BackCommand}" Width="32" Height="32" Padding="0" HorizontalAlignment="Left">
+                    <ui:SymbolIcon Symbol="ChevronLeft20" FontSize="16" />
+                </ui:Button>
+                <TextBlock Text="{Binding ConnectTitleText}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" Margin="0,14,0,0" />
+                <TextBlock Text="{Binding ConnectCaptionText}" FontSize="13" Foreground="{DynamicResource ABText2}" Margin="0,6,0,0" />
+                <ui:TextBox Text="{Binding LinkText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{Binding PlaceholderText}"
+                            FontFamily="{StaticResource ABFont}" Margin="0,18,0,0" Padding="12,10" />
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <ui:Button Appearance="Secondary" Command="{Binding PasteCommand}" Padding="14,7">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ClipboardPaste20" FontSize="15" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding PasteText}" />
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:ProgressRing Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}" Width="20" Height="20" Margin="12,0,0,0" />
+                    <TextBlock Text="{Binding CheckingText}" FontSize="13" Foreground="{DynamicResource ABText2}" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+                <TextBlock Text="{Binding ErrorText}" FontSize="13" Foreground="{DynamicResource ABErr}" Margin="0,12,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding ErrorVisible, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Appearance="Primary" Command="{Binding VerifyCommand}" Height="48" Margin="0,20,0,0" HorizontalAlignment="Stretch">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Checkmark20" FontSize="16" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding VerifyText}" FontSize="15" />
+                    </StackPanel>
+                </ui:Button>
+            </StackPanel>
+
+            <!-- Step: verified -->
+            <StackPanel Visibility="{Binding IsVerified, Converter={StaticResource BoolToVis}}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:ProgressRing Width="36" Height="36" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding VerifiedText}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource ABText}"
+                           HorizontalAlignment="Center" Margin="0,18,0,0" TextAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

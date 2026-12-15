@@ -1,0 +1,385 @@
+<ui:FluentWindow x:Class="AtlanBreaker.App.Views.CompactWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Atlan Breaker"
+        Width="404" Height="680"
+        ResizeMode="NoResize"
+        WindowBackdropType="Mica"
+        WindowCornerPreference="Round"
+        ExtendsContentIntoTitleBar="True"
+        Background="Transparent">
+
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding TogglePowerCommand}" />
+        <KeyBinding Key="D0" Modifiers="Control" Command="{Binding ShowDashboardCommand}" />
+        <KeyBinding Key="D3" Modifiers="Control" Command="{Binding ShowMiniCommand}" />
+    </ui:FluentWindow.InputBindings>
+
+    <ui:FluentWindow.Resources>
+        <!-- Segmented pill toggle (theme) -->
+        <Style x:Key="ABSegment" TargetType="ToggleButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ABStroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource ABText2}" />
+            <Setter Property="FontFamily" Value="{StaticResource ABFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ABAccentWeak}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ABAccent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ABAccentText}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ABCardAlt}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Hero power disc -->
+        <Style x:Key="ABPowerButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ABCardAlt}" />
+            <Setter Property="Foreground" Value="{DynamicResource ABText2}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse x:Name="Halo" Width="88" Height="88" Fill="{DynamicResource ABAccent}" Opacity="{Binding DataContext.HaloOpacity, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Ellipse x:Name="Disc" Width="80" Height="80" Fill="{TemplateBinding Background}"
+                                     Stroke="{DynamicResource ABStrokeStrong}" StrokeThickness="1" />
+                            <ui:SymbolIcon Symbol="Power20" FontSize="34" Foreground="{TemplateBinding Foreground}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Disc" Property="Stroke" Value="{DynamicResource ABAccent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
+
+    <Grid Background="{DynamicResource ABBackground}" TextElement.FontFamily="{StaticResource ABFont}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="52" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker" ShowMaximize="False" ShowMinimize="True" />
+
+        <!-- Header: logo + name/host + gear + theme toggle -->
+        <Border Grid.Row="1" Background="{DynamicResource ABSide}" BorderBrush="{DynamicResource ABStrokeStrong}" BorderThickness="0,0,0,1">
+            <Grid Margin="16,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid VerticalAlignment="Center">
+                        <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Height="24" Stretch="Uniform">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LogoOnDarkVisible}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
+                        <Image Source="pack://application:,,,/Assets/logo-on-light.png" Height="24" Stretch="Uniform">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LogoOnDarkVisible}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
+                    </Grid>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AppTitleText}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+                        <TextBlock Text="{Binding HostText}" FontSize="11" Foreground="{DynamicResource ABText2}" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <ui:Button Appearance="Secondary" Width="32" Height="32" Padding="0" Command="{Binding ShowSettingsCommand}" ToolTip="{Binding SettingsTitleText}">
+                        <ui:SymbolIcon Symbol="Settings20" FontSize="16" />
+                    </ui:Button>
+                    <ToggleButton Style="{StaticResource ABSegment}" Width="34" Height="28" Margin="8,0,0,0"
+                                  IsChecked="{Binding IsSunSelected, Mode=OneWay}" Command="{Binding SetThemeLightCommand}">
+                        <ui:SymbolIcon Symbol="WeatherSunny20" FontSize="15" />
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource ABSegment}" Width="34" Height="28" Margin="6,0,0,0"
+                                  IsChecked="{Binding IsMoonSelected, Mode=OneWay}" Command="{Binding SetThemeDarkCommand}">
+                        <ui:SymbolIcon Symbol="WeatherMoon20" FontSize="15" />
+                    </ToggleButton>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Status chip + timer -->
+        <Grid Grid.Row="2" Margin="16,10,16,0">
+            <Border Background="{DynamicResource ABCardAlt}" BorderBrush="{DynamicResource ABStroke}" BorderThickness="1" CornerRadius="14" Padding="12,5" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="8" Height="8" Fill="{Binding ChipDotBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding ChipText}" FontSize="12" Foreground="{DynamicResource ABText}" />
+                </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding TimerText}" FontSize="12" Foreground="{DynamicResource ABText2}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Power disc -->
+        <Button Grid.Row="3" Style="{StaticResource ABPowerButton}" Width="96" Height="96" Margin="0,8,0,0"
+                Background="{Binding PowerDiscBrush}" Foreground="{Binding PowerDiscForeground}"
+                HorizontalAlignment="Center" Command="{Binding TogglePowerCommand}" IsEnabled="{Binding ActionsEnabled}" />
+
+        <!-- Headline -->
+        <TextBlock Grid.Row="4" Text="{Binding Headline}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ABText}"
+                   HorizontalAlignment="Center" Margin="16,8,16,0" TextAlignment="Center" />
+
+        <!-- Admin block (reserved height like the WinForms layout) -->
+        <Border Grid.Row="5" Height="44" Margin="16,2,16,0">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="{Binding AdminRowVisible, Converter={StaticResource BoolToVis}}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Shield20" FontSize="14" Foreground="{DynamicResource ABText2}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding AdminHintText}" FontSize="12" Foreground="{DynamicResource ABText2}" VerticalAlignment="Center" />
+                </StackPanel>
+                <ui:Button Appearance="Secondary" Command="{Binding ElevateCommand}" Margin="0,4,0,0" Padding="10,2" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding AdminActionText}" FontSize="12" />
+                </ui:Button>
+            </StackPanel>
+        </Border>
+
+        <!-- IP row -->
+        <Grid Grid.Row="6" Margin="16,4,16,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="36" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="{Binding PublicIpCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                <TextBlock Text="{Binding PublicIpText}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding RegText}" FontSize="12" Foreground="{DynamicResource ABText2}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+            <ui:Button Grid.Column="2" Appearance="Secondary" Width="36" Height="36" Padding="0" Command="{Binding ReRegisterCommand}" VerticalAlignment="Center">
+                <ui:SymbolIcon Symbol="ArrowClockwise20" FontSize="16" />
+            </ui:Button>
+        </Grid>
+
+        <!-- Stats card -->
+        <Border Grid.Row="7" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding DownCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                    <TextBlock Text="{Binding DownText}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ABText}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding UpCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                    <TextBlock Text="{Binding UpText}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ABText}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="{Binding PingCaption}" FontSize="12" Foreground="{DynamicResource ABText2}" />
+                    <TextBlock Text="{Binding PingText}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource ABText}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Accounts card -->
+        <Border Grid.Row="8" Style="{StaticResource ABCardStyle}" Margin="16,10,16,0" Padding="14,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Orientation="Horizontal">
+                    <TextBlock Text="{Binding AccountsTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+                    <TextBlock Text="{Binding AccountLabelText}" FontSize="12" Foreground="{DynamicResource ABText2}" Margin="10,0,0,0" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <TextBlock Text="{Binding NoAccountText}" FontSize="12" Foreground="{DynamicResource ABText2}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Accounts.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Accounts}">
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Height="40" Margin="0,0,0,4" Background="Transparent" BorderThickness="0" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch" Command="{Binding PickCommand}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Background="{DynamicResource ABCardAlt}" BorderBrush="{DynamicResource ABStroke}" BorderThickness="1" CornerRadius="8" Padding="10,0">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Border Width="28" Height="28" CornerRadius="14" VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{DynamicResource ABCardAlt2}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Selected}" Value="True">
+                                                                                <Setter Property="Background" Value="{DynamicResource ABAccent}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding Initial}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+                                                                <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{DynamicResource ABText2}" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <ui:SymbolIcon Grid.Column="1" Symbol="CheckmarkCircle20" FontSize="19" Foreground="{DynamicResource ABAccentText}" VerticalAlignment="Center" Margin="8,0"
+                                                                     Visibility="{Binding Selected, Converter={StaticResource BoolToVis}}" />
+                                                        <ui:Button Grid.Column="2" Appearance="Secondary" Width="30" Height="30" Padding="0"
+                                                                Command="{Binding DeleteCommand}" VerticalAlignment="Center">
+                                                            <ui:SymbolIcon Symbol="Delete20" FontSize="15" />
+                                                        </ui:Button>
+                                                    </Grid>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Selected}" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ABAccentWeak}" />
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ABAccent}" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+                <Grid Grid.Row="2" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ui:Button Grid.Column="0" Appearance="Primary" Command="{Binding AddAccountCommand}" Padding="12,6">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Add20" FontSize="15" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding AddAccountText}" />
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:Button Grid.Column="2" Appearance="Secondary" Command="{Binding TestConnectionCommand}" Padding="12,6">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Checkmark20" FontSize="15" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding TestConnectionText}" />
+                        </StackPanel>
+                    </ui:Button>
+                    <ui:ProgressRing Visibility="{Binding IsTesting, Converter={StaticResource BoolToVis}}" Width="20" Height="20" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Notice bar -->
+        <Border Grid.Row="9" CornerRadius="8" Padding="12,6" Margin="16,10,16,0"
+                Visibility="{Binding NoticeVisible, Converter={StaticResource BoolToVis}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource ABOkWeak}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource ABOk}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding NoticeIsError}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource ABErrWeak}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource ABErr}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="CheckmarkCircle20" FontSize="16" Foreground="{DynamicResource ABOk}" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <ui:SymbolIcon.Style>
+                            <Style TargetType="ui:SymbolIcon">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NoticeIsError}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:SymbolIcon.Style>
+                    </ui:SymbolIcon>
+                    <ui:SymbolIcon Symbol="Warning20" FontSize="16" Foreground="{DynamicResource ABErr}" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <ui:SymbolIcon.Style>
+                            <Style TargetType="ui:SymbolIcon">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NoticeIsError}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:SymbolIcon.Style>
+                    </ui:SymbolIcon>
+                    <TextBlock Text="{Binding NoticeText}" FontSize="13" Foreground="{DynamicResource ABText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <ui:Button Appearance="Secondary" Command="{Binding DismissNoticeCommand}" Width="26" Height="26" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Dismiss20" FontSize="13" />
+                </ui:Button>
+            </Grid>
+        </Border>
+
+        <!-- Footer mode buttons -->
+        <StackPanel Grid.Row="10" Orientation="Horizontal" Margin="16,10,16,14">
+            <ui:Button Appearance="Secondary" Command="{Binding ShowDashboardCommand}" Padding="14,6">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="Grid20" FontSize="15" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding FooterDashboardText}" />
+                </StackPanel>
+            </ui:Button>
+            <ui:Button Appearance="Secondary" Command="{Binding ShowMiniCommand}" Margin="8,0,0,0" Padding="14,6">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="PictureInPictureEnter20" FontSize="15" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding FooterMiniText}" />
+                </StackPanel>
+            </ui:Button>
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

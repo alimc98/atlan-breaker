@@ -1,0 +1,88 @@
+<Window x:Class="AtlanBreaker.App.Views.MiniWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Atlan Breaker"
+        Width="300" Height="112"
+        WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True"
+        Background="Transparent" AllowsTransparency="True">
+    <Border Background="{DynamicResource ABCard}" BorderBrush="{DynamicResource ABStroke}" BorderThickness="1" CornerRadius="12">
+        <Grid TextElement.FontFamily="{StaticResource ABFont}" Margin="10,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Row 1: logo + name/status + power + expand/close -->
+            <Grid>
+                <StackPanel Orientation="Horizontal">
+                    <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Width="48" Height="27" Stretch="Uniform" VerticalAlignment="Top" />
+                    <StackPanel Margin="8,0,0,0">
+                        <TextBlock Text="{Binding AppTitleText}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ABText}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                            <Ellipse Width="9" Height="9" Fill="{Binding DotBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource ABText2}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Width="38" Height="38" Padding="0" Margin="0,0,6,0" Command="{Binding TogglePowerCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="Background" Value="{DynamicResource ABCardAlt}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ABText2}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource ABStroke}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="19">
+                                                <ui:SymbolIcon Symbol="Power20" FontSize="17" Foreground="{TemplateBinding Foreground}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PowerIsOn}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource ABAccent}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource ABOnAccent}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ABAccentHover}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <ui:Button Appearance="Secondary" Width="24" Height="24" Padding="0" Command="{Binding ExpandCommand}">
+                        <ui:SymbolIcon Symbol="ChevronUp20" FontSize="14" />
+                    </ui:Button>
+                    <ui:Button Appearance="Secondary" Width="24" Height="24" Padding="0" Margin="4,0,0,0" Click="CloseButton_Click">
+                        <ui:SymbolIcon Symbol="Dismiss20" FontSize="13" />
+                    </ui:Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Row 2: stats -->
+            <Grid Grid.Row="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="92" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding DownCaption}" FontSize="11" Foreground="{DynamicResource ABText2}" />
+                    <TextBlock Text="{Binding DownText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource ABAccentText}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding UpCaption}" FontSize="11" Foreground="{DynamicResource ABText2}" />
+                    <TextBlock Text="{Binding UpText}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource ABViolet}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="{Binding ServerCaption}" FontSize="11" Foreground="{DynamicResource ABText2}" />
+                    <TextBlock Text="{Binding ServerHostText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource ABText}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
