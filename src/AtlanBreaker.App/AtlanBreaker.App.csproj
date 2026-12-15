@@ -22,6 +22,8 @@
     <Resource Include="Assets\Vazirmatn.ttf" />
     <Resource Include="Assets\logo-on-dark.png" />
     <Resource Include="Assets\logo-on-light.png" />
+    <Resource Include="Assets\emblem-on-dark.png" />
+    <Resource Include="Assets\emblem-on-light.png" />
   </ItemGroup>
 
 </Project>

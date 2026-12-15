@@ -17,7 +17,32 @@
             <!-- Row 1: logo + name/status + power + expand/close -->
             <Grid>
                 <StackPanel Orientation="Horizontal">
-                    <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Width="48" Height="27" Stretch="Uniform" VerticalAlignment="Top" />
+                    <Grid VerticalAlignment="Top">
+                        <Image Source="pack://application:,,,/Assets/emblem-on-dark.png" Height="34" Stretch="Uniform" FlowDirection="LeftToRight">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LogoOnDarkVisible}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
+                        <Image Source="pack://application:,,,/Assets/emblem-on-light.png" Height="34" Stretch="Uniform" FlowDirection="LeftToRight">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LogoOnDarkVisible}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Image.Style>
+                        </Image>
+                    </Grid>
                     <StackPanel Margin="8,0,0,0">
                         <TextBlock Text="{Binding AppTitleText}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ABText}" />
                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">

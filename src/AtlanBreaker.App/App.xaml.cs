@@ -21,6 +21,10 @@ namespace AtlanBreaker.App
         MainWindow mainWindow;
         TrayService tray;
 
+        // True only while the tray Exit path shuts the app down. Windows
+        // intercept Close -> Hide (to tray) unless this is set.
+        public bool IsExiting { get; private set; }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -86,20 +90,13 @@ namespace AtlanBreaker.App
 
             lang.Changed += delegate { lang.ApplyToWindows(); };
 
-            main.Show();
-            lang.ApplyToWindows();
             core.Start();
-
-            tray = new TrayService(core, lang,
-                delegate { ShowCompact(); },
-                delegate { shellVm.IsSettingsPage = false; mainWindow.Show(); mainWindow.Activate(); },
-                delegate { ShowMini(); },
-                delegate { shellVm.IsSettingsPage = true; mainWindow.Show(); mainWindow.Activate(); },
-                delegate { if (tray != null) tray.Dispose(); Shutdown(); });
 
             // Start mode: explicit args win; otherwise honor last_mode
             // (unless start_last_mode is "0" -> always compact), exactly
             // like the WinForms host. Onboarding OK forces the dashboard.
+            // Exactly one mode window is visible at a time: opening a mode
+            // hides the others (they stay alive in the tray).
             string startMode = "dashboard";
             if (forceDash || dashArg) startMode = "dashboard";
             else if (miniArg) startMode = "mini";
@@ -111,27 +108,73 @@ namespace AtlanBreaker.App
             }
             else startMode = "compact";
 
-            if (startMode == "compact")
+            if (startMode == "compact") ShowCompact();
+            else if (startMode == "mini") ShowMini();
+            else ShowDashboard(false);
+            lang.ApplyToWindows();
+
+            tray = new TrayService(core, lang,
+                delegate { ShowCompact(); },
+                delegate { ShowDashboard(false); },
+                delegate { ShowMini(); },
+                delegate { ShowDashboard(true); },
+                delegate
+                {
+                    IsExiting = true;
+                    if (tray != null) tray.Dispose();
+                    Shutdown();
+                });
+        }
+
+        void SaveMainPos()
+        {
+            try
             {
-                ShowCompact();
-                main.Hide();
+                if (mainWindow != null && mainWindow.WindowState == WindowState.Normal)
+                {
+                    settings.Set("dashboard_x", (int)mainWindow.Left);
+                    settings.Set("dashboard_y", (int)mainWindow.Top);
+                }
             }
-            else if (startMode == "mini")
-            {
-                ShowMini();
-                main.Hide();
-            }
+            catch { }
+        }
+
+        void HideMain()
+        {
+            if (mainWindow != null && mainWindow.IsVisible) { SaveMainPos(); mainWindow.Hide(); }
+        }
+
+        void HideCompact()
+        {
+            if (compactWindow != null && compactWindow.IsVisible) { compactWindow.SavePosition(); compactWindow.Hide(); }
+        }
+
+        void HideMini()
+        {
+            if (miniWindow != null && miniWindow.IsVisible) { miniWindow.SavePos(); miniWindow.Hide(); }
+        }
+
+        void ShowDashboard(bool settingsPage)
+        {
+            if (mainWindow == null) return;
+            HideCompact();
+            HideMini();
+            shellVm.IsSettingsPage = settingsPage;
+            mainWindow.Show();
+            mainWindow.Activate();
         }
 
         void ShowMini()
         {
             if (miniWindow == null)
             {
-                miniVm = new MiniViewModel(core, lang);
+                miniVm = new MiniViewModel(core, lang, theme);
                 miniVm.CompactRequested += delegate { ShowCompact(); };
                 miniWindow = new MiniWindow(miniVm, settings);
                 lang.ApplyToWindows();
             }
+            HideMain();
+            HideCompact();
             miniWindow.Show();
             miniWindow.Activate();
         }
@@ -147,22 +190,14 @@ namespace AtlanBreaker.App
                     var dlg = new AddAccountWindow(vm);
                     return dlg.ShowDialog() == true;
                 };
-                compactVm.DashboardRequested += delegate
-                {
-                    shellVm.IsSettingsPage = false;
-                    mainWindow.Show();
-                    mainWindow.Activate();
-                };
-                compactVm.SettingsRequested += delegate
-                {
-                    shellVm.IsSettingsPage = true;
-                    mainWindow.Show();
-                    mainWindow.Activate();
-                };
+                compactVm.DashboardRequested += delegate { ShowDashboard(false); };
+                compactVm.SettingsRequested += delegate { ShowDashboard(true); };
                 compactVm.MiniRequested += delegate { ShowMini(); };
                 compactWindow = new CompactWindow(compactVm, settings);
                 lang.ApplyToWindows();
             }
+            HideMain();
+            HideMini();
             compactWindow.Show();
             compactWindow.Activate();
         }

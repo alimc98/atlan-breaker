@@ -14,12 +14,12 @@
             <FontFamily x:Key="ABFont">pack://application:,,,/Assets/Vazirmatn.ttf#Vazirmatn</FontFamily>
             <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
-            <!-- Frosted card surface (translucent over Mica) -->
+            <!-- Frosted glass card surface (translucent over Mica/Acrylic) -->
             <Style x:Key="ABCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{DynamicResource ABCard}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource ABStroke}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ABStrokeStrong}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="CornerRadius" Value="16" />
                 <Setter Property="Padding" Value="16" />
             </Style>
 

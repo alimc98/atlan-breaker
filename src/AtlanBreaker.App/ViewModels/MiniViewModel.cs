@@ -12,12 +12,15 @@ namespace AtlanBreaker.App.ViewModels
     public partial class MiniViewModel : ObservableObject
     {
         readonly CoreService core;
+        readonly ThemeService theme;
 
-        public MiniViewModel(CoreService coreService, LanguageService languageService)
+        public MiniViewModel(CoreService coreService, LanguageService languageService, ThemeService themeService = null)
         {
             core = coreService;
+            theme = themeService;
             core.StateChanged += Refresh;
             languageService.Changed += Refresh;
+            if (theme != null) theme.Changed += Refresh;
             Refresh();
         }
 
@@ -56,6 +59,8 @@ namespace AtlanBreaker.App.ViewModels
             ServerHostText = AtlanCore.DnsHost;
             DownText = s.DownMbps < 0 ? "-" : s.DownMbps.ToString("0.0") + " Mbps";
             UpText = s.UpMbps < 0 ? "-" : s.UpMbps.ToString("0.0") + " Mbps";
+            LogoOnDarkVisible = theme != null ? theme.IsDark : true;
+            OnPropertyChanged(nameof(LogoOnDarkVisible));
         }
 
         [RelayCommand]

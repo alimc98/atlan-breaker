@@ -1,28 +1,28 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Atlan Breaker tokens, dark (source: apps/win/theme.cs palette). Translucent values composite over the Mica backdrop. -->
-    <SolidColorBrush x:Key="ABBackground" Color="#CC17191D" />
-    <SolidColorBrush x:Key="ABCard" Color="#E62B2B2B" />
-    <SolidColorBrush x:Key="ABCardAlt" Color="#E6323232" />
-    <SolidColorBrush x:Key="ABCardAlt2" Color="#E63B3B3B" />
-    <SolidColorBrush x:Key="ABSide" Color="#CD323232" />
-    <SolidColorBrush x:Key="ABStroke" Color="#17FFFFFF" />
-    <SolidColorBrush x:Key="ABStrokeStrong" Color="#2EFFFFFF" />
+    <!-- Atlan Breaker tokens, dark glass (source: apps/win/theme.cs palette). Low alphas let the Mica/Acrylic backdrop show through every surface; cards stay readable via stronger strokes. -->
+    <SolidColorBrush x:Key="ABBackground" Color="#4D10151C" />
+    <SolidColorBrush x:Key="ABCard" Color="#B01C2126" />
+    <SolidColorBrush x:Key="ABCardAlt" Color="#99292F36" />
+    <SolidColorBrush x:Key="ABCardAlt2" Color="#8C363C44" />
+    <SolidColorBrush x:Key="ABSide" Color="#80171C22" />
+    <SolidColorBrush x:Key="ABStroke" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="ABStrokeStrong" Color="#45FFFFFF" />
     <SolidColorBrush x:Key="ABText" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="ABText2" Color="#B5B5B5" />
+    <SolidColorBrush x:Key="ABText2" Color="#C2C8D2" />
     <SolidColorBrush x:Key="ABAccent" Color="#0E7490" />
     <SolidColorBrush x:Key="ABAccentHover" Color="#155E75" />
     <SolidColorBrush x:Key="ABAccentText" Color="#22D3EE" />
-    <SolidColorBrush x:Key="ABAccentWeak" Color="#38116B90" />
+    <SolidColorBrush x:Key="ABAccentWeak" Color="#4D116B90" />
     <SolidColorBrush x:Key="ABOnAccent" Color="#FFFFFF" />
     <SolidColorBrush x:Key="ABOk" Color="#6CCB5F" />
-    <SolidColorBrush x:Key="ABOkWeak" Color="#296CCB5F" />
+    <SolidColorBrush x:Key="ABOkWeak" Color="#336CCB5F" />
     <SolidColorBrush x:Key="ABWarn" Color="#F7B500" />
-    <SolidColorBrush x:Key="ABWarnWeak" Color="#26F7B500" />
+    <SolidColorBrush x:Key="ABWarnWeak" Color="#33F7B500" />
     <SolidColorBrush x:Key="ABErr" Color="#FF99A4" />
-    <SolidColorBrush x:Key="ABErrWeak" Color="#44272A" />
+    <SolidColorBrush x:Key="ABErrWeak" Color="#55272A" />
     <SolidColorBrush x:Key="ABInfo" Color="#38BDF8" />
     <SolidColorBrush x:Key="ABViolet" Color="#B394FF" />
-    <SolidColorBrush x:Key="ABVioletWeak" Color="#2EB394FF" />
-    <SolidColorBrush x:Key="ABBar" Color="#3B3B3B" />
+    <SolidColorBrush x:Key="ABVioletWeak" Color="#3DB394FF" />
+    <SolidColorBrush x:Key="ABBar" Color="#4D3B3B3B" />
 </ResourceDictionary>

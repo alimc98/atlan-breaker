@@ -67,7 +67,7 @@
                 </LinearGradientBrush>
             </Border.Background>
             <StackPanel Margin="24,96,24,0">
-                <Image Source="pack://application:,,,/Assets/logo-on-dark.png" Height="84" Stretch="Uniform" HorizontalAlignment="Left" />
+                <Image Source="pack://application:,,,/Assets/emblem-on-dark.png" Height="124" Stretch="Uniform" HorizontalAlignment="Left" FlowDirection="LeftToRight" />
                 <TextBlock Text="{Binding AppTitleText}" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,16,0,0" />
                 <TextBlock Text="{Binding TaglineText}" FontSize="12" Foreground="#D2FFFFFF" Margin="0,4,0,0" />
                 <StackPanel Orientation="Horizontal" Margin="0,56,0,0">

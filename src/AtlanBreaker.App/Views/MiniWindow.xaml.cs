@@ -67,6 +67,9 @@ namespace AtlanBreaker.App.Views
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
             // Mini never exits the app; hide instead (tray/shell reopen).
+            // Only a real app exit (tray Exit) actually closes it.
+            App app = Application.Current as App;
+            if (app != null && app.IsExiting) return;
             e.Cancel = true;
             SavePos();
             Hide();
