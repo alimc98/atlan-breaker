@@ -1329,9 +1329,12 @@ class CompactForm : Form
         // turn on
         if (!AtlanCore.IsAdmin())
         {
-            if (AtlanCore.ElevateMe()) { ClearFeedback(); MessageBox.Show(this, UiText.AdminHint + "\n\n" + UiText.AdminDialogBody, "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); }
-            else S.Error = "Administrator approval was not given. DNS was not changed.";
-            S.Raise(); return;
+            using (AdminGateDialog gate = new AdminGateDialog(this))
+            {
+                if (gate.ShowDialog(this) == DialogResult.OK) AtlanCore.ElevateMe();
+                else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
+            }
+            return;
         }
         SetBusyUi(true); S.Error = "";
         ThreadPool.QueueUserWorkItem(delegate
@@ -1357,8 +1360,11 @@ class CompactForm : Form
         ClearFeedback();
         if (!AtlanCore.IsAdmin())
         {
-            if (AtlanCore.ElevateMe()) { ClearFeedback(); MessageBox.Show(this, UiText.AdminHint + "\n\n" + UiText.AdminDialogBody, "Atlan Breaker", MessageBoxButtons.OK, MessageBoxIcon.Information); }
-            else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
+            using (AdminGateDialog gate = new AdminGateDialog(this))
+            {
+                if (gate.ShowDialog(this) == DialogResult.OK) AtlanCore.ElevateMe();
+                else { S.Error = "Administrator approval was not given. DNS was not changed."; S.Raise(); }
+            }
             return;
         }
         SetBusyUi(true); S.Error = "";
@@ -2606,106 +2612,173 @@ class SettingsForm : Form
 // Add-account dialog: wide link field + Paste/Add/Cancel. Shared by Compact
 // and Dashboard; host owns the single lazy instance (addDlg). Feedback stays
 // in-dialog (lblMsg); OK bubbles to host (QueueRefresh + UpdateUi paths).
+// Verifies a pasted account link against the panel. Synchronous: callers
+// run it on a ThreadPool thread. Returns null on success (token set) or
+// "invalid" | "noip" | "rejected".
+static class AccountLinkValidator
+{
+    public static string Validate(string input, out string token)
+    {
+        token = null;
+        string tok = AtlanCore.ParseToken(input);
+        if (tok == null) return "invalid";
+        string ipErr;
+        string ip = AtlanCore.ProbePublicIP(out ipErr);
+        if (ip == null) return "noip";
+        string err;
+        if (!AtlanCore.Announce(tok, ip, out err)) return "rejected";
+        token = tok;
+        return null;
+    }
+
+    public static string ErrorText(string err)
+    {
+        if (err == "invalid") return UiText.ErrLinkInvalid;
+        if (err == "noip") return UiText.ErrNoPublicIp;
+        return UiText.ErrPanelRejected;
+    }
+}
+
+// Explains why administrator access is needed before relaunching elevated.
+// OK = continue (caller calls AtlanCore.ElevateMe()); Cancel = abort.
+class AdminGateDialog : Form
+{
+    public AdminGateDialog()
+        : this(null)
+    {
+    }
+
+    public AdminGateDialog(IWin32Window owner)
+    {
+        Text = "Atlan Breaker";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        ClientSize = new Size(360, 176);
+        MaximizeBox = false; MinimizeBox = false;
+        StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
+        BackColor = Theme.Bg;
+        Font = Theme.Body(10f);
+        ShowInTaskbar = false;
+        CompactForm.ApplyFormDirection(this);
+
+        Panel tile = new Panel(); tile.Location = new Point(20, 22); tile.Size = new Size(40, 40); tile.BackColor = Color.Transparent;
+        tile.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath pp = Theme.RoundRect(0, 0, tile.Width - 1, tile.Height - 1, Theme.RadTile))
+            using (SolidBrush b = new SolidBrush(Theme.WarnWeak)) g.FillPath(b, pp);
+            Icons.Draw(g, "shield", new RectangleF(9, 9, 22, 22), Theme.Warn, 1.8f);
+        };
+        Controls.Add(tile);
+
+        Label title = new Label(); title.Text = UiText.AdminDialogTitle; title.Font = Theme.Heading(13f);
+        title.ForeColor = Theme.Text; title.AutoSize = true; title.Location = new Point(72, 24); Controls.Add(title);
+        Label body = new Label(); body.Text = UiText.AdminDialogBody; body.Font = Theme.Body(10f);
+        body.ForeColor = Theme.Text2; body.Location = new Point(72, 48); body.Size = new Size(268, 36); body.AutoEllipsis = true; Controls.Add(body);
+
+        FluentButton btnCancel = new FluentButton(); btnCancel.Text = UiText.Cancel; btnCancel.Variant = FluentButtonVariant.Standard;
+        btnCancel.Location = new Point(20, 124); btnCancel.Size = new Size(110, 34);
+        btnCancel.Click += delegate { DialogResult = DialogResult.Cancel; };
+        Controls.Add(btnCancel);
+
+        FluentButton btnOk = new FluentButton(); btnOk.Text = UiText.AdminDialogContinue; btnOk.Variant = FluentButtonVariant.Accent; btnOk.IconKind = "shield";
+        btnOk.Location = new Point(360 - 142, 124); btnOk.Size = new Size(122, 34);
+        btnOk.Click += delegate { DialogResult = DialogResult.OK; };
+        Controls.Add(btnOk);
+
+        KeyPreview = true;
+        KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; e.Handled = true; } };
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); };
+        Load += delegate { UiFix.Fix(this); };
+    }
+}
+
+// Add-account dialog: paste the panel link, verify it against the panel
+// (AccountLinkValidator), then save. Shared by Compact and the shell.
 class AddAccountDialog : Form
 {
     CompactForm host;
     FluentTextBox txtDlg;
-    FluentButton btnPasteDlg, btnAddDlg, btnCancelDlg;
+    FluentButton btnPasteDlg, btnAddDlg, btnCancelDlg, btnClose;
     Label capDlg, helpDlg, lblMsg, nameDlg;
     FluentCard cardDlg;
+    InfoBar infoMsg;
+    Spinner spinner;
+    bool checking;
 
     public AddAccountDialog(CompactForm hostForm)
     {
         host = hostForm;
         Text = "Atlan Breaker";
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        ClientSize = new Size(420, 280);
-        MinimumSize = new Size(428, 311);
-        MaximumSize = new Size(2000, 2000);
+        ClientSize = new Size(420, 300);
         MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Theme.Bg;
-        Font = Theme.Font(11, FontStyle.Regular);
+        Font = Theme.Body(10f);
         ShowInTaskbar = false;
         CompactForm.ApplyFormDirection(this);
 
-        // header (mirrors SettingsForm header, h58)
-        Panel header = new Panel(); header.Dock = DockStyle.Top; header.Height = 58; header.BackColor = Theme.SideBg;
-        Panel mark = new Panel(); mark.Location = new Point(16, 11); mark.Size = new Size(36, 36); mark.BackColor = Color.Transparent;
-        mark.Paint += delegate(object ss, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle mr = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
-            using (GraphicsPath pp = Theme.RoundRect(mr.X, mr.Y, mr.Width, mr.Height, Theme.RadBtn))
-            using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, pp);
-            Font f = Theme.Font(11, FontStyle.Bold); // cached, not owned
-            using (SolidBrush b = new SolidBrush(Theme.OnAccent))
-            using (StringFormat sf = new StringFormat())
-            {
-                sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                sf.FormatFlags = StringFormatFlags.NoWrap;
-                g.DrawString("AB", f, b, mr, sf);
-            }
-        };
+        // header (52px): mono logo + title/tagline + close icon
+        Panel header = new Panel(); header.Dock = DockStyle.Top; header.Height = 52; header.BackColor = Theme.SideBg;
+        LogoPicture mark = new LogoPicture(); mark.Mono = true; mark.Location = new Point(16, 15); mark.Size = new Size(44, 24); mark.BackColor = Color.Transparent;
         header.Controls.Add(mark);
-        nameDlg = new Label(); nameDlg.Text = UiText.AppTitle; nameDlg.Font = Theme.FontAuto(nameDlg.Text, 14, FontStyle.Bold);
+        nameDlg = new Label(); nameDlg.Text = UiText.AppTitle; nameDlg.Font = Theme.Title(14f);
         nameDlg.ForeColor = Theme.Text; nameDlg.BackColor = Theme.SideBg;
-        nameDlg.Location = new Point(60, 8); nameDlg.AutoSize = true; header.Controls.Add(nameDlg);
-        Label tagDlg = new Label(); tagDlg.Text = AtlanCore.DnsHost; tagDlg.Font = Theme.Font(9, FontStyle.Regular);
+        nameDlg.Location = new Point(68, 8); nameDlg.AutoSize = true; header.Controls.Add(nameDlg);
+        Label tagDlg = new Label(); tagDlg.Text = AtlanCore.DnsHost; tagDlg.Font = Theme.Caption(9f);
         tagDlg.ForeColor = Theme.Text2; tagDlg.BackColor = Theme.SideBg;
-        tagDlg.Location = new Point(60, 34); tagDlg.AutoSize = true; header.Controls.Add(tagDlg);
-        FluentButton btnClose = new FluentButton();
-        btnClose.Text = "x"; btnClose.Variant = FluentButtonVariant.Subtle;
-        btnClose.Font = Theme.Font(11, FontStyle.Bold);
-        btnClose.Location = new Point(ClientSize.Width - 52, 11); btnClose.Size = new Size(36, 36);
+        tagDlg.Location = new Point(68, 30); tagDlg.AutoSize = true; header.Controls.Add(tagDlg);
+        btnClose = new FluentButton();
+        btnClose.Text = ""; btnClose.Variant = FluentButtonVariant.Subtle; btnClose.IconKind = "close";
+        btnClose.Location = new Point(ClientSize.Width - 48, 10); btnClose.Size = new Size(32, 32);
         btnClose.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnClose.Click += delegate { DialogResult = DialogResult.Cancel; };
+        btnClose.Click += delegate { if (!checking) DialogResult = DialogResult.Cancel; };
         header.Controls.Add(btnClose);
         btnClose.BringToFront();
         Controls.Add(header);
 
-        // body card: heading, wide field (h40, full inner width), help,
-        // feedback, buttons row. Card (20,74,380,190); face bottom =
-        // 74+190-7 = 257; contents end 250.
-        cardDlg = new FluentCard(); cardDlg.Location = new Point(20, 74); cardDlg.Size = new Size(380, 190);
+        // body card (16,66,388,218); face bottom = 218-19 = 199 (card-local)
+        cardDlg = new FluentCard(); cardDlg.Location = new Point(16, 66); cardDlg.Size = new Size(388, 218);
         cardDlg.Title = "";
         Controls.Add(cardDlg);
 
-        capDlg = new Label(); capDlg.Text = UiText.AccountLink; capDlg.Font = Theme.FontAuto(capDlg.Text, 9.5f, FontStyle.Bold);
+        capDlg = new Label(); capDlg.Text = UiText.AccountLink; capDlg.Font = Theme.CaptionStrong(9f);
         capDlg.ForeColor = Theme.Text; capDlg.BackColor = Theme.Card;
-        capDlg.Location = new Point(16, 40); capDlg.AutoSize = true; cardDlg.Controls.Add(capDlg);
+        capDlg.Location = new Point(16, 18); capDlg.AutoSize = true; cardDlg.Controls.Add(capDlg);
 
-        txtDlg = new FluentTextBox(); txtDlg.Placeholder = UiText.Paste;
-        txtDlg.Font = Theme.FontAuto(UiText.Paste, 10.5f, FontStyle.Regular);
-        txtDlg.Location = new Point(16, 62); txtDlg.Size = new Size(348, 40);
+        txtDlg = new FluentTextBox(); txtDlg.Placeholder = UiText.LinkPlaceholder;
+        txtDlg.Font = Theme.Body(11f);
+        txtDlg.Location = new Point(16, 42); txtDlg.Size = new Size(344, 40);
         txtDlg.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { TryAdd(); e.Handled = true; } };
         cardDlg.Controls.Add(txtDlg);
-        // BackColor for h40 field: FluentTextBox paints its own bounds;
-        // anchor so RTL container flip keeps it full inner width.
-        txtDlg.Anchor = AnchorStyles.Left | AnchorStyles.Right;
 
-        helpDlg = new Label(); helpDlg.Text = UiText.ConnectCaption; helpDlg.Font = Theme.FontAuto(helpDlg.Text, 8.5f, FontStyle.Regular);
+        helpDlg = new Label(); helpDlg.Text = UiText.ConnectCaption; helpDlg.Font = Theme.Caption(9f);
         helpDlg.ForeColor = Theme.Text2; helpDlg.BackColor = Theme.Card;
-        helpDlg.Location = new Point(16, 106); helpDlg.AutoSize = true; cardDlg.Controls.Add(helpDlg);
+        helpDlg.Location = new Point(16, 88); helpDlg.AutoSize = true; helpDlg.AutoEllipsis = true; helpDlg.Size = new Size(344, 18); cardDlg.Controls.Add(helpDlg);
+
+        infoMsg = new InfoBar(); infoMsg.Location = new Point(16, 110); infoMsg.Size = new Size(344, 32);
+        cardDlg.Controls.Add(infoMsg);
+        spinner = new Spinner(); spinner.Location = new Point(330, 117); spinner.Size = new Size(18, 18); spinner.Visible = false;
+        cardDlg.Controls.Add(spinner);
 
         lblMsg = new Label(); lblMsg.Text = "";
-        lblMsg.Font = Theme.FontAuto("", 9f, FontStyle.Regular); lblMsg.ForeColor = Theme.Text2;
-        lblMsg.Location = new Point(16, 122); lblMsg.Size = new Size(348, 18); lblMsg.AutoEllipsis = true; lblMsg.BackColor = Theme.Card;
+        lblMsg.Font = Theme.Caption(9.5f); lblMsg.ForeColor = Theme.Text2;
+        lblMsg.Location = new Point(16, 146); lblMsg.Size = new Size(344, 18); lblMsg.AutoEllipsis = true; lblMsg.BackColor = Theme.Card;
         cardDlg.Controls.Add(lblMsg);
 
-        btnPasteDlg = new FluentButton(); btnPasteDlg.Text = UiText.Paste; btnPasteDlg.IconKind = "link"; btnPasteDlg.Variant = FluentButtonVariant.Standard;
-        btnPasteDlg.Location = new Point(16, 144); btnPasteDlg.Size = new Size(112, 36);
-        btnPasteDlg.Click += delegate { try { txtDlg.Text = Clipboard.GetText(); txtDlg.Focus(); } catch { } };
+        btnPasteDlg = new FluentButton(); btnPasteDlg.Text = UiText.Paste; btnPasteDlg.IconKind = "paste"; btnPasteDlg.Variant = FluentButtonVariant.Standard;
+        btnPasteDlg.Location = new Point(16, 166); btnPasteDlg.Size = new Size(112, 34);
+        btnPasteDlg.Click += delegate { if (checking) return; try { txtDlg.Text = Clipboard.GetText(); txtDlg.Focus(); } catch { } };
         cardDlg.Controls.Add(btnPasteDlg);
 
-        btnAddDlg = new FluentButton(); btnAddDlg.Text = UiText.AddAccount; btnAddDlg.IconKind = "add"; btnAddDlg.Variant = FluentButtonVariant.Accent;
-        btnAddDlg.Location = new Point(134, 144); btnAddDlg.Size = new Size(112, 36);
+        btnAddDlg = new FluentButton(); btnAddDlg.Text = UiText.AddAccount; btnAddDlg.IconKind = "plus"; btnAddDlg.Variant = FluentButtonVariant.Accent;
+        btnAddDlg.Location = new Point(136, 166); btnAddDlg.Size = new Size(112, 34);
         btnAddDlg.Click += delegate { TryAdd(); };
         cardDlg.Controls.Add(btnAddDlg);
 
         btnCancelDlg = new FluentButton(); btnCancelDlg.Text = UiText.Cancel; btnCancelDlg.Variant = FluentButtonVariant.Standard;
-        btnCancelDlg.Location = new Point(252, 144); btnCancelDlg.Size = new Size(112, 36);
-        btnCancelDlg.Click += delegate { DialogResult = DialogResult.Cancel; };
+        btnCancelDlg.Location = new Point(256, 166); btnCancelDlg.Size = new Size(104, 34);
+        btnCancelDlg.Click += delegate { if (!checking) DialogResult = DialogResult.Cancel; };
         cardDlg.Controls.Add(btnCancelDlg);
 
         host.RegisterLangRefresher(delegate
@@ -2713,7 +2786,7 @@ class AddAccountDialog : Form
             CompactForm.SetCap(capDlg, UiText.AccountLink);
             CompactForm.SetCap(helpDlg, UiText.ConnectCaption);
             CompactForm.SetCap(nameDlg, UiText.AppTitle);
-            if (txtDlg != null) txtDlg.Placeholder = UiText.Paste;
+            if (txtDlg != null) txtDlg.Placeholder = UiText.LinkPlaceholder;
             if (btnPasteDlg != null) btnPasteDlg.Text = UiText.Paste;
             if (btnAddDlg != null) btnAddDlg.Text = UiText.AddAccount;
             if (btnCancelDlg != null) btnCancelDlg.Text = UiText.Cancel;
@@ -2723,7 +2796,7 @@ class AddAccountDialog : Form
         KeyPreview = true;
         KeyDown += delegate(object s, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; e.Handled = true; }
+            if (e.KeyCode == Keys.Escape && !checking) { DialogResult = DialogResult.Cancel; e.Handled = true; }
         };
         Shown += delegate { ThemeDwm.RoundWindowCorners(this); txtDlg.Focus(); };
         Load += delegate { UiFix.Fix(this); };
@@ -2732,27 +2805,379 @@ class AddAccountDialog : Form
     public void ResetForShow()
     {
         CompactForm.ApplyFormDirection(this);
-        if (txtDlg != null) txtDlg.Clear();
-        if (lblMsg != null) { lblMsg.Text = ""; lblMsg.ForeColor = Theme.Text2; }
+        checking = false;
+        if (txtDlg != null) { txtDlg.Clear(); txtDlg.ReadOnly = false; }
+        if (infoMsg != null) infoMsg.Clear();
+        if (spinner != null) { spinner.Stop(); spinner.Visible = false; }
+        SetButtonsEnabled(true);
         DialogResult = DialogResult.None;
+    }
+
+    void SetButtonsEnabled(bool on)
+    {
+        if (btnPasteDlg != null) btnPasteDlg.Enabled = on;
+        if (btnAddDlg != null) btnAddDlg.Enabled = on;
+        if (btnCancelDlg != null) btnCancelDlg.Enabled = on;
+        if (btnClose != null) btnClose.Enabled = on;
     }
 
     void TryAdd()
     {
-        string msg;
-        if (host.AddAccountFrom(txtDlg.RealText, out msg))
+        if (checking) return;
+        checking = true;
+        SetButtonsEnabled(false);
+        txtDlg.ReadOnly = true;
+        spinner.Start();
+        spinner.Visible = true;
+        infoMsg.ShowWarn(UiText.Checking);
+        string input = txtDlg.RealText;
+        ThreadPool.QueueUserWorkItem(delegate
         {
-            if (lblMsg != null) { lblMsg.Text = UiText.MapServiceMessage(msg); lblMsg.ForeColor = Theme.Ok; }
-            DialogResult = DialogResult.OK;
-        }
-        else
-        {
-            if (lblMsg != null) { lblMsg.Text = UiText.MapServiceMessage(msg); lblMsg.ForeColor = Theme.Err; lblMsg.Font = Theme.FontAuto(lblMsg.Text, 9f, FontStyle.Regular); }
-            txtDlg.Focus();
-        }
+            string token;
+            string err = AccountLinkValidator.Validate(input, out token);
+            if (IsDisposed) return;
+            BeginInvoke(new Action(delegate
+            {
+                checking = false;
+                spinner.Stop();
+                spinner.Visible = false;
+                txtDlg.ReadOnly = false;
+                SetButtonsEnabled(true);
+                if (err == null && token != null)
+                {
+                    string msg;
+                    if (host.AddAccountFrom(token, out msg))
+                    {
+                        infoMsg.ShowOk(UiText.MapServiceMessage(msg));
+                        DialogResult = DialogResult.OK;
+                        return;
+                    }
+                    err = "rejected";
+                }
+                infoMsg.ShowError(AccountLinkValidator.ErrorText(err));
+                txtDlg.Focus();
+            }));
+        });
     }
 }
 
+// First-run gate: shown before the app when no account is saved.
+// Welcome -> paste link -> verify with the panel -> enter the app.
+// Closing (X/Esc/Cancel) exits without saving anything.
+class OnboardingForm : Form
+{
+    enum Step { Welcome, Link, Verified }
+
+    Panel brandPanel, formPanel, stepWelcome, stepLink, stepVerified;
+    Label lblWelcomeTitle, lblWelcomeBody, lblLinkTitle, lblLinkCaption, lblVerified, lblBrandName, lblBrandTag;
+    Label lblBullet1, lblBullet2, lblBullet3;
+    FluentButton btnWelcome, btnQuit, btnPaste, btnVerify, btnBack;
+    FluentTextBox txtLink;
+    InfoBar infoMsg;
+    Spinner spinner, spinnerBig;
+    LogoPicture brandLogo;
+    LangSwitch langSwitch;
+    ThemeToggle themeToggle;
+    Panel badgePanel;
+    Panel iconB1, iconB2, iconB3;
+    System.Windows.Forms.Timer verifiedTimer;
+    Step step = Step.Welcome;
+    bool checking;
+
+    public OnboardingForm()
+    {
+        Text = "Atlan Breaker";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        ClientSize = new Size(860, 560);
+        MaximizeBox = false; MinimizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Theme.Bg;
+        Font = Theme.Body(10f);
+        ShowInTaskbar = true;
+
+        // ---- brand panel (leading side; mirrored in FA by LayoutForLanguage) ----
+        brandPanel = new Panel();
+        brandPanel.Size = new Size(340, 560);
+        brandPanel.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (System.Drawing.Drawing2D.LinearGradientBrush gb = new System.Drawing.Drawing2D.LinearGradientBrush(brandPanel.ClientRectangle, Theme.Accent, Theme.AccentHover, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                g.FillRectangle(gb, brandPanel.ClientRectangle);
+        };
+        Controls.Add(brandPanel);
+
+        brandLogo = new LogoPicture(); brandLogo.Mono = true; brandLogo.Location = new Point(24, 96); brandLogo.Size = new Size(292, 84); brandLogo.BackColor = Color.Transparent;
+        brandPanel.Controls.Add(brandLogo);
+        lblBrandName = new Label(); lblBrandName.Text = UiText.AppTitle; lblBrandName.Font = Theme.Title(17f);
+        lblBrandName.ForeColor = Color.White; lblBrandName.BackColor = Color.Transparent; lblBrandName.Location = new Point(24, 196); lblBrandName.AutoSize = true;
+        brandPanel.Controls.Add(lblBrandName);
+        lblBrandTag = new Label(); lblBrandTag.Text = UiText.Tagline; lblBrandTag.Font = Theme.Caption(9f);
+        lblBrandTag.ForeColor = Color.FromArgb(210, 255, 255, 255); lblBrandTag.BackColor = Color.Transparent; lblBrandTag.Location = new Point(24, 226); lblBrandTag.AutoSize = true;
+        brandPanel.Controls.Add(lblBrandTag);
+
+        iconB1 = BulletIcon(brandPanel, 300); lblBullet1 = BulletLabel(brandPanel, UiText.Bullet1, 300);
+        iconB2 = BulletIcon(brandPanel, 332); lblBullet2 = BulletLabel(brandPanel, UiText.Bullet2, 332);
+        iconB3 = BulletIcon(brandPanel, 364); lblBullet3 = BulletLabel(brandPanel, UiText.Bullet3, 364);
+
+        // ---- form panel (trailing side) ----
+        formPanel = new Panel();
+        formPanel.Location = new Point(340, 0);
+        formPanel.Size = new Size(520, 560);
+        formPanel.BackColor = Theme.Bg;
+        Controls.Add(formPanel);
+
+        langSwitch = new LangSwitch();
+        langSwitch.Location = new Point(412, 16);
+        langSwitch.LangChanged += delegate { ApplyLanguage(); };
+        formPanel.Controls.Add(langSwitch);
+        themeToggle = new ThemeToggle();
+        themeToggle.Location = new Point(328, 16);
+        themeToggle.ThemeChanged += delegate(object s, EventArgs e)
+        {
+            ThemeMode m = ((ThemeToggle)s).PendingMode;
+            Dictionary<string, object> st = AtlanCore.LoadSettings();
+            st["theme"] = Theme.ModeKey(m);
+            AtlanCore.SaveSettings(st);
+            CompactForm.ApplyThemeModeLiveOn(new Form[] { this }, m);
+            Invalidate(true);
+        };
+        formPanel.Controls.Add(themeToggle);
+
+        int colX = 60; // 400-wide centered column in the 520-wide form panel
+
+        // ---- step: welcome ----
+        stepWelcome = new Panel(); stepWelcome.Location = new Point(0, 0); stepWelcome.Size = new Size(520, 560); stepWelcome.BackColor = Color.Transparent;
+        formPanel.Controls.Add(stepWelcome);
+        badgePanel = new Panel(); badgePanel.Location = new Point(colX + (400 - 44) / 2, 138); badgePanel.Size = new Size(44, 44); badgePanel.BackColor = Color.Transparent;
+        badgePanel.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (System.Drawing.Drawing2D.GraphicsPath pp = Theme.RoundRect(0, 0, badgePanel.Width - 1, badgePanel.Height - 1, Theme.RadTile))
+            using (SolidBrush b = new SolidBrush(Theme.AccentWeak)) g.FillPath(b, pp);
+            Icons.Draw(g, "shield", new RectangleF(10, 10, 24, 24), Theme.AccentText, 1.8f);
+        };
+        stepWelcome.Controls.Add(badgePanel);
+        lblWelcomeTitle = new Label(); lblWelcomeTitle.Text = UiText.WelcomeTitle; lblWelcomeTitle.Font = Theme.Title(20f);
+        lblWelcomeTitle.ForeColor = Theme.Text; lblWelcomeTitle.Location = new Point(colX, 196); lblWelcomeTitle.Size = new Size(400, 30); lblWelcomeTitle.TextAlign = ContentAlignment.MiddleCenter;
+        stepWelcome.Controls.Add(lblWelcomeTitle);
+        lblWelcomeBody = new Label(); lblWelcomeBody.Text = UiText.WelcomeBody; lblWelcomeBody.Font = Theme.Body(10.5f);
+        lblWelcomeBody.ForeColor = Theme.Text2; lblWelcomeBody.Location = new Point(colX, 232); lblWelcomeBody.Size = new Size(400, 22); lblWelcomeBody.TextAlign = ContentAlignment.MiddleCenter;
+        stepWelcome.Controls.Add(lblWelcomeBody);
+        btnWelcome = new FluentButton(); btnWelcome.Text = UiText.AddAccountCta; btnWelcome.Variant = FluentButtonVariant.Accent; btnWelcome.IconKind = "plus";
+        btnWelcome.Font = Theme.BodyStrong(11f);
+        btnWelcome.Location = new Point(colX, 274); btnWelcome.Size = new Size(400, 52);
+        btnWelcome.Click += delegate { ShowStep(Step.Link); };
+        stepWelcome.Controls.Add(btnWelcome);
+        btnQuit = new FluentButton(); btnQuit.Text = UiText.Quit; btnQuit.Variant = FluentButtonVariant.Subtle;
+        btnQuit.Location = new Point(colX + 140, 338); btnQuit.Size = new Size(120, 34);
+        btnQuit.Click += delegate { DialogResult = DialogResult.Cancel; };
+        stepWelcome.Controls.Add(btnQuit);
+
+        // ---- step: link ----
+        stepLink = new Panel(); stepLink.Location = new Point(0, 0); stepLink.Size = new Size(520, 560); stepLink.BackColor = Color.Transparent;
+        formPanel.Controls.Add(stepLink);
+        btnBack = new FluentButton(); btnBack.Text = ""; btnBack.Variant = FluentButtonVariant.Subtle; btnBack.IconKind = "chevron-left";
+        btnBack.Location = new Point(colX, 84); btnBack.Size = new Size(32, 32);
+        btnBack.Click += delegate { if (!checking) ShowStep(Step.Welcome); };
+        stepLink.Controls.Add(btnBack);
+        lblLinkTitle = new Label(); lblLinkTitle.Text = UiText.ConnectTitle; lblLinkTitle.Font = Theme.Title(20f);
+        lblLinkTitle.ForeColor = Theme.Text; lblLinkTitle.Location = new Point(colX, 126); lblLinkTitle.Size = new Size(400, 30); lblLinkTitle.TextAlign = ContentAlignment.MiddleLeft;
+        stepLink.Controls.Add(lblLinkTitle);
+        lblLinkCaption = new Label(); lblLinkCaption.Text = UiText.ConnectCaption; lblLinkCaption.Font = Theme.Caption(10f);
+        lblLinkCaption.ForeColor = Theme.Text2; lblLinkCaption.Location = new Point(colX, 160); lblLinkCaption.Size = new Size(400, 22); lblLinkCaption.TextAlign = ContentAlignment.MiddleLeft;
+        stepLink.Controls.Add(lblLinkCaption);
+        txtLink = new FluentTextBox(); txtLink.Placeholder = UiText.LinkPlaceholder; txtLink.Font = Theme.Body(11f);
+        txtLink.Location = new Point(colX, 194); txtLink.Size = new Size(400, 44);
+        txtLink.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { TryVerify(); e.Handled = true; } };
+        stepLink.Controls.Add(txtLink);
+        btnPaste = new FluentButton(); btnPaste.Text = UiText.Paste; btnPaste.Variant = FluentButtonVariant.Standard; btnPaste.IconKind = "paste";
+        btnPaste.Location = new Point(colX, 250); btnPaste.Size = new Size(120, 36);
+        btnPaste.Click += delegate { if (checking) return; try { txtLink.Text = Clipboard.GetText(); txtLink.Focus(); } catch { } };
+        stepLink.Controls.Add(btnPaste);
+        infoMsg = new InfoBar(); infoMsg.Location = new Point(colX, 302); infoMsg.Size = new Size(400, 32);
+        stepLink.Controls.Add(infoMsg);
+        spinner = new Spinner(); spinner.Location = new Point(colX + 400 - 26, 309); spinner.Size = new Size(18, 18); spinner.Visible = false;
+        stepLink.Controls.Add(spinner);
+        btnVerify = new FluentButton(); btnVerify.Text = UiText.VerifyContinue; btnVerify.Variant = FluentButtonVariant.Accent; btnVerify.IconKind = "check";
+        btnVerify.Font = Theme.BodyStrong(11f);
+        btnVerify.Location = new Point(colX, 348); btnVerify.Size = new Size(400, 48);
+        btnVerify.Click += delegate { TryVerify(); };
+        stepLink.Controls.Add(btnVerify);
+
+        // ---- step: verified ----
+        stepVerified = new Panel(); stepVerified.Location = new Point(0, 0); stepVerified.Size = new Size(520, 560); stepVerified.BackColor = Color.Transparent;
+        formPanel.Controls.Add(stepVerified);
+        spinnerBig = new Spinner(); spinnerBig.Location = new Point(260 - 18, 238); spinnerBig.Size = new Size(36, 36);
+        stepVerified.Controls.Add(spinnerBig);
+        lblVerified = new Label(); lblVerified.Text = UiText.VerifiedOpening; lblVerified.Font = Theme.Heading(13f);
+        lblVerified.ForeColor = Theme.Text; lblVerified.Location = new Point(colX, 288); lblVerified.Size = new Size(400, 26); lblVerified.TextAlign = ContentAlignment.MiddleCenter;
+        stepVerified.Controls.Add(lblVerified);
+
+        verifiedTimer = new System.Windows.Forms.Timer(); verifiedTimer.Interval = 700;
+        verifiedTimer.Tick += delegate { verifiedTimer.Stop(); CompleteOnboarding(); };
+
+        KeyPreview = true;
+        KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape && !checking) { DialogResult = DialogResult.Cancel; e.Handled = true; }
+        };
+        FormClosing += delegate(object s, FormClosingEventArgs e)
+        {
+            if (checking) { e.Cancel = true; }
+        };
+        Shown += delegate { ThemeDwm.RoundWindowCorners(this); LayoutForLanguage(); ShowStep(Step.Welcome); btnWelcome.Focus(); };
+        Load += delegate { UiFix.Fix(this); };
+        LayoutForLanguage();
+    }
+
+    Panel BulletIcon(Panel parent, int y)
+    {
+        Panel p = new Panel(); p.Location = new Point(24, y); p.Size = new Size(18, 18); p.BackColor = Color.Transparent;
+        p.Paint += delegate(object ss, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            Icons.Draw(g, "check-circle", new RectangleF(1, 1, 16, 16), Color.White, 1.8f);
+        };
+        parent.Controls.Add(p);
+        return p;
+    }
+
+    Label BulletLabel(Panel parent, string text, int y)
+    {
+        Label l = new Label(); l.Text = text; l.Font = Theme.Body(10.5f);
+        l.ForeColor = Color.White; l.BackColor = Color.Transparent; l.Location = new Point(50, y + 1); l.AutoSize = true;
+        parent.Controls.Add(l);
+        return l;
+    }
+
+    void ShowStep(Step s)
+    {
+        step = s;
+        stepWelcome.Visible = s == Step.Welcome;
+        stepLink.Visible = s == Step.Link;
+        stepVerified.Visible = s == Step.Verified;
+        if (s == Step.Link) { try { txtLink.Focus(); } catch { } }
+        if (s == Step.Welcome) { try { btnWelcome.Focus(); } catch { } }
+    }
+
+    void ApplyLanguage()
+    {
+        Dictionary<string, object> st = AtlanCore.LoadSettings();
+        st["lang"] = UiText.IsFa ? "fa" : "en";
+        AtlanCore.SaveSettings(st);
+        ApplyTexts();
+        LayoutForLanguage();
+        Invalidate(true);
+    }
+
+    void ApplyTexts()
+    {
+        lblWelcomeTitle.Text = UiText.WelcomeTitle;
+        lblWelcomeBody.Text = UiText.WelcomeBody;
+        btnWelcome.Text = UiText.AddAccountCta;
+        btnQuit.Text = UiText.Quit;
+        lblLinkTitle.Text = UiText.ConnectTitle;
+        lblLinkCaption.Text = UiText.ConnectCaption;
+        txtLink.Placeholder = UiText.LinkPlaceholder;
+        btnPaste.Text = UiText.Paste;
+        btnVerify.Text = UiText.VerifyContinue;
+        lblVerified.Text = UiText.VerifiedOpening;
+        lblBrandName.Text = UiText.AppTitle;
+        lblBrandTag.Text = UiText.Tagline;
+        lblBullet1.Text = UiText.Bullet1;
+        lblBullet2.Text = UiText.Bullet2;
+        lblBullet3.Text = UiText.Bullet3;
+    }
+
+    // Mirrors the whole form for FA: brand panel goes to the right, the
+    // form panel to the left, toggles stay in the form panel's trailing
+    // corner, text fields become RTL.
+    void LayoutForLanguage()
+    {
+        bool fa = UiText.IsFa;
+        int w = ClientSize.Width;
+        brandPanel.Location = new Point(fa ? w - 340 : 0, 0);
+        formPanel.Location = new Point(fa ? 0 : 340, 0);
+        // toggles: trailing corner of the form panel (right in EN, left in FA)
+        langSwitch.Location = new Point(fa ? 16 : 412, 16);
+        themeToggle.Location = new Point(fa ? 16 + 92 + 8 : 412 - 8 - 76, 16);
+        // brand text alignment
+        lblBrandName.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        lblBrandName.Location = new Point(fa ? 24 : 24, 196);
+        lblBrandTag.Location = new Point(24, 226);
+        lblBrandTag.TextAlign = lblBrandName.TextAlign;
+        int bw = 340;
+        LayoutBullet(iconB1, lblBullet1, 300, bw, fa);
+        LayoutBullet(iconB2, lblBullet2, 332, bw, fa);
+        LayoutBullet(iconB3, lblBullet3, 364, bw, fa);
+        // link-step text alignment + input direction + back chevron
+        lblLinkTitle.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        lblLinkCaption.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+        try { txtLink.RightToLeft = fa ? RightToLeft.Yes : RightToLeft.No; } catch { }
+        if (btnBack != null) btnBack.IconKind = fa ? "chevron-right" : "chevron-left";
+    }
+
+    void LayoutBullet(Panel icon, Label text, int y, int panelW, bool fa)
+    {
+        int iconX = fa ? panelW - 24 - 18 : 24;
+        icon.Location = new Point(iconX, y);
+        text.Location = new Point(fa ? panelW - 50 - text.Width : 50, y + 1);
+        text.TextAlign = fa ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+    }
+
+    void SetChecking(bool on)
+    {
+        checking = on;
+        btnVerify.Enabled = !on;
+        btnPaste.Enabled = !on;
+        btnBack.Enabled = !on;
+        txtLink.ReadOnly = on;
+        spinner.Visible = on;
+        if (on) spinner.Start(); else spinner.Stop();
+    }
+
+    void TryVerify()
+    {
+        if (checking) return;
+        SetChecking(true);
+        infoMsg.ShowWarn(UiText.Checking);
+        string input = txtLink.RealText;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            string token;
+            string err = AccountLinkValidator.Validate(input, out token);
+            if (IsDisposed) return;
+            BeginInvoke(new Action(delegate
+            {
+                SetChecking(false);
+                if (err == null && token != null)
+                {
+                    ShowStep(Step.Verified);
+                    spinnerBig.Start();
+                    verifiedTimer.Start();
+                    return;
+                }
+                infoMsg.ShowError(AccountLinkValidator.ErrorText(err));
+                try { txtLink.Focus(); } catch { }
+            }));
+        });
+    }
+
+    void CompleteOnboarding()
+    {
+        spinnerBig.Stop();
+        string tok = null;
+        // token was validated in TryVerify; re-parse to be safe.
+        tok = AtlanCore.ParseToken(txtLink.RealText);
+        if (tok == null) { ShowStep(Step.Link); infoMsg.ShowError(UiText.ErrLinkInvalid); return; }
+        AtlanCore.SaveAccounts(new List<string> { tok }, 0);
+        Dictionary<string, object> st = AtlanCore.LoadSettings();
+        st["last_mode"] = "dashboard";
+        AtlanCore.SaveSettings(st);
+        DialogResult = DialogResult.OK;
+    }
+}
 class Program2
 {
     [STAThread]
@@ -2765,10 +3190,37 @@ class Program2
             if (a == "--mini") mini = true;
             if (a == "--dashboard") dash = true;
         }
+
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        // First run (no saved account): onboarding gate. Cancel = exit.
+        // OK always lands on the Dashboard page of the shell, regardless of
+        // launch flags or start_last_mode (first-run destination).
+        bool forceDash = false;
+        if (AtlanCore.LoadAccounts().Count == 0)
+        {
+            Dictionary<string, object> s0 = AtlanCore.LoadSettings();
+            UiText.IsFa = AtlanCore.GetStr(s0, "lang", "fa") != "en";
+            Theme.Load(AtlanCore.GetStr(s0, "theme", "auto"));
+            using (OnboardingForm ob = new OnboardingForm())
+            {
+                if (ob.ShowDialog() != DialogResult.OK) return;
+            }
+            forceDash = true;
+        }
+
         // honour last mode only on a plain start, unless the user turned
         // off "remember window mode" (start_last_mode "0") -> always compact.
         string themeKey = "auto";
-        if (!elevated && !mini && !dash)
+        if (forceDash)
+        {
+            Dictionary<string, object> sF = AtlanCore.LoadSettings();
+            themeKey = AtlanCore.GetStr(sF, "theme", "auto");
+            UiText.IsFa = AtlanCore.GetStr(sF, "lang", "fa") != "en";
+            dash = true; mini = false;
+        }
+        else if (!elevated && !mini && !dash)
         {
             Dictionary<string, object> s = AtlanCore.LoadSettings();
             themeKey = AtlanCore.GetStr(s, "theme", "auto");
@@ -2792,8 +3244,6 @@ class Program2
         try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
 
         Theme.Load(themeKey);
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new CompactForm(elevated, mini, dash));
     }
 }
