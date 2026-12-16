@@ -35,7 +35,11 @@ class DnsVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startTunnel()
+        try {
+            startTunnel()
+        } catch (e: Exception) {
+            Log.e(TAG, "startTunnel failed", e)
+        }
         return START_STICKY
     }
 

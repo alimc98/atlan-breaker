@@ -13,7 +13,10 @@ import android.widget.TextView
 import android.widget.Toast
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 
 /**
@@ -72,8 +75,9 @@ class MainActivity : Activity() {
 
         fmtNote(root, "۲) IP فعلی خط را در پنل ثبت کنید تا سرور DNS به این خط پاسخ بدهد.")
         addButton(root, "ثبت IP فعلی") {
-            val token = tokenField.text.toString().trim()
-            if (token.length < 8) {
+            // Accept a bare token or the full panel link; store the token.
+            val token = TokenParser.parseToken(tokenField.text.toString())
+            if (token == null || token.length < 8) {
                 say("توکن را اول بگذارید.")
                 return@addButton
             }
@@ -124,6 +128,56 @@ class MainActivity : Activity() {
     private fun startVpn() {
         startService(Intent(this, DnsVpnService::class.java))
         status.text = "وضعیت: روشن (DNS آتلان)"
+        // Re-register the current IP at turn-on time and verify the DNS
+        // server actually answers through the tunnel. The panel only
+        // answers registered IPs, and a carrier IP can change between the
+        // manual registration step and now; without this the tunnel comes
+        // up but name resolution silently dies.
+        val prefs = getSharedPreferences("atlan", MODE_PRIVATE)
+        val token = prefs.getString("token", "") ?: ""
+        if (token.length >= 8) {
+            Thread {
+                val ann = announceIp(token)
+                val dnsOk = dnsSelfTest()
+                runOnUiThread {
+                    status.text = if (dnsOk) "وضعیت: روشن (DNS آتلان)"
+                    else "وضعیت: روشن ولی DNS پاسخ نداد — $ann"
+                }
+            }.start()
+        }
+    }
+
+    /** Sends one real DNS question through the tunnel (unprotected socket,
+     *  routed /32 to the server like apps' traffic) and waits for a reply. */
+    private fun dnsSelfTest(): Boolean {
+        var socket: DatagramSocket? = null
+        return try {
+            val query = buildDnsQuery("google.com")
+            socket = DatagramSocket()
+            socket.soTimeout = 5000
+            socket.connect(InetAddress.getByName(DnsVpnService.SERVER_IP), 53)
+            socket.send(DatagramPacket(query, query.size))
+            val buf = ByteArray(2048)
+            val resp = DatagramPacket(buf, buf.size)
+            socket.receive(resp)
+            resp.length > 12
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun buildDnsQuery(name: String): ByteArray {
+        val out = mutableListOf<Byte>()
+        out.addAll(listOf<Byte>(0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00))
+        for (label in name.split(".")) {
+            out.add(label.length.toByte())
+            for (c in label) out.add(c.code.toByte())
+        }
+        out.add(0)
+        out.addAll(listOf<Byte>(0x00, 0x01, 0x00, 0x01)) // A, IN
+        return out.toByteArray()
     }
 
     private fun fmtNote(root: LinearLayout, text: String) {
