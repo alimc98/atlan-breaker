@@ -3,7 +3,10 @@ package ir.atlanbr.dns
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -17,6 +20,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.SocketTimeoutException
 import java.net.URL
 
 /**
@@ -37,6 +41,7 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var tokenField: EditText
+    private lateinit var privateDnsWarning: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +68,15 @@ class MainActivity : Activity() {
         }
         root.addView(status)
 
+        privateDnsWarning = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.RIGHT
+            setTextColor(Color.rgb(0xB0, 0x3A, 0x00))
+            setPadding(0, 0, 0, 16)
+            visibility = android.view.View.GONE
+        }
+        root.addView(privateDnsWarning)
+
         fmtNote(root, "۱) توکن حساب کاربر را بگذارید (از صفحه «حساب من» در پنل).")
         tokenField = EditText(this).apply {
             hint = "توکن"
@@ -73,7 +87,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("atlan", MODE_PRIVATE)
         tokenField.setText(prefs.getString("token", ""))
 
-        fmtNote(root, "۲) IP فعلی خط را در پنل ثبت کنید تا سرور DNS به این خط پاسخ بدهد.")
+        fmtNote(root, "۲) IP فعلی خط را در پنل ثبت کنید تا سرور DNS به این خط پاسخ بدهد. (قبل از روشن کردن بزنید.)")
         addButton(root, "ثبت IP فعلی") {
             // Accept a bare token or the full panel link; store the token.
             val token = TokenParser.parseToken(tokenField.text.toString())
@@ -112,6 +126,43 @@ class MainActivity : Activity() {
 
         fmtNote(root, "آدرس DNS سرور: ${DnsVpnService.SERVER_IP}")
         setContentView(root)
+        refreshPrivateDnsWarning()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPrivateDnsWarning()
+    }
+
+    /** A strict (hostname) Private DNS setting makes Android resolve via
+     *  DNS-over-TLS instead of this tunnel's DNS server; when that DoT
+     *  endpoint is the panel itself its traffic is swallowed by the tunnel
+     *  route and every name lookup dies. There is no API to change the
+     *  user's Private DNS mode, so warn while it is active. */
+    private fun refreshPrivateDnsWarning() {
+        if (!::privateDnsWarning.isInitialized) return
+        var name: String? = null
+        if (Build.VERSION.SDK_INT >= 31) {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            if (cm != null) {
+                for (network in cm.allNetworks) {
+                    val caps = cm.getNetworkCapabilities(network) ?: continue
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                    val lp = cm.getLinkProperties(network) ?: continue
+                    if (lp.isPrivateDnsActive) {
+                        name = lp.privateDnsServerName
+                        break
+                    }
+                }
+            }
+        }
+        if (name != null) {
+            privateDnsWarning.text =
+                "توجه: «DNS خصوصی» دستگاه روی «$name» فعال است. اگر سایت‌ها باز نشدند، در تنظیمات اندروید آن را روی «خودکار» بگذارید."
+            privateDnsWarning.visibility = android.view.View.VISIBLE
+        } else {
+            privateDnsWarning.visibility = android.view.View.GONE
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -126,46 +177,73 @@ class MainActivity : Activity() {
     }
 
     private fun startVpn() {
-        startService(Intent(this, DnsVpnService::class.java))
-        status.text = "وضعیت: روشن (DNS آتلان)"
         // Re-register the current IP at turn-on time and verify the DNS
         // server actually answers through the tunnel. The panel only
         // answers registered IPs, and a carrier IP can change between the
         // manual registration step and now; without this the tunnel comes
         // up but name resolution silently dies.
+        //
+        // The announcement must run BEFORE the tunnel is established: the
+        // panel sits at the routed server IP, so once the tunnel is up an
+        // unprotected HTTPS request to it would loop into the tunnel and
+        // be dropped (only the service's own sockets are protect()ed).
+        status.text = "وضعیت: در حال ثبت IP و روشن کردن..."
         val prefs = getSharedPreferences("atlan", MODE_PRIVATE)
         val token = prefs.getString("token", "") ?: ""
-        if (token.length >= 8) {
-            Thread {
-                val ann = announceIp(token)
-                val dnsOk = dnsSelfTest()
-                runOnUiThread {
-                    status.text = if (dnsOk) "وضعیت: روشن (DNS آتلان)"
-                    else "وضعیت: روشن ولی DNS پاسخ نداد — $ann"
-                }
-            }.start()
+        Thread {
+            val ann = if (token.length >= 8) announceIp(token) else ""
+            runOnUiThread {
+                startService(Intent(this, DnsVpnService::class.java))
+                status.text = "وضعیت: روشن (DNS آتلان)"
+                refreshPrivateDnsWarning()
+            }
+            try { Thread.sleep(700) } catch (_: InterruptedException) {}
+            val code = dnsSelfTestWithRetry()
+            runOnUiThread { status.text = selfTestStatus(code, ann) }
+        }.start()
+    }
+
+    private fun selfTestStatus(code: Int, ann: String): String {
+        return when (code) {
+            0 -> "وضعیت: روشن (DNS آتلان)"
+            5 -> "وضعیت: روشن ولی پنل این IP را قبول نکرد — اول «ثبت IP فعلی» را بزنید"
+            2 -> "وضعیت: روشن ولی سرور خطای DNS داد — $ann"
+            -1 -> "وضعیت: روشن ولی DNS پاسخ نداد — $ann"
+            else -> "وضعیت: روشن ولی DNS درست جواب نداد (کد $code) — $ann"
         }
     }
 
     /** Sends one real DNS question through the tunnel (unprotected socket,
-     *  routed /32 to the server like apps' traffic) and waits for a reply. */
-    private fun dnsSelfTest(): Boolean {
+     *  routed /32 to the server like apps' traffic, so the tunnel
+     *  forwarder handles it) and returns the reply RCODE: 0 = answered,
+     *  5 = REFUSED (IP not accepted), -1 = timeout, -2 = other failure. */
+    private fun dnsSelfTest(): Int {
         var socket: DatagramSocket? = null
         return try {
             val query = buildDnsQuery("google.com")
             socket = DatagramSocket()
-            socket.soTimeout = 5000
+            socket.soTimeout = 9000
             socket.connect(InetAddress.getByName(DnsVpnService.SERVER_IP), 53)
             socket.send(DatagramPacket(query, query.size))
-            val buf = ByteArray(2048)
+            val buf = ByteArray(4096)
             val resp = DatagramPacket(buf, buf.size)
             socket.receive(resp)
-            resp.length > 12
+            DnsWire.rcode(resp.data.copyOf(resp.length))
+        } catch (_: SocketTimeoutException) {
+            -1
         } catch (_: Exception) {
-            false
+            -2
         } finally {
             try { socket?.close() } catch (_: Exception) {}
         }
+    }
+
+    private fun dnsSelfTestWithRetry(): Int {
+        val first = dnsSelfTest()
+        if (first == 0) return first
+        // The tunnel may still have been coming up on the first attempt.
+        try { Thread.sleep(900) } catch (_: InterruptedException) {}
+        return dnsSelfTest()
     }
 
     private fun buildDnsQuery(name: String): ByteArray {
