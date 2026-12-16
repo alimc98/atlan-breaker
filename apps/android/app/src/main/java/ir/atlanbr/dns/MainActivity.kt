@@ -78,6 +78,7 @@ class MainActivity : Activity() {
                 return@addButton
             }
             prefs.edit().putString("token", token).apply()
+            status.text = "وضعیت: در حال بررسی..."
             Thread {
                 val result = announceIp(token)
                 runOnUiThread {
@@ -147,24 +148,24 @@ class MainActivity : Activity() {
 
     /** Registers the phone's current public IP with the panel. Returns a short Persian result. */
     private fun announceIp(token: String): String {
-        // First ask an outside service what public address it sees.
-        val shown = fetchText("https://one.one.one.one/cdn-cgi/trace")
-            ?: fetchText("https://api.ipify.org")
-        val ip = shown?.lines()?.firstOrNull { it.startsWith("ip=") }?.removePrefix("ip=")
-            ?: shown?.trim()
-        if (ip.isNullOrBlank() || !ip.contains(".")) {
-            return "آدرس عمومی فعلی پیدا نشد."
-        }
-        val body = fetchText("https://$PANEL_HOST/ddns/$token")
+        // Ask several outside services in parallel what public address they
+        // see (same sources as the Windows build); some networks block any
+        // single one of them, so one dead source must not fail the step.
+        val ip = PublicIpProbe.probe { url -> fetchText(url, 6000) }
+            ?: return "آدرس عمومی فعلی پیدا نشد."
+        val body = fetchText("https://$PANEL_HOST/ddns/$token", 15000)
             ?: return "به پنل وصل نشد."
         return if (body.contains(ip)) "IP ثبت شد: $ip" else "پنل پاسخ داد ولی IP دیده نشد."
     }
 
-    private fun fetchText(url: String): String? {
+    private fun fetchText(url: String, timeoutMs: Int): String? {
         return try {
             val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", "AtlanBreaker/1.0")
+            conn.setRequestProperty("Accept", "*/*")
             val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
             BufferedReader(InputStreamReader(stream)).use { it.readText() }
         } catch (_: Exception) {
