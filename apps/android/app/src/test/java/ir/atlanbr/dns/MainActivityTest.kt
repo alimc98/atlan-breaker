@@ -1,5 +1,6 @@
 package ir.atlanbr.dns
 
+import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -13,12 +14,25 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MainActivityTest {
+
+    private val seededToken = "abcd1234efgh"
+
+    private fun seedToken(token: String = seededToken) {
+        RuntimeEnvironment.getApplication().getSharedPreferences("atlan", Context.MODE_PRIVATE)
+            .edit().putString("token", token).commit()
+    }
+
+    /** Builds the activity as an existing user (token saved -> shell). */
+    private fun buildShell(): org.robolectric.android.controller.ActivityController<MainActivity> {
+        seedToken()
+        return Robolectric.buildActivity(MainActivity::class.java).setup()
+    }
 
     private fun collectTexts(root: View, out: MutableList<String>) {
         if (root.visibility != View.VISIBLE) return
@@ -60,6 +74,27 @@ class MainActivityTest {
         v.performClick()
     }
 
+    /** Finds a clickable view by contentDescription (icon-only nav item). */
+    private fun findClickTargetDesc(node: View, desc: String): View? {
+        if (node.visibility != View.VISIBLE) return null
+        if (node.contentDescription?.toString() == desc && node.isClickable) return node
+        if (node is ViewGroup) for (i in 0 until node.childCount) {
+            val f = findClickTargetDesc(node.getChildAt(i), desc)
+            if (f != null) return f
+        }
+        return null
+    }
+
+    private fun clickDesc(activity: MainActivity, desc: String) {
+        val root = activity.findViewById<View>(android.R.id.content)
+        val v = findClickTargetDesc(root, desc)
+        if (v == null) {
+            fail("clickable contentDescription not found: $desc")
+            return
+        }
+        v.performClick()
+    }
+
     private fun findEditText(root: View): EditText? {
         if (root.visibility != View.VISIBLE) return null
         if (root is EditText) return root
@@ -70,19 +105,81 @@ class MainActivityTest {
         return null
     }
 
+    // ---- onboarding gate ----
+
+    @Test
+    fun freshInstallShowsOnboardingBeforeShell() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        var texts = allTexts(activity)
+        assertTrue("welcome title missing: $texts", texts.contains("به آتلان‌برکر خوش آمدید"))
+        assertTrue("add-account CTA missing: $texts", texts.contains("افزودن حساب کاربری"))
+        assertTrue("quit missing: $texts", texts.contains("خروج"))
+        assertTrue("shell leaked before onboarding: $texts", texts.none { it == "داشبورد" || it == "روشن کردن" })
+
+        // welcome -> link step
+        clickText(activity, "افزودن حساب کاربری")
+        texts = allTexts(activity)
+        assertTrue("link step title missing: $texts", texts.contains("حساب خود را وصل کنید"))
+        assertTrue("verify button missing: $texts", texts.contains("بررسی و ورود"))
+        val field = findEditText(activity.findViewById(android.R.id.content))
+        assertNotNull("link field missing", field)
+
+        // empty submit -> inline invalid error, still on link step (no network)
+        clickText(activity, "بررسی و ورود")
+        texts = allTexts(activity)
+        assertTrue("invalid link error missing: $texts", texts.contains("این لینک معتبر نیست. لینک پنل یا توکن را وارد کنید."))
+        assertEquals(0, activity.currentTab)
+
+        // back -> welcome again
+        clickText(activity, "بازگشت")
+        texts = allTexts(activity)
+        assertTrue("back to welcome failed: $texts", texts.contains("به آتلان‌برکر خوش آمدید"))
+        assertFalse(activity.working)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun addingAccountFromShellOpensGateAndBackReturns() {
+        val controller = buildShell()
+        val activity = controller.get()
+        assertTrue(allTexts(activity).contains("DNS غیرفعال است"))
+
+        activity.removeToken()
+        var texts = allTexts(activity)
+        assertTrue("empty account message missing: $texts", texts.any { it.contains("حسابی ثبت نشده") })
+        assertTrue("add account button missing: $texts", texts.contains("افزودن حساب"))
+
+        clickText(activity, "افزودن حساب")
+        texts = allTexts(activity)
+        assertTrue("gate link step missing: $texts", texts.contains("حساب خود را وصل کنید"))
+
+        clickText(activity, "بازگشت")
+        texts = allTexts(activity)
+        assertTrue("should return to shell dashboard: $texts", texts.contains("DNS غیرفعال است"))
+        assertTrue("tabs back: $texts", texts.contains("داشبورد"))
+        controller.pause().stop().destroy()
+    }
+
+    // ---- shell ----
+
     @Test
     fun shellShowsBrandingTabsAndNoPlusHost() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         val texts = allTexts(activity)
         assertTrue("brand missing: $texts", texts.contains("آتلان‌برکر"))
         assertTrue("server ip missing: $texts", texts.any { it.contains(DnsVpnService.SERVER_IP) })
         assertTrue("plus host leaked: $texts", texts.none { it.contains("plus.atlanbr.ir") })
         assertTrue("atls typo leaked: $texts", texts.none { it.contains("اطلس") })
-        for (tab in listOf("داشبورد", "اتصال", "تنظیمات", "لاگ")) {
-            assertTrue("tab missing $tab: $texts", texts.contains(tab))
+        for (tab in listOf("داشبورد", "تنظیمات", "لاگ")) {
+            assertTrue("tab label missing $tab: $texts", texts.contains(tab))
         }
-        // dashboard is the initial tab
+        // connection tab is an icon-only nav item
+        val root = activity.findViewById<View>(android.R.id.content)
+        assertNotNull("connection icon nav missing", findClickTargetDesc(root, "اتصال"))
+        assertTrue("connection word should not be a nav label: $texts", texts.none { it == "اتصال" })
+
         assertEquals(0, activity.currentTab)
         assertTrue("hero headline missing: $texts", texts.contains("DNS غیرفعال است"))
         assertTrue("power button missing: $texts", texts.contains("روشن کردن"))
@@ -91,9 +188,9 @@ class MainActivityTest {
 
     @Test
     fun tabsSwitchPagesAndPersist() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
-        clickText(activity, "اتصال")
+        clickDesc(activity, "اتصال")
         assertEquals(1, activity.currentTab)
         val connTexts = allTexts(activity)
         assertTrue("connection rows missing: $connTexts", connTexts.contains("وضعیت تونل"))
@@ -120,18 +217,19 @@ class MainActivityTest {
 
     @Test
     fun emptyTokenShowsToastAndDoesNotRegister() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
+        activity.removeToken()
         clickText(activity, "ثبت IP فعلی")
         val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
-        assertEquals("توکن را اول در تنظیمات بگذارید.", toast)
+        assertEquals("اول حسابتان را اضافه کنید.", toast)
         assertFalse(activity.working)
         controller.pause().stop().destroy()
     }
 
     @Test
     fun stopVpnCleansStatusAndLogs() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         activity.statusKind = "on"
         activity.statusDetail = "something"
@@ -145,7 +243,7 @@ class MainActivityTest {
 
     @Test
     fun invalidTokenInSettingsShowsErrorAndIsNotSaved() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         clickText(activity, "تنظیمات")
         val root = activity.findViewById<View>(android.R.id.content)
@@ -155,14 +253,14 @@ class MainActivityTest {
         clickText(activity, "ذخیره")
         val texts = allTexts(activity)
         assertTrue("invalid token message missing: $texts", texts.contains("لینک یا توکن معتبر نیست."))
-        assertEquals("", activity.prefs.getString("token", ""))
-        assertEquals("", activity.token)
+        assertEquals(seededToken, activity.prefs.getString("token", ""))
+        assertEquals(seededToken, activity.token)
         controller.pause().stop().destroy()
     }
 
     @Test
     fun languageAndThemeSwitchInPlace() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         // switch to English (rebuilds the shell in place)
         clickText(activity, "تنظیمات")
@@ -172,6 +270,8 @@ class MainActivityTest {
         var texts = allTexts(activity)
         assertTrue("english shell missing: $texts", texts.contains("Dashboard") && texts.contains("Settings") && texts.contains("Appearance"))
         assertTrue("english settings title missing: $texts", texts.contains("Account"))
+        // connection tab stays icon-only in English too: no "Connection" text in the nav
+        assertTrue("connection should stay icon-only: $texts", texts.none { it == "Connection" })
         clickText(activity, "Dashboard")
         texts = allTexts(activity)
         assertTrue("english hero missing: $texts", texts.contains("DNS is off") && texts.contains("Turn on"))
@@ -181,7 +281,6 @@ class MainActivityTest {
         clickText(activity, "Light")
         assertFalse(Theme.isDark)
         assertEquals("light", activity.prefs.getString("theme", ""))
-        assertEquals("آتلان‌برکر", "آتلان‌برکر") // brand constant untouched by language
         texts = allTexts(activity)
         assertTrue("english persisted after theme switch: $texts", texts.contains("Account"))
 
@@ -200,7 +299,7 @@ class MainActivityTest {
 
     @Test
     fun logTabShowsEntriesAndClear() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         AppLog.log(activity, "hello-log-line")
         activity.refreshAll()
@@ -215,9 +314,8 @@ class MainActivityTest {
 
     @Test
     fun subscriptionParsedInfoShowsOnDashboard() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
-        activity.token = "abcd1234efgh"
         val info = ServiceInfoParser.parsePortal(
             "<div class=\"stat\"><span>مصرف این دوره</span><b>42%</b><i>از 50.0 GB</i></div>" +
                 "<div class=\"stat\"><span>ترافیک باقی‌مانده</span><b>29.1 GB</b><i>دانلود 15.5 GB · آپلود 5.5 GB</i></div>" +
@@ -239,7 +337,7 @@ class MainActivityTest {
 
     @Test
     fun runningTunnelStateShowsOnDashboardAndConnection() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         VpnStatus.running = true
         VpnStatus.transport = "doh"
@@ -249,7 +347,7 @@ class MainActivityTest {
             var texts = allTexts(activity)
             assertTrue("on headline missing: $texts", texts.contains("DNS فعال است"))
             assertTrue("power should offer turn off: $texts", texts.contains("خاموش کردن"))
-            clickText(activity, "اتصال")
+            clickDesc(activity, "اتصال")
             texts = allTexts(activity)
             assertTrue("connection on state missing: $texts", texts.contains("DoH (HTTPS)"))
             assertTrue("tunnel on missing: $texts", texts.contains("روشن"))
@@ -262,7 +360,7 @@ class MainActivityTest {
 
     @Test
     fun serverInfoTextSurvivesEnglishAndHasNoPlusHost() {
-        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val controller = buildShell()
         val activity = controller.get()
         activity.setLanguage(false)
         activity.setTab(1)

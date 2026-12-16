@@ -49,7 +49,25 @@ object Strings {
     fun announcedRejected(code: Int) = T("پنل این لینک را نپذیرفت (کد $code).", "The panel did not accept this link (code $code).")
     val announcedNoIp get() = T("آدرس عمومی فعلی پیدا نشد.", "Could not find the current public IP.")
     val announcedNoPanel get() = T("به پنل وصل نشد.", "Could not reach the panel.")
-    val tokenMissing get() = T("توکن را اول در تنظیمات بگذارید.", "Set your token in Settings first.")
+    val tokenMissing get() = T("اول حسابتان را اضافه کنید.", "Add your account first.")
+
+    // --- onboarding / account gate (first run: link first, then the app) ---
+    val welcomeTitle get() = T("به آتلان‌برکر خوش آمدید", "Welcome to Atlan Breaker")
+    val welcomeBody get() = T("برای شروع، حساب کاربری خود را اضافه کنید.", "Add your account to get started.")
+    val addAccountCta get() = T("افزودن حساب کاربری", "Add account")
+    val quit get() = T("خروج", "Quit")
+    val connectTitle get() = T("حساب خود را وصل کنید", "Connect your account")
+    val connectCaption get() = T("لینک حساب را از پنل بگیرید و اینجا بچسبانید.", "Copy your account link from the panel and paste it here.")
+    val verify get() = T("بررسی و ورود", "Verify and continue")
+    val verifying get() = T("در حال بررسی لینک…", "Checking your link…")
+    val verified get() = T("حساب تأیید شد؛ در حال ورود…", "Account verified. Opening…")
+    val back get() = T("بازگشت", "Back")
+    val addAccount get() = T("افزودن حساب", "Add account")
+    val errLinkInvalid get() = T("این لینک معتبر نیست. لینک پنل یا توکن را وارد کنید.", "This link isn't valid. Paste your panel link or token.")
+    val errNoPublicIp get() = T("آدرس عمومی اینترنت پیدا نشد. اتصال را بررسی و دوباره تلاش کنید.", "Couldn't find your public IP. Check your connection and try again.")
+    val errPanelRejected get() = T("پنل این لینک را نپذیرفت. درست بودن لینک را بررسی کنید.", "The panel didn't accept this link. Check that it's correct.")
+    val errPanelRetry get() = T("به پنل وصل نشد. اتصال را بررسی و دوباره تلاش کنید.", "Couldn't reach the panel. Check your connection and try again.")
+    val errNotSeen get() = T("پنل پاسخ داد ولی IP ثبت نشد؛ دوباره تلاش کنید.", "The panel replied but the IP was not registered. Try again.")
 
     // --- subscription card ---
     val subTitle get() = T("اشتراک من", "My subscription")
@@ -133,7 +151,7 @@ object Strings {
     val setBehaviorTitle get() = T("رفتار", "Behavior")
     val autoConnect get() = T("اتصال خودکار هنگام اجرا", "Auto-connect on launch")
     val aboutTitle get() = T("درباره", "About")
-    val version get() = T("نسخه ۰.۲.۰", "Version 0.2.0")
+    val version get() = T("نسخه ۰.۳.۰", "Version 0.3.0")
     val aboutBody get() = T(
         "DNS آتلان برای اندروید — فقط کوئری‌های DNS از تونل عبور می‌کنند.",
         "Atlan DNS for Android — only DNS queries go through the tunnel."

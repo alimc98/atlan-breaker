@@ -1,5 +1,6 @@
 package ir.atlanbr.dns
 
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +13,7 @@ class DashboardPage(private val a: MainActivity) {
 
     val view: View
 
+    private val dot: View
     private val headline: TextView
     private val detail: TextView
     private val powerBtn: TextView
@@ -21,6 +23,7 @@ class DashboardPage(private val a: MainActivity) {
     private val subRefreshBtn: TextView
     private val subBadge: TextView
     private val subMessage: TextView
+    private val subAddBtn: TextView
     private val subRemain: Ui.KvRow
     private val subUsage: Ui.KvRow
     private val subReq: Ui.KvRow
@@ -49,7 +52,16 @@ class DashboardPage(private val a: MainActivity) {
         val hero = Ui.card(a)
         headline = Ui.text(a, Strings.heroOff, 21f, 700, p.text)
         detail = Ui.text(a, Strings.heroOffHint, 13f, 400, p.text2)
-        hero.inner.addView(headline)
+        dot = View(a).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+            visibility = View.GONE
+        }
+        val headRow = Ui.row(a)
+        val dotLp = LinearLayout.LayoutParams(Theme.dp(a, 10), Theme.dp(a, 10))
+        dotLp.marginEnd = Theme.dp(a, 9)
+        headRow.addView(dot, dotLp)
+        headRow.addView(headline, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        hero.inner.addView(headRow)
         hero.inner.addView(detail, Ui.matchParams().withTop(a, 6))
 
         val ipRow = Ui.row(a)
@@ -78,6 +90,11 @@ class DashboardPage(private val a: MainActivity) {
         sub.inner.addView(subBadge)
         subMessage = Ui.text(a, Strings.subNoToken, 13f, 400, p.text2)
         sub.inner.addView(subMessage, Ui.matchParams().withTop(a, 8))
+        subAddBtn = Ui.button(a, Strings.addAccount, Ui.PRIMARY, small = true) { a.showAddAccount() }
+        subAddBtn.visibility = View.GONE
+        val lpAdd = Ui.wrapParams().withTop(a, 10)
+        lpAdd.gravity = Gravity.START
+        sub.inner.addView(subAddBtn, lpAdd)
         subRemain = Ui.kvRow(a, sub.inner, Strings.remainingTraffic)
         subUsage = Ui.kvRow(a, sub.inner, Strings.usage)
         subReq = Ui.kvRow(a, sub.inner, Strings.dailyRequests)
@@ -117,34 +134,56 @@ class DashboardPage(private val a: MainActivity) {
         val running = VpnStatus.running
         val busy = a.working
         val detailColor: Int
+        val headlineText: String
+        val detailText: String
+        val powerText: String
         when {
             busy && a.statusKind == "working" -> {
-                headline.text = Strings.heroBusy
-                detail.text = a.statusDetail.ifEmpty { Strings.powerBusy }
-                powerBtn.text = Strings.powerBusy
+                headlineText = Strings.heroBusy
+                detailText = a.statusDetail.ifEmpty { Strings.powerBusy }
+                powerText = Strings.powerBusy
                 detailColor = p.accentText
             }
             busy -> {
-                headline.text = if (running) Strings.heroOn else Strings.heroOff
-                detail.text = if (running) a.statusDetail.ifEmpty { Strings.dnsOkDetail } else Strings.heroOffHint
-                powerBtn.text = if (running) Strings.powerOff else Strings.powerOn
+                headlineText = if (running) Strings.heroOn else Strings.heroOff
+                detailText = if (running) a.statusDetail.ifEmpty { Strings.dnsOkDetail } else Strings.heroOffHint
+                powerText = if (running) Strings.powerOff else Strings.powerOn
                 detailColor = p.text2
             }
             running -> {
-                headline.text = Strings.heroOn
-                detail.text = a.statusDetail.ifEmpty { Strings.dnsOkDetail }
-                powerBtn.text = Strings.powerOff
+                headlineText = Strings.heroOn
+                detailText = a.statusDetail.ifEmpty { Strings.dnsOkDetail }
+                powerText = Strings.powerOff
                 detailColor = if (a.statusKind == "onWarn") p.warn else p.text2
             }
             else -> {
-                headline.text = Strings.heroOff
-                detail.text = Strings.heroOffHint
-                powerBtn.text = Strings.powerOn
+                headlineText = Strings.heroOff
+                detailText = Strings.heroOffHint
+                powerText = Strings.powerOn
                 detailColor = p.text2
             }
         }
+        Anim.setAnimated(headline, headlineText)
+        Anim.setAnimated(detail, detailText)
+        powerBtn.text = powerText
         detail.setTextColor(detailColor)
         Ui.setEnabled(powerBtn, !busy)
+
+        // breathing dot while the tunnel is up / being started
+        val workingBusy = busy && a.statusKind == "working"
+        val showDot = running || workingBusy
+        dot.visibility = if (showDot) View.VISIBLE else View.GONE
+        if (showDot) {
+            val dotColor = when {
+                workingBusy -> p.accentText
+                a.statusKind == "onWarn" -> p.warn
+                else -> p.ok
+            }
+            (dot.background as? GradientDrawable)?.setColor(dotColor)
+            Anim.pulse(dot, true)
+        } else {
+            Anim.pulse(dot, false)
+        }
 
         regBtn.text = if (a.regResult == Strings.registerBusy) Strings.registerBusy else Strings.registerIp
         Ui.setEnabled(regBtn, !busy)
@@ -175,6 +214,7 @@ class DashboardPage(private val a: MainActivity) {
         subRefreshBtn.visibility = if (hasToken) View.VISIBLE else View.GONE
         subRefreshBtn.text = if (a.serviceLoading) Strings.subRefreshing else Strings.subRefresh
         Ui.setEnabled(subRefreshBtn, !a.serviceLoading)
+        subAddBtn.visibility = if (hasToken) View.GONE else View.VISIBLE
 
         val rows = listOf(subRemain, subUsage, subReq, subExpiry, subDownUp)
         if (si != null && hasToken && si.hasData) {

@@ -1,20 +1,27 @@
 package ir.atlanbr.dns
 
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.BufferedReader
@@ -69,11 +76,22 @@ class MainActivity : Activity() {
     private var settings: SettingsPage? = null
     private var logPage: LogPage? = null
 
+    // ---- onboarding / account gate state ----
+    /** 0 welcome, 1 link entry, 2 verifying/verified */
+    private var gateStep = 0
+    private var gateBusy = false
+    private var gateError = ""
+    private var gateInput = ""
+    /** True when the gate was opened from inside the shell ("add account"). */
+    private var gateFromShell = false
+    private var gateReturnTab = 0
+
     private val handler = Handler(Looper.getMainLooper())
     private var resumed = false
     private var ticks = 0
     private var pingBusy = false
     private var autoConnectTried = false
+    private val isRobolectric: Boolean get() = android.os.Build.FINGERPRINT == "robolectric"
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -91,7 +109,20 @@ class MainActivity : Activity() {
         token = prefs.getString("token", "") ?: ""
         currentTab = (savedInstanceState?.getInt(KEY_TAB, prefs.getInt(KEY_TAB, 0)) ?: prefs.getInt(KEY_TAB, 0)).coerceIn(0, 3)
         AppLog.log(this, "app opened")
-        buildUi()
+        if (token.length >= 8) {
+            buildUi()
+        } else {
+            // First run (or last account removed): the app asks for the
+            // account link first and only enters the shell after the panel
+            // accepted it, like the Windows onboarding gate.
+            gateFromShell = false
+            gateStep = 0
+            gateBusy = false
+            gateError = ""
+            gateInput = ""
+            AppLog.log(this, "onboarding shown")
+            buildGate()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -143,16 +174,24 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                contentDescription = label
                 setPadding(0, Theme.dp(this@MainActivity, 8), 0, Theme.dp(this@MainActivity, 8))
                 setOnClickListener { setTab(index) }
+                Anim.press(this)
             }
+            val iconSize = if (iconRes == R.drawable.ic_connection) 26 else 24
             val icon = ImageView(this).apply {
                 setImageResource(iconRes)
-                layoutParams = LinearLayout.LayoutParams(Theme.dp(this@MainActivity, 24), Theme.dp(this@MainActivity, 24))
+                layoutParams = LinearLayout.LayoutParams(Theme.dp(this@MainActivity, iconSize), Theme.dp(this@MainActivity, iconSize))
+                contentDescription = label
             }
             item.addView(icon)
-            val text = Ui.text(this, label, 11f, 500, p.text2, Gravity.CENTER)
-            item.addView(text, Ui.wrapParams().withTop(this@MainActivity, 3))
+            if (iconRes != R.drawable.ic_connection) {
+                // Connection is an icon-only item (a link glyph), the other
+                // tabs pair the icon with a short label.
+                val text = Ui.text(this, label, 11f, 500, p.text2, Gravity.CENTER)
+                item.addView(text, Ui.wrapParams().withTop(this@MainActivity, 3))
+            }
             bar.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             navItems.add(item)
         }
@@ -161,6 +200,288 @@ class MainActivity : Activity() {
         setContentView(root)
         applyTab()
         refreshAll()
+        Anim.stagger(pages[currentTab])
+    }
+
+    // ---- onboarding / account gate ----
+    // First run: no token saved, so the app never shows the shell until the
+    // panel accepted an account link (welcome -> link -> verify -> enter),
+    // matching the Windows onboarding. The same link step doubles as "add
+    // account" from inside the shell, with Back returning to where the user
+    // was.
+
+    private fun buildGate() {
+        Theme.apply(this)
+        @Suppress("DEPRECATION")
+        window.decorView.layoutDirection = if (Strings.isFa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        val p = Theme.p
+        val root = FrameLayout(this).apply { setBackgroundColor(p.bg) }
+        val scroll = ScrollView(this)
+        val col = Ui.column(this, 24, 24)
+        col.gravity = Gravity.CENTER_HORIZONTAL
+
+        // brand badge
+        val badge = FrameLayout(this)
+        badge.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = Theme.dp(this@MainActivity, 20).toFloat()
+            setColor(p.accentWeak)
+        }
+        val badgeIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_connection)
+            setColorFilter(p.accentText)
+        }
+        badge.addView(badgeIcon, FrameLayout.LayoutParams(
+            Theme.dp(this@MainActivity, 34), Theme.dp(this@MainActivity, 34), Gravity.CENTER))
+        col.addView(badge, LinearLayout.LayoutParams(
+            Theme.dp(this@MainActivity, 76), Theme.dp(this@MainActivity, 76)).also {
+            it.topMargin = Theme.dp(this@MainActivity, 36)
+            it.gravity = Gravity.CENTER_HORIZONTAL
+        })
+        col.addView(Ui.text(this, Strings.appName, 22f, 700, p.text, Gravity.CENTER).also {
+            it.layoutParams = Ui.matchParams().withTop(this@MainActivity, 14)
+        })
+        col.addView(Ui.text(this, Strings.tagline, 10f, 600, p.accentText, Gravity.CENTER).also {
+            it.letterSpacing = 0.12f
+            it.layoutParams = Ui.matchParams().withTop(this@MainActivity, 4)
+        })
+
+        when (gateStep) {
+            0 -> buildGateWelcome(col)
+            1 -> buildGateLink(col)
+            else -> buildGateVerifying(col)
+        }
+        scroll.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        Anim.stagger(root)
+    }
+
+    private fun buildGateWelcome(col: LinearLayout) {
+        val p = Theme.p
+        col.addView(Ui.text(this, Strings.welcomeTitle, 23f, 700, p.text, Gravity.CENTER).also {
+            it.layoutParams = Ui.matchParams().withTop(this, 46)
+        })
+        col.addView(Ui.text(this, Strings.welcomeBody, 14f, 400, p.text2, Gravity.CENTER).also {
+            it.layoutParams = Ui.matchParams().withTop(this, 10)
+        })
+        val add = Ui.button(this, Strings.addAccountCta, Ui.PRIMARY) {
+            gateStep = 1
+            gateError = ""
+            buildGate()
+        }
+        add.setPadding(Theme.dp(this, 18), Theme.dp(this, 16), Theme.dp(this, 18), Theme.dp(this, 16))
+        col.addView(add, Ui.matchParams().withTop(this, 34))
+        val quit = Ui.button(this, Strings.quit, Ui.GHOST) {
+            if (gateFromShell) exitGateToShell() else finish()
+        }
+        val lpQuit = Ui.wrapParams().withTop(this, 10)
+        lpQuit.gravity = Gravity.CENTER_HORIZONTAL
+        col.addView(quit, lpQuit)
+    }
+
+    private fun buildGateLink(col: LinearLayout) {
+        val p = Theme.p
+        val back = Ui.button(this, Strings.back, Ui.GHOST, small = true) {
+            if (gateBusy) return@button
+            if (gateFromShell) {
+                exitGateToShell()
+            } else {
+                gateStep = 0
+                gateError = ""
+                buildGate()
+            }
+        }
+        Ui.setEnabled(back, !gateBusy)
+        val lpBack = Ui.wrapParams().withTop(this, 10)
+        lpBack.gravity = Gravity.START
+        col.addView(back, lpBack)
+
+        col.addView(Ui.text(this, Strings.connectTitle, 23f, 700, p.text, Gravity.CENTER).also {
+            it.layoutParams = Ui.matchParams().withTop(this, 18)
+        })
+        col.addView(Ui.text(this, Strings.connectCaption, 13f, 400, p.text2, Gravity.CENTER).also {
+            it.layoutParams = Ui.matchParams().withTop(this, 8)
+        })
+
+        val field = EditText(this).apply {
+            typeface = Theme.typeface(this@MainActivity, 400)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(p.text)
+            setHintTextColor(p.text2)
+            hint = Strings.tokenHint
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            background = Theme.rounded(this@MainActivity, p.field, 12f, p.stroke)
+            setPadding(Theme.dp(this@MainActivity, 12), Theme.dp(this@MainActivity, 13), Theme.dp(this@MainActivity, 12), Theme.dp(this@MainActivity, 13))
+            includeFontPadding = false
+            isEnabled = !gateBusy
+            setText(gateInput)
+            setSelection(text.length)
+        }
+        field.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitGate(field)
+                true
+            } else false
+        }
+        col.addView(field, Ui.matchParams().withTop(this, 22))
+
+        val row = Ui.row(this)
+        val paste = Ui.button(this, Strings.paste, Ui.SECONDARY, small = true) { pasteGate(field) }
+        Ui.setEnabled(paste, !gateBusy)
+        val verify = Ui.button(this, if (gateBusy) Strings.verifying else Strings.verify, Ui.PRIMARY, small = true) { submitGate(field) }
+        Ui.setEnabled(verify, !gateBusy)
+        row.addView(paste)
+        val lpVerify = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        lpVerify.marginStart = Theme.dp(this, 8)
+        row.addView(verify, lpVerify)
+        col.addView(row, Ui.matchParams().withTop(this, 12))
+
+        if (gateError.isNotEmpty()) {
+            col.addView(Ui.text(this, gateError, 13f, 500, p.err, Gravity.CENTER).also {
+                it.setLineSpacing(Theme.dp(this, 3).toFloat(), 1f)
+                it.layoutParams = Ui.matchParams().withTop(this, 14)
+            })
+        }
+        if (gateBusy) {
+            val spinner = ProgressBar(this).apply { isIndeterminate = true }
+            col.addView(spinner, LinearLayout.LayoutParams(
+                Theme.dp(this, 28), Theme.dp(this, 28)).also {
+                it.topMargin = Theme.dp(this, 16)
+                it.gravity = Gravity.CENTER_HORIZONTAL
+            })
+        }
+    }
+
+    private fun buildGateVerifying(col: LinearLayout) {
+        val p = Theme.p
+        val ring = ProgressBar(this).apply { isIndeterminate = true }
+        col.addView(ring, LinearLayout.LayoutParams(
+            Theme.dp(this, 44), Theme.dp(this, 44)).also {
+            it.topMargin = Theme.dp(this, 64)
+            it.gravity = Gravity.CENTER_HORIZONTAL
+        })
+        col.addView(Ui.text(this, Strings.verified, 16f, 600, p.text, Gravity.CENTER).also {
+            it.layoutParams = Ui.matchParams().withTop(this, 18)
+        })
+    }
+
+    private fun pasteGate(field: EditText) {
+        val text = try {
+            val cm = getSystemService(ClipboardManager::class.java)
+            val clip = cm?.primaryClip
+            if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this)?.toString() else null
+        } catch (_: Exception) {
+            null
+        }
+        if (text.isNullOrBlank()) {
+            gateError = Strings.clipboardEmpty
+            gateInput = field.text?.toString() ?: ""
+            buildGate()
+            return
+        }
+        gateError = ""
+        field.setText(text.trim())
+        field.setSelection(field.text.length)
+    }
+
+    private fun submitGate(field: EditText) {
+        if (gateBusy) return
+        gateInput = field.text?.toString() ?: ""
+        val tok = TokenParser.parseToken(gateInput)
+        if (tok == null || tok.length < 8) {
+            gateError = Strings.errLinkInvalid
+            buildGate()
+            return
+        }
+        gateBusy = true
+        gateError = ""
+        buildGate()
+        AppLog.log(this, "verify link")
+        val errNoIp = Strings.errNoPublicIp
+        val errRetry = Strings.errPanelRetry
+        val errRejected = Strings.errPanelRejected
+        val errNotSeen = Strings.errNotSeen
+        Thread {
+            val ip = PublicIpProbe.probe { url -> fetchText(url, 6000) }
+            var ok = false
+            var msg = ""
+            if (ip == null) {
+                msg = errNoIp
+            } else {
+                publicIp = ip
+                val page = fetchPage("https://$PANEL_HOST/ddns/$tok", 15000)
+                if (page == null) msg = errRetry
+                else if (page.first !in 200..299) msg = errRejected
+                else if (!page.second.contains(ip)) msg = errNotSeen
+                else ok = true
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!ok) {
+                    gateBusy = false
+                    gateError = msg
+                    AppLog.log(this@MainActivity, "verify link failed: $msg")
+                    buildGate()
+                    return@runOnUiThread
+                }
+                gateBusy = false
+                gateError = ""
+                regResult = Strings.announcedOk(ip!!)
+                regOk = true
+                gateStep = 2
+                AppLog.log(this@MainActivity, "link verified")
+                saveToken(tok) // persists token, logs, fetches portal subscription info
+                buildGate()
+                handler.postDelayed({
+                    if (!isFinishing && !isDestroyed && gateStep == 2) {
+                        gateStep = 0
+                        gateInput = ""
+                        gateBusy = false
+                        gateError = ""
+                        enterShellAfterGate()
+                    }
+                }, 900)
+            }
+        }.start()
+    }
+
+    private fun enterShellAfterGate() {
+        if (VpnStatus.running && statusKind == "idle") {
+            statusKind = "on"
+            statusDetail = Strings.dnsOkDetail
+        }
+        currentTab = if (gateFromShell) gateReturnTab else 0
+        gateFromShell = false
+        buildUi()
+        if (!autoConnectTried) {
+            autoConnectTried = true
+            maybeAutoConnect()
+        }
+    }
+
+    private fun exitGateToShell() {
+        gateStep = 1
+        gateBusy = false
+        gateError = ""
+        gateInput = ""
+        gateFromShell = false
+        currentTab = gateReturnTab
+        buildUi()
+    }
+
+    /** Opens the link-entry gate from inside the shell (add another account). */
+    fun showAddAccount() {
+        gateFromShell = true
+        gateReturnTab = currentTab
+        gateStep = 1
+        gateBusy = false
+        gateError = ""
+        gateInput = ""
+        AppLog.log(this, "add account opened")
+        buildGate()
     }
 
     private fun applyTab() {
@@ -170,21 +491,37 @@ class MainActivity : Activity() {
             val item = navItems[i]
             val selected = i == currentTab
             val color = if (selected) p.accentText else p.text2
-            (item.getChildAt(0) as ImageView).setColorFilter(color)
-            val label = item.getChildAt(1) as TextView
-            label.setTextColor(color)
-            label.typeface = Theme.typeface(this, if (selected) 700 else 500)
+            val icon = item.getChildAt(0) as ImageView
+            icon.setColorFilter(color)
+            if (item.childCount > 1) {
+                val label = item.getChildAt(1) as TextView
+                label.setTextColor(color)
+                label.typeface = Theme.typeface(this, if (selected) 700 else 500)
+            }
             item.background = if (selected) Theme.rounded(this, p.accentWeak, 12f) else null
+            if (selected && Anim.enabled(this)) {
+                icon.animate().cancel()
+                icon.scaleX = 0.8f
+                icon.scaleY = 0.8f
+                icon.animate().scaleX(1f).scaleY(1f).setDuration(220)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).start()
+            } else {
+                icon.animate().cancel()
+                icon.scaleX = 1f
+                icon.scaleY = 1f
+            }
         }
     }
 
     /** Switches the visible tab (bottom nav). Persisted as last_tab. */
     fun setTab(index: Int) {
         if (index !in pages.indices) return
+        val changed = index != currentTab
         currentTab = index
         prefs.edit().putInt(KEY_TAB, index).apply()
         applyTab()
         refreshAll()
+        if (changed) Anim.pageIn(pages[index])
     }
 
     fun refreshAll() {
@@ -212,7 +549,9 @@ class MainActivity : Activity() {
             autoConnectTried = true
             maybeAutoConnect()
         }
-        if (token.length >= 8 && (serviceInfo == null || System.currentTimeMillis() - serviceFetchedAt > SERVICE_TTL_MS)) {
+        if (pages.isNotEmpty() && token.length >= 8 &&
+            (serviceInfo == null || System.currentTimeMillis() - serviceFetchedAt > SERVICE_TTL_MS)
+        ) {
             fetchService(false)
         }
         measurePingAsync()
@@ -248,6 +587,7 @@ class MainActivity : Activity() {
 
     private fun maybeAutoConnect() {
         if (VpnStatus.running || working) return
+        if (token.length < 8) return
         if (prefs.getString("auto_connect", "0") != "1") return
         val intent = VpnService.prepare(this)
         if (intent == null) {
@@ -466,7 +806,7 @@ class MainActivity : Activity() {
 
     private fun measurePingAsync() {
         if (pingBusy || !resumed) return
-        if (android.os.Build.FINGERPRINT == "robolectric") return // unit tests: no network
+        if (isRobolectric) return // unit tests: no network
         pingBusy = true
         Thread {
             var ms = -1
@@ -509,6 +849,7 @@ class MainActivity : Activity() {
             serviceError = ""
             return
         }
+        if (isRobolectric) return // unit tests: no network
         if (serviceLoading) return
         val now = System.currentTimeMillis()
         if (!force && serviceInfo != null && now - serviceFetchedAt < SERVICE_TTL_MS) return

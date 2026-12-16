@@ -7,4 +7,5 @@ web/node_modules/
 internal/webui/dist/*
 src/**/bin/
 src/**/obj/
+apps/android/keystore.properties
 !internal/webui/dist/.gitkeep

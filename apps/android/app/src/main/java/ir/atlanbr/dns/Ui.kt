@@ -114,6 +114,7 @@ object Ui {
             isClickable = true
             isFocusable = true
             onClick?.let { setOnClickListener { it() } }
+            Anim.press(this)
         }
     }
 
