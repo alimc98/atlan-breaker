@@ -97,6 +97,10 @@ class MainActivity : Activity() {
             }
         }
         addButton(root, "خاموش کردن") {
+            // Ask the service itself to close the tunnel first: the system
+            // keeps a VpnService bound while its tunnel is up, so a bare
+            // stopService would not destroy it.
+            startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
             stopService(Intent(this, DnsVpnService::class.java))
             status.text = "وضعیت: خاموش"
         }
