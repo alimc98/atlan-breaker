@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png"
         Width="404" Height="680"
         ResizeMode="NoResize"
         WindowBackdropType="Mica"
@@ -92,7 +93,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker" ShowMaximize="False" ShowMinimize="True" />
+        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png" ShowMaximize="False" ShowMinimize="True" />
 
         <!-- Header: logo + name/host + gear + theme toggle -->
         <Border Grid.Row="1" Background="{DynamicResource ABSide}" BorderBrush="{DynamicResource ABStrokeStrong}" BorderThickness="0,0,0,1">

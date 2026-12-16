@@ -22,20 +22,20 @@ namespace AtlanBreaker.Linux.Services
         public static string Connection { get { return T("اتصال", "Connection"); } }
         public static string Settings { get { return T("تنظیمات", "Settings"); } }
         public static string Log { get { return T("لاگ", "Log"); } }
-        public static string PowerOnText { get { return T("روشن کردن DNS آتلان", "Turn on Atlan DNS"); } }
+        public static string PowerOnText { get { return T("روشن کردن DNS Atlan Breaker", "Turn on Atlan Breaker DNS"); } }
         public static string PowerOffText { get { return T("خاموش کردن (بازنشانی DNS قبلی)", "Turn off (restore previous DNS)"); } }
-        public static string Connected { get { return T("متصل — DNS آتلان فعال است", "Connected — Atlan DNS active"); } }
-        public static string Disconnected { get { return T("قطع — DNS آتلان فعال نیست", "Disconnected — Atlan DNS not active"); } }
+        public static string Connected { get { return T("متصل — DNS Atlan Breaker فعال است", "Connected — Atlan Breaker DNS active"); } }
+        public static string Disconnected { get { return T("قطع — DNS Atlan Breaker فعال نیست", "Disconnected — Atlan Breaker DNS not active"); } }
         public static string ServerLabel { get { return T("سرور DNS", "DNS server"); } }
         public static string PingLabel { get { return T("پینگ", "Ping"); } }
         public static string NoReply { get { return T("پاسخی نیامد", "no reply"); } }
         public static string AdminHint { get { return T("برای تغییر DNS، برنامه را با دسترسی مدیر (pkexec) اجرا کنید.", "Run the app as administrator (pkexec) to change DNS."); } }
-        public static string PanelDns { get { return T("DNS آتلان‌برکر", "AtlanBreaker DNS"); } }
+        public static string PanelDns { get { return T("DNS Atlan Breaker", "Atlan Breaker DNS"); } }
         public static string DirectDns { get { return T("DNS مستقیم", "Direct DNS"); } }
         public static string NoDns { get { return T("بدون DNS (پیش‌فرض سیستم)", "No DNS (system default)"); } }
         public static string NoAdapters { get { return T("آداپتور شبکه‌ای پیدا نشد", "No network adapter found"); } }
-        public static string ConnViaPanel { get { return T("حل نام‌ها از طریق DNS آتلان‌برکر انجام می‌شود", "Name resolution goes through AtlanBreaker DNS"); } }
-        public static string ConnDirectOnly { get { return T("DNS آتلان‌برکر روی هیچ آداپتوری فعال نیست", "AtlanBreaker DNS is not active on any adapter"); } }
+        public static string ConnViaPanel { get { return T("حل نام‌ها از طریق DNS Atlan Breaker انجام می‌شود", "Name resolution goes through Atlan Breaker DNS"); } }
+        public static string ConnDirectOnly { get { return T("DNS Atlan Breaker روی هیچ آداپتوری فعال نیست", "Atlan Breaker DNS is not active on any adapter"); } }
         public static string AccountsTitle { get { return T("حساب‌ها", "Accounts"); } }
         public static string PasteLinkHint { get { return T("لینک پنل یا توکن را اینجا بچسبانید", "Paste the panel link or token here"); } }
         public static string AddAccount { get { return T("افزودن", "Add"); } }

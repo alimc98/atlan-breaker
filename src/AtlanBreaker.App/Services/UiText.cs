@@ -81,11 +81,11 @@ public static class UiText
     public static string Connection { get { return IsFa ? "اتصال" : "Connection"; } }
     public static string Log { get { return IsFa ? "لاگ" : "Log"; } }
     public static string WindowMode { get { return IsFa ? "حالت پنجره" : "Window mode"; } }
-    public static string PanelDns { get { return IsFa ? "DNS آتلان‌برکر" : "AtlanBreaker DNS"; } }
+    public static string PanelDns { get { return IsFa ? "DNS Atlan Breaker" : "Atlan Breaker DNS"; } }
     public static string DirectDns { get { return IsFa ? "DNS مستقیم" : "Direct DNS"; } }
     public static string NoDns { get { return IsFa ? "بدون DNS (پیش‌فرض سیستم)" : "No DNS (system default)"; } }
-    public static string ConnViaPanel { get { return IsFa ? "حل نام‌ها از طریق DNS آتلان‌برکر انجام می‌شود" : "Name resolution goes through AtlanBreaker DNS"; } }
-    public static string ConnDirectOnly { get { return IsFa ? "DNS آتلان‌برکر روی هیچ آداپتوری فعال نیست" : "AtlanBreaker DNS is not active on any adapter"; } }
+    public static string ConnViaPanel { get { return IsFa ? "حل نام‌ها از طریق DNS Atlan Breaker انجام می‌شود" : "Name resolution goes through Atlan Breaker DNS"; } }
+    public static string ConnDirectOnly { get { return IsFa ? "DNS Atlan Breaker روی هیچ آداپتوری فعال نیست" : "Atlan Breaker DNS is not active on any adapter"; } }
     public static string NoAdaptersText { get { return IsFa ? "آداپتور شبکه‌ای پیدا نشد" : "No network adapter found"; } }
     public static string LogRefresh { get { return IsFa ? "بازخوانی" : "Refresh"; } }
     public static string LogCopy { get { return IsFa ? "کپی" : "Copy"; } }
@@ -111,7 +111,7 @@ public static class UiText
             sb.Append(c >= '0' && c <= '9' ? "۰۱۲۳۴۵۶۷۸۹"[c - '0'] : c);
         return sb.ToString();
     }
-    public static string VersionText { get { return "v2.2"; } }
+    public static string VersionText { get { return "v2.3"; } }
     public static string Exit { get { return IsFa ? "خروج" : "Exit"; } }
     public static string ChartMax { get { return IsFa ? "بیشترین" : "max"; } }
     public static string ServiceTitle { get { return IsFa ? "سرویس من" : "My service"; } }

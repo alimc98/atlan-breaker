@@ -188,11 +188,11 @@ class DnsVpnService : VpnService() {
     private fun startForegroundServiceNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         manager?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "آتلان‌برکر", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, "Atlan Breaker", NotificationManager.IMPORTANCE_LOW)
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("آتلان‌برکر روشن است")
+            .setContentTitle("Atlan Breaker is on")
             .setContentText("فقط کوئری‌های DNS از تونل عبور می‌کنند")
             .setOngoing(true)
             .build()

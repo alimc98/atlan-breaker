@@ -4,6 +4,7 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:svc="clr-namespace:AtlanBreaker.App.Services"
         Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png"
         Width="1112" Height="792"
         MinWidth="900" MinHeight="700"
         WindowBackdropType="Mica"
@@ -119,7 +120,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker" ShowMaximize="False" ShowMinimize="True" />
+        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png" ShowMaximize="False" ShowMinimize="True" />
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>

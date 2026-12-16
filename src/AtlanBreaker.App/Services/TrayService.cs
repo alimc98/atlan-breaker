@@ -52,7 +52,7 @@ namespace AtlanBreaker.App.Services
             tray = new TaskbarIcon();
             try
             {
-                tray.IconSource = new BitmapImage(new Uri("pack://application:,,,/Assets/emblem-on-dark.png"));
+                tray.IconSource = new BitmapImage(new Uri("pack://application:,,,/Assets/app.ico"));
             }
             catch { }
             tray.ToolTipText = "Atlan Breaker";

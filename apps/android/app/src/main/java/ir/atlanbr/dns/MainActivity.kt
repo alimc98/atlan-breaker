@@ -186,12 +186,10 @@ class MainActivity : Activity() {
                 contentDescription = label
             }
             item.addView(icon)
-            if (iconRes != R.drawable.ic_connection) {
-                // Connection is an icon-only item (a link glyph), the other
-                // tabs pair the icon with a short label.
-                val text = Ui.text(this, label, 11f, 500, p.text2, Gravity.CENTER)
-                item.addView(text, Ui.wrapParams().withTop(this@MainActivity, 3))
-            }
+            // Every tab pairs its icon with a label, so the user can tell
+            // what each button does (the connection tab used to be icon-only).
+            val text = Ui.text(this, label, 11f, 500, p.text2, Gravity.CENTER)
+            item.addView(text, Ui.wrapParams().withTop(this@MainActivity, 3))
             bar.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             navItems.add(item)
         }

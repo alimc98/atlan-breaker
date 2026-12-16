@@ -14,7 +14,7 @@ object Strings {
     fun num(s: String): String = Fmt.faDigits(s, isFa)
 
     // --- shell ---
-    val appName get() = T("آتلان‌برکر", "Atlan Breaker")
+    val appName get() = "Atlan Breaker"
     val tagline get() = "BREAK THE LIMITS"
     val tabDashboard get() = T("داشبورد", "Dashboard")
     val tabConnection get() = T("اتصال", "Connection")
@@ -52,7 +52,7 @@ object Strings {
     val tokenMissing get() = T("اول حسابتان را اضافه کنید.", "Add your account first.")
 
     // --- onboarding / account gate (first run: link first, then the app) ---
-    val welcomeTitle get() = T("به آتلان‌برکر خوش آمدید", "Welcome to Atlan Breaker")
+    val welcomeTitle get() = T("به Atlan Breaker خوش آمدید", "Welcome to Atlan Breaker")
     val welcomeBody get() = T("برای شروع، حساب کاربری خود را اضافه کنید.", "Add your account to get started.")
     val addAccountCta get() = T("افزودن حساب کاربری", "Add account")
     val quit get() = T("خروج", "Quit")
@@ -153,7 +153,7 @@ object Strings {
     val aboutTitle get() = T("درباره", "About")
     val version get() = T("نسخه ۰.۳.۰", "Version 0.3.0")
     val aboutBody get() = T(
-        "DNS آتلان برای اندروید — فقط کوئری‌های DNS از تونل عبور می‌کنند.",
+        "Atlan Breaker DNS for Android — only DNS queries go through the tunnel.",
         "Atlan DNS for Android — only DNS queries go through the tunnel."
     )
 

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png"
         Width="360" Height="200"
         ResizeMode="NoResize"
         WindowBackdropType="Mica"
@@ -14,7 +15,8 @@
             <RowDefinition Height="40" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker" ShowMaximize="False" ShowMinimize="False" />
+        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png" ShowMaximize="False" ShowMinimize="False" />
         <Grid Grid.Row="1" Margin="20,8,20,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="40" />

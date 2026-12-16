@@ -112,7 +112,7 @@ class MainActivityTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         var texts = allTexts(activity)
-        assertTrue("welcome title missing: $texts", texts.contains("به آتلان‌برکر خوش آمدید"))
+        assertTrue("welcome title missing: $texts", texts.contains("به Atlan Breaker خوش آمدید"))
         assertTrue("add-account CTA missing: $texts", texts.contains("افزودن حساب کاربری"))
         assertTrue("quit missing: $texts", texts.contains("خروج"))
         assertTrue("shell leaked before onboarding: $texts", texts.none { it == "داشبورد" || it == "روشن کردن" })
@@ -134,7 +134,7 @@ class MainActivityTest {
         // back -> welcome again
         clickText(activity, "بازگشت")
         texts = allTexts(activity)
-        assertTrue("back to welcome failed: $texts", texts.contains("به آتلان‌برکر خوش آمدید"))
+        assertTrue("back to welcome failed: $texts", texts.contains("به Atlan Breaker خوش آمدید"))
         assertFalse(activity.working)
         controller.pause().stop().destroy()
     }
@@ -168,17 +168,17 @@ class MainActivityTest {
         val controller = buildShell()
         val activity = controller.get()
         val texts = allTexts(activity)
-        assertTrue("brand missing: $texts", texts.contains("آتلان‌برکر"))
+        assertTrue("brand missing: $texts", texts.contains("Atlan Breaker"))
         assertTrue("server ip missing: $texts", texts.any { it.contains(DnsVpnService.SERVER_IP) })
         assertTrue("plus host leaked: $texts", texts.none { it.contains("plus.atlanbr.ir") })
         assertTrue("atls typo leaked: $texts", texts.none { it.contains("اطلس") })
         for (tab in listOf("داشبورد", "تنظیمات", "لاگ")) {
             assertTrue("tab label missing $tab: $texts", texts.contains(tab))
         }
-        // connection tab is an icon-only nav item
+        // every nav tab, including connection, has an icon and a visible label
         val root = activity.findViewById<View>(android.R.id.content)
-        assertNotNull("connection icon nav missing", findClickTargetDesc(root, "اتصال"))
-        assertTrue("connection word should not be a nav label: $texts", texts.none { it == "اتصال" })
+        assertNotNull("connection nav item missing", findClickTargetDesc(root, "اتصال"))
+        assertTrue("connection label missing from nav: $texts", texts.contains("اتصال"))
 
         assertEquals(0, activity.currentTab)
         assertTrue("hero headline missing: $texts", texts.contains("DNS غیرفعال است"))
@@ -271,7 +271,7 @@ class MainActivityTest {
         assertTrue("english shell missing: $texts", texts.contains("Dashboard") && texts.contains("Settings") && texts.contains("Appearance"))
         assertTrue("english settings title missing: $texts", texts.contains("Account"))
         // connection tab stays icon-only in English too: no "Connection" text in the nav
-        assertTrue("connection should stay icon-only: $texts", texts.none { it == "Connection" })
+        assertTrue("connection label missing in English nav: $texts", texts.contains("Connection"))
         clickText(activity, "Dashboard")
         texts = allTexts(activity)
         assertTrue("english hero missing: $texts", texts.contains("DNS is off") && texts.contains("Turn on"))

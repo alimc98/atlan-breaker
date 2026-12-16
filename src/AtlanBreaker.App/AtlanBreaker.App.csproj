@@ -9,6 +9,7 @@
     <AssemblyName>AtlanBreaker</AssemblyName>
     <RootNamespace>AtlanBreaker.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\Vazirmatn.ttf" />
+    <Resource Include="Assets\app-icon.png" />
+    <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\logo-on-dark.png" />
     <Resource Include="Assets\logo-on-light.png" />
     <Resource Include="Assets\emblem-on-dark.png" />
