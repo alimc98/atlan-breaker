@@ -8,8 +8,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="DNS آتلان"
+        android:label="آتلان‌برکر"
         android:supportsRtl="true"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
 
         <activity

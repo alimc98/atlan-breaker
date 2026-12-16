@@ -2,15 +2,18 @@ package ir.atlanbr.dns
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
+import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
-import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
-import android.widget.Button
-import android.widget.EditText
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -20,149 +23,213 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URL
 
 /**
- * Atlan DNS helper.
+ * Atlan Breaker (Android) — DNS helper for the Atlan panel.
  *
- * Android has no public API for an app to set the system Private DNS host,
- * so this app does two honest things instead:
+ * The activity is a four-tab shell (Dashboard, Connection, Settings, Log)
+ * over one state object. It registers the phone's current public IP with
+ * the panel (the panel only answers registered addresses) and controls
+ * [DnsVpnService], a DNS-only VPN that forwards the device's DNS queries
+ * to the panel server (UDP/53 first, DoH fallback).
  *
- * 1. It registers the phone's current public IP with the panel, so the
- *    panel accepts DNS answers for this line (the "ثبت IP" button).
- * 2. It opens a DNS-only VPN profile ([DnsVpnService]) that points the
- *    device DNS at the Atlan server while the helper is on.
- *
- * The app does not set Private DNS (DoT); the DNS-only VPN profile above
- * is the supported path, pointing at the server by IP.
+ * All UI is built programmatically on plain Android views: no extra
+ * dependency, small APK, full control over the Vazirmatn/theme tokens.
  */
 class MainActivity : Activity() {
 
-    private lateinit var status: TextView
-    private lateinit var tokenField: EditText
-    private lateinit var privateDnsWarning: TextView
+    val prefs: SharedPreferences get() = getSharedPreferences(Theme.PREFS, MODE_PRIVATE)
+
+    // ---- state shared with the pages (read in their refresh()) ----
+    var token: String = ""
+    @Volatile var publicIp: String? = null
+    @Volatile var regResult: String = ""
+    @Volatile var regOk: Boolean = false
+    @Volatile var working: Boolean = false
+    /** idle | working | on | onWarn */
+    @Volatile var statusKind: String = "idle"
+    @Volatile var statusDetail: String = ""
+    var serviceInfo: ServiceInfo? = null
+    var serviceError: String = ""
+    var serviceLoading: Boolean = false
+    var serviceFetchedAt: Long = 0L
+    @Volatile var pingMs: Int = -1
+    @Volatile var pingDone: Boolean = false
+    var currentTab: Int = 0
+
+    private lateinit var content: FrameLayout
+    private val pages = mutableListOf<View>()
+    private val navItems = mutableListOf<LinearLayout>()
+    private var dashboard: DashboardPage? = null
+    private var connection: ConnectionPage? = null
+    private var settings: SettingsPage? = null
+    private var logPage: LogPage? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var resumed = false
+    private var ticks = 0
+    private var pingBusy = false
+    private var autoConnectTried = false
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!resumed) return
+            ticks++
+            if (ticks % 6 == 0) measurePingAsync()
+            refreshAll()
+            handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Strings.isFa = prefs.getString("lang", "fa") != "en"
+        token = prefs.getString("token", "") ?: ""
+        currentTab = (savedInstanceState?.getInt(KEY_TAB, prefs.getInt(KEY_TAB, 0)) ?: prefs.getInt(KEY_TAB, 0)).coerceIn(0, 3)
+        AppLog.log(this, "app opened")
+        buildUi()
+    }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, currentTab)
+    }
+
+    // ---- UI shell ----
+
+    /** (Re)builds the whole shell. Called on create and after a language or theme change. */
+    private fun buildUi() {
+        Theme.apply(this)
+        @Suppress("DEPRECATION")
+        window.decorView.layoutDirection = if (Strings.isFa) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        val p = Theme.p
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(48, 64, 48, 64)
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(p.bg)
         }
-
-        val title = TextView(this).apply {
-            text = "DNS آتلان"
-            textSize = 26f
-            gravity = Gravity.CENTER
+        content = FrameLayout(this)
+        pages.clear()
+        dashboard = DashboardPage(this)
+        connection = ConnectionPage(this)
+        settings = SettingsPage(this)
+        logPage = LogPage(this)
+        for (page in listOf(dashboard!!.view, connection!!.view, settings!!.view, logPage!!.view)) {
+            content.addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            pages.add(page)
         }
-        root.addView(title)
+        root.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        status = TextView(this).apply {
-            text = "وضعیت: آماده"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(0, 32, 0, 32)
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bottom.addView(View(this).apply { setBackgroundColor(p.stroke) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(p.navBg)
+            setPadding(Theme.dp(this@MainActivity, 6), Theme.dp(this@MainActivity, 6), Theme.dp(this@MainActivity, 6), Theme.dp(this@MainActivity, 6))
         }
-        root.addView(status)
-
-        privateDnsWarning = TextView(this).apply {
-            textSize = 15f
-            gravity = Gravity.RIGHT
-            setTextColor(Color.rgb(0xB0, 0x3A, 0x00))
-            setPadding(0, 0, 0, 16)
-            visibility = android.view.View.GONE
-        }
-        root.addView(privateDnsWarning)
-
-        fmtNote(root, "۱) توکن حساب کاربر را بگذارید (از صفحه «حساب من» در پنل).")
-        tokenField = EditText(this).apply {
-            hint = "توکن"
-            isSingleLine = true
-        }
-        root.addView(tokenField)
-        // Restore the saved token so the user types it once.
-        val prefs = getSharedPreferences("atlan", MODE_PRIVATE)
-        tokenField.setText(prefs.getString("token", ""))
-
-        fmtNote(root, "۲) IP فعلی خط را در پنل ثبت کنید تا سرور DNS به این خط پاسخ بدهد. (قبل از روشن کردن بزنید.)")
-        addButton(root, "ثبت IP فعلی") {
-            // Accept a bare token or the full panel link; store the token.
-            val token = TokenParser.parseToken(tokenField.text.toString())
-            if (token == null || token.length < 8) {
-                say("توکن را اول بگذارید.")
-                return@addButton
+        navItems.clear()
+        val tabs = listOf(
+            Triple(R.drawable.ic_dashboard, Strings.tabDashboard, 0),
+            Triple(R.drawable.ic_connection, Strings.tabConnection, 1),
+            Triple(R.drawable.ic_settings, Strings.tabSettings, 2),
+            Triple(R.drawable.ic_log, Strings.tabLog, 3)
+        )
+        for ((iconRes, label, index) in tabs) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(0, Theme.dp(this@MainActivity, 8), 0, Theme.dp(this@MainActivity, 8))
+                setOnClickListener { setTab(index) }
             }
-            prefs.edit().putString("token", token).apply()
-            status.text = "وضعیت: در حال بررسی..."
-            Thread {
-                val result = announceIp(token)
-                runOnUiThread {
-                    status.text = "وضعیت: $result"
-                    Toast.makeText(this, result, Toast.LENGTH_LONG).show()
-                }
-            }.start()
-        }
-
-        fmtNote(root, "۳) این دکمه DNS دستگاه را از راه تونل به سرور آتلان می‌دهد.")
-        addButton(root, "روشن کردن DNS آتلان") {
-            val intent = VpnService.prepare(this)
-            if (intent != null) {
-                startActivityForResult(intent, VPN_REQUEST)
-            } else {
-                startVpn()
+            val icon = ImageView(this).apply {
+                setImageResource(iconRes)
+                layoutParams = LinearLayout.LayoutParams(Theme.dp(this@MainActivity, 24), Theme.dp(this@MainActivity, 24))
             }
+            item.addView(icon)
+            val text = Ui.text(this, label, 11f, 500, p.text2, Gravity.CENTER)
+            item.addView(text, Ui.wrapParams().withTop(this@MainActivity, 3))
+            bar.addView(item, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            navItems.add(item)
         }
-        addButton(root, "خاموش کردن") {
-            // Ask the service itself to close the tunnel first: the system
-            // keeps a VpnService bound while its tunnel is up, so a bare
-            // stopService would not destroy it.
-            startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
-            stopService(Intent(this, DnsVpnService::class.java))
-            status.text = "وضعیت: خاموش"
-        }
-
-        fmtNote(root, "آدرس DNS سرور: ${DnsVpnService.SERVER_IP}")
+        bottom.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(bottom, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         setContentView(root)
-        refreshPrivateDnsWarning()
+        applyTab()
+        refreshAll()
     }
+
+    private fun applyTab() {
+        val p = Theme.p
+        for (i in pages.indices) pages[i].visibility = if (i == currentTab) View.VISIBLE else View.GONE
+        for (i in navItems.indices) {
+            val item = navItems[i]
+            val selected = i == currentTab
+            val color = if (selected) p.accentText else p.text2
+            (item.getChildAt(0) as ImageView).setColorFilter(color)
+            val label = item.getChildAt(1) as TextView
+            label.setTextColor(color)
+            label.typeface = Theme.typeface(this, if (selected) 700 else 500)
+            item.background = if (selected) Theme.rounded(this, p.accentWeak, 12f) else null
+        }
+    }
+
+    /** Switches the visible tab (bottom nav). Persisted as last_tab. */
+    fun setTab(index: Int) {
+        if (index !in pages.indices) return
+        currentTab = index
+        prefs.edit().putInt(KEY_TAB, index).apply()
+        applyTab()
+        refreshAll()
+    }
+
+    fun refreshAll() {
+        dashboard?.refresh()
+        connection?.refresh()
+        settings?.refresh()
+        logPage?.refresh()
+    }
+
+    // ---- lifecycle ----
 
     override fun onResume() {
         super.onResume()
-        refreshPrivateDnsWarning()
+        resumed = true
+        // Tunnel might have been revoked/stopped while we were away.
+        if (!VpnStatus.running && (statusKind == "on" || statusKind == "onWarn")) {
+            statusKind = "idle"
+            statusDetail = ""
+        }
+        if (VpnStatus.running && statusDetail.isEmpty()) {
+            statusKind = if (statusKind == "idle") "on" else statusKind
+            statusDetail = Strings.dnsOkDetail
+        }
+        if (!autoConnectTried) {
+            autoConnectTried = true
+            maybeAutoConnect()
+        }
+        if (token.length >= 8 && (serviceInfo == null || System.currentTimeMillis() - serviceFetchedAt > SERVICE_TTL_MS)) {
+            fetchService(false)
+        }
+        measurePingAsync()
+        refreshAll()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
     }
 
-    /** A strict (hostname) Private DNS setting makes Android resolve via
-     *  DNS-over-TLS instead of this tunnel's DNS server; when that DoT
-     *  endpoint is the panel itself its traffic is swallowed by the tunnel
-     *  route and every name lookup dies. There is no API to change the
-     *  user's Private DNS mode, so warn while it is active. */
-    private fun refreshPrivateDnsWarning() {
-        if (!::privateDnsWarning.isInitialized) return
-        var name: String? = null
-        if (Build.VERSION.SDK_INT >= 31) {
-            val cm = getSystemService(ConnectivityManager::class.java)
-            if (cm != null) {
-                for (network in cm.allNetworks) {
-                    val caps = cm.getNetworkCapabilities(network) ?: continue
-                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
-                    val lp = cm.getLinkProperties(network) ?: continue
-                    if (lp.isPrivateDnsActive) {
-                        name = lp.privateDnsServerName
-                        break
-                    }
-                }
-            }
-        }
-        if (name != null) {
-            privateDnsWarning.text =
-                "توجه: «DNS خصوصی» دستگاه روی «$name» فعال است. اگر سایت‌ها باز نشدند، در تنظیمات اندروید آن را روی «خودکار» بگذارید."
-            privateDnsWarning.visibility = android.view.View.VISIBLE
-        } else {
-            privateDnsWarning.visibility = android.view.View.GONE
-        }
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        handler.removeCallbacks(ticker)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        super.onDestroy()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -171,63 +238,200 @@ class MainActivity : Activity() {
             if (resultCode == RESULT_OK) {
                 startVpn()
             } else {
-                say("اجازه تونل داده نشد.")
+                AppLog.log(this, "VPN permission denied")
+                toast(Strings.vpnPermissionDenied)
             }
         }
+    }
+
+    // ---- power / VPN ----
+
+    private fun maybeAutoConnect() {
+        if (VpnStatus.running || working) return
+        if (prefs.getString("auto_connect", "0") != "1") return
+        val intent = VpnService.prepare(this)
+        if (intent == null) {
+            AppLog.log(this, "auto-connect")
+            startVpn()
+        } else {
+            AppLog.log(this, "auto-connect skipped: VPN permission not granted yet")
+        }
+    }
+
+    fun toggleVpn() {
+        if (working) return
+        if (VpnStatus.running) stopVpn() else requestVpnStart()
+    }
+
+    private fun requestVpnStart() {
+        if (working) return
+        val intent = VpnService.prepare(this)
+        if (intent != null) startActivityForResult(intent, VPN_REQUEST) else startVpn()
     }
 
     private fun startVpn() {
-        // Re-register the current IP at turn-on time and verify the DNS
-        // server actually answers through the tunnel. The panel only
-        // answers registered IPs, and a carrier IP can change between the
-        // manual registration step and now; without this the tunnel comes
-        // up but name resolution silently dies.
-        //
-        // The announcement must run BEFORE the tunnel is established: the
-        // panel sits at the routed server IP, so once the tunnel is up an
-        // unprotected HTTPS request to it would loop into the tunnel and
-        // be dropped (only the service's own sockets are protect()ed).
-        status.text = "وضعیت: در حال ثبت IP و روشن کردن..."
-        val prefs = getSharedPreferences("atlan", MODE_PRIVATE)
-        val token = prefs.getString("token", "") ?: ""
+        if (working) return
+        working = true
+        statusKind = "working"
+        statusDetail = Strings.registerBusy
+        refreshAll()
+        AppLog.log(this, "turn on pressed")
+        val tok = token
         Thread {
-            val ann = if (token.length >= 8) announceIp(token) else ""
+            // Announce BEFORE the tunnel is established (and before the
+            // service binds this process to the underlying network): the
+            // panel sits at the routed server IP, so a request issued
+            // after the tunnel is up would loop into it.
+            val ann = if (tok.length >= 8) announceIp(tok) else ""
             runOnUiThread {
-                startService(Intent(this, DnsVpnService::class.java))
-                status.text = "وضعیت: روشن (DNS آتلان)"
-                refreshPrivateDnsWarning()
+                if (ann.isNotEmpty()) regResult = ann
+                startService(Intent(this@MainActivity, DnsVpnService::class.java))
             }
             try { Thread.sleep(700) } catch (_: InterruptedException) {}
             val code = dnsSelfTestWithRetry()
-            runOnUiThread { status.text = selfTestStatus(code, ann) }
+            runOnUiThread {
+                working = false
+                statusKind = if (code == 0) "on" else "onWarn"
+                statusDetail = selfTestDetail(code, ann)
+                AppLog.log(this@MainActivity, "turn on: self-test rcode=$code" + if (ann.isNotEmpty()) " · $ann" else "")
+                refreshAll()
+                if (tok.length >= 8) fetchService(true)
+            }
         }.start()
     }
 
-    private fun selfTestStatus(code: Int, ann: String): String {
+    fun stopVpn() {
+        // The system keeps a VpnService bound while its tunnel is up, so a
+        // bare stopService would not destroy it: ask the service to close
+        // the tunnel and stop itself first.
+        startService(Intent(this, DnsVpnService::class.java).setAction(DnsVpnService.ACTION_STOP))
+        stopService(Intent(this, DnsVpnService::class.java))
+        statusKind = "idle"
+        statusDetail = ""
+        AppLog.log(this, "turn off pressed")
+        refreshAll()
+    }
+
+    private fun selfTestDetail(code: Int, ann: String): String {
+        val suffix = if (ann.isNotEmpty()) " · $ann" else ""
         return when (code) {
-            0 -> "وضعیت: روشن (DNS آتلان)"
-            5 -> "وضعیت: روشن ولی پنل این IP را قبول نکرد — اول «ثبت IP فعلی» را بزنید"
-            2 -> "وضعیت: روشن ولی سرور خطای DNS داد — $ann"
-            -1 -> "وضعیت: روشن ولی DNS پاسخ نداد — $ann"
-            else -> "وضعیت: روشن ولی DNS درست جواب نداد (کد $code) — $ann"
+            0 -> Strings.dnsOkDetail + suffix
+            5 -> Strings.dnsRefused + suffix
+            2 -> Strings.dnsSuspended + suffix
+            -1 -> Strings.dnsTimeout + suffix
+            else -> Strings.dnsBadCode(code) + suffix
         }
     }
 
-    /** Sends one real DNS question through the tunnel (unprotected socket,
-     *  routed /32 to the server like apps' traffic, so the tunnel
-     *  forwarder handles it) and returns the reply RCODE: 0 = answered,
-     *  5 = REFUSED (IP not accepted), -1 = timeout, -2 = other failure. */
+    // ---- IP registration ----
+
+    fun registerIp() {
+        if (working) return
+        val tok = token
+        if (tok.length < 8) {
+            toast(Strings.tokenMissing)
+            return
+        }
+        working = true
+        regResult = Strings.registerBusy
+        refreshAll()
+        AppLog.log(this, "register IP pressed")
+        Thread {
+            val res = announceIp(tok)
+            runOnUiThread {
+                working = false
+                regResult = res
+                AppLog.log(this@MainActivity, "register IP: $res")
+                refreshAll()
+                if (VpnStatus.running) runDnsSelfTest() else if (statusKind == "working") {
+                    statusKind = "idle"
+                    statusDetail = ""
+                }
+            }
+        }.start()
+    }
+
+    /** Registers the phone's current public IP with the panel. Returns a short localized result. */
+    private fun announceIp(tok: String): String {
+        // Ask several outside services in parallel what public address they
+        // see (same sources as the Windows build); some networks block any
+        // single one of them, so one dead source must not fail the step.
+        val ip = PublicIpProbe.probe { url -> fetchText(url, 6000) }
+        if (ip == null) {
+            regOk = false
+            return Strings.announcedNoIp
+        }
+        publicIp = ip
+        val page = fetchPage("https://$PANEL_HOST/ddns/$tok", 15000)
+        if (page == null) {
+            regOk = false
+            return Strings.announcedNoPanel
+        }
+        return when {
+            page.first !in 200..299 -> {
+                regOk = false
+                Strings.announcedRejected(page.first)
+            }
+            page.second.contains(ip) -> {
+                regOk = true
+                Strings.announcedOk(ip)
+            }
+            else -> {
+                regOk = false
+                Strings.announcedNotSeen
+            }
+        }
+    }
+
+    // ---- DNS self-test ----
+
+    /** Runs a DNS self-test on demand (Connection tab). Needs the tunnel up. */
+    fun runDnsSelfTest() {
+        if (working) return
+        if (!VpnStatus.running) {
+            toast(Strings.heroOffHint)
+            return
+        }
+        working = true
+        statusDetail = Strings.testDnsBusy
+        refreshAll()
+        Thread {
+            val code = dnsSelfTestWithRetry()
+            runOnUiThread {
+                working = false
+                statusKind = if (code == 0) "on" else "onWarn"
+                statusDetail = selfTestDetail(code, "")
+                AppLog.log(this@MainActivity, "self-test rcode=$code")
+                refreshAll()
+            }
+        }.start()
+    }
+
+    /** Sends one real DNS question (routed like an app query, ideally into
+     *  the tunnel) and returns the reply RCODE: 0 = answered, 5 = REFUSED
+     *  (IP not accepted), -1 = timeout, -2 = other failure. */
     private fun dnsSelfTest(): Int {
         var socket: DatagramSocket? = null
         return try {
             val query = buildDnsQuery("google.com")
-            socket = DatagramSocket()
-            socket.soTimeout = 9000
-            socket.connect(InetAddress.getByName(DnsVpnService.SERVER_IP), 53)
-            socket.send(DatagramPacket(query, query.size))
+            val s = DatagramSocket()
+            socket = s
+            try {
+                // With the tunnel up, send this query through the VPN network
+                // so it exercises the tunnel forwarder, not the direct path.
+                val cm = getSystemService(ConnectivityManager::class.java)
+                val net = cm?.activeNetwork
+                if (net != null && cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+                    net.bindSocket(s)
+                }
+            } catch (_: Exception) {
+            }
+            s.soTimeout = 9000
+            s.connect(InetAddress.getByName(DnsVpnService.SERVER_IP), 53)
+            s.send(DatagramPacket(query, query.size))
             val buf = ByteArray(4096)
             val resp = DatagramPacket(buf, buf.size)
-            socket.receive(resp)
+            s.receive(resp)
             DnsWire.rcode(resp.data.copyOf(resp.length))
         } catch (_: SocketTimeoutException) {
             -1
@@ -242,7 +446,7 @@ class MainActivity : Activity() {
         val first = dnsSelfTest()
         if (first == 0) return first
         // The tunnel may still have been coming up on the first attempt.
-        try { Thread.sleep(900) } catch (_: InterruptedException) {}
+        try { Thread.sleep(1200) } catch (_: InterruptedException) {}
         return dnsSelfTest()
     }
 
@@ -258,39 +462,150 @@ class MainActivity : Activity() {
         return out.toByteArray()
     }
 
-    private fun fmtNote(root: LinearLayout, text: String) {
-        root.addView(TextView(this).apply {
-            this.text = text
-            textSize = 15f
-            gravity = Gravity.RIGHT
-            setPadding(0, 24, 0, 8)
-        })
+    // ---- latency ----
+
+    private fun measurePingAsync() {
+        if (pingBusy || !resumed) return
+        if (android.os.Build.FINGERPRINT == "robolectric") return // unit tests: no network
+        pingBusy = true
+        Thread {
+            var ms = -1
+            try {
+                val addr = InetAddress.getByName(DnsVpnService.SERVER_IP)
+                val t0 = System.nanoTime()
+                if (addr.isReachable(1500)) {
+                    ms = ((System.nanoTime() - t0) / 1_000_000L).toInt()
+                }
+            } catch (_: Exception) {
+            }
+            if (ms < 0) {
+                // ICMP is often unavailable to apps; measure a TCP connect.
+                try {
+                    val t0 = System.nanoTime()
+                    val s = Socket()
+                    try {
+                        s.connect(InetSocketAddress(InetAddress.getByName(DnsVpnService.SERVER_IP), 443), 2000)
+                        ms = ((System.nanoTime() - t0) / 1_000_000L).toInt()
+                    } finally {
+                        try { s.close() } catch (_: Exception) {}
+                    }
+                } catch (_: Exception) {
+                    ms = -1
+                }
+            }
+            pingMs = ms
+            pingDone = true
+            pingBusy = false
+        }.start()
     }
 
-    private fun addButton(root: LinearLayout, label: String, onClick: () -> Unit) {
-        root.addView(Button(this).apply {
-            text = label
-            setOnClickListener { onClick() }
-        })
+    // ---- subscription info ----
+
+    /** Fetches the client portal page for the linked account and parses it.
+     *  Throttled to SERVICE_TTL_MS unless [force]. */
+    fun fetchService(force: Boolean) {
+        if (token.length < 8) {
+            serviceInfo = null
+            serviceError = ""
+            return
+        }
+        if (serviceLoading) return
+        val now = System.currentTimeMillis()
+        if (!force && serviceInfo != null && now - serviceFetchedAt < SERVICE_TTL_MS) return
+        if (!force && serviceInfo == null && now - serviceFetchedAt < 15000) return // back off failed attempts
+        serviceLoading = true
+        val tok = token
+        AppLog.log(this, if (force) "service info refresh" else "service info fetch")
+        Thread {
+            val page = fetchPage("https://$PANEL_HOST/my/$tok", 15000)
+            val parsed: ServiceInfo?
+            val err: String
+            if (page == null) {
+                parsed = null
+                err = "network"
+            } else if (page.first !in 200..299) {
+                parsed = null
+                err = "HTTP ${page.first}"
+            } else {
+                val si = ServiceInfoParser.parsePortal(page.second)
+                if (si.hasData) {
+                    parsed = si
+                    err = ""
+                } else {
+                    parsed = null
+                    err = "parse"
+                }
+            }
+            runOnUiThread {
+                serviceLoading = false
+                serviceFetchedAt = System.currentTimeMillis()
+                if (token != tok) return@runOnUiThread // account changed meanwhile
+                serviceInfo = parsed
+                serviceError = err
+                AppLog.log(this@MainActivity, if (parsed != null) "service info ok" else "service info failed: $err")
+                refreshAll()
+            }
+        }.start()
     }
 
-    private fun say(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    // ---- account / preferences ----
+
+    fun saveToken(tok: String) {
+        token = tok
+        prefs.edit().putString(KEY_TOKEN, tok).apply()
+        serviceInfo = null
+        serviceError = ""
+        serviceFetchedAt = 0L
+        AppLog.log(this, "token saved")
+        fetchService(true)
+        refreshAll()
     }
 
-    /** Registers the phone's current public IP with the panel. Returns a short Persian result. */
-    private fun announceIp(token: String): String {
-        // Ask several outside services in parallel what public address they
-        // see (same sources as the Windows build); some networks block any
-        // single one of them, so one dead source must not fail the step.
-        val ip = PublicIpProbe.probe { url -> fetchText(url, 6000) }
-            ?: return "آدرس عمومی فعلی پیدا نشد."
-        val body = fetchText("https://$PANEL_HOST/ddns/$token", 15000)
-            ?: return "به پنل وصل نشد."
-        return if (body.contains(ip)) "IP ثبت شد: $ip" else "پنل پاسخ داد ولی IP دیده نشد."
+    fun removeToken() {
+        if (VpnStatus.running) stopVpn()
+        token = ""
+        prefs.edit().putString(KEY_TOKEN, "").apply()
+        serviceInfo = null
+        serviceError = ""
+        serviceFetchedAt = 0L
+        publicIp = null
+        regResult = ""
+        regOk = false
+        AppLog.log(this, "token removed")
+        refreshAll()
     }
 
-    private fun fetchText(url: String, timeoutMs: Int): String? {
+    fun setAutoConnect(on: Boolean) {
+        prefs.edit().putString("auto_connect", if (on) "1" else "0").apply()
+        AppLog.log(this, "auto-connect -> " + if (on) "on" else "off")
+    }
+
+    /** Saves the language and rebuilds the shell in place (no restart). */
+    fun setLanguage(fa: Boolean) {
+        if (Strings.isFa == fa) return
+        prefs.edit().putString("lang", if (fa) "fa" else "en").apply()
+        Strings.isFa = fa
+        AppLog.log(this, "language -> " + if (fa) "fa" else "en")
+        buildUi()
+    }
+
+    /** Saves the theme ("dark"/"light") and rebuilds the shell in place. */
+    fun setTheme(dark: Boolean) {
+        if (Theme.isDark == dark) return
+        prefs.edit().putString(Theme.KEY_THEME, if (dark) "dark" else "light").apply()
+        AppLog.log(this, "theme -> " + if (dark) "dark" else "light")
+        buildUi()
+    }
+
+    fun clearLog() {
+        AppLog.clear(this)
+        refreshAll()
+    }
+
+    // ---- network helpers ----
+
+    /** GET returning (statusCode, body), or null on network failure. */
+    private fun fetchPage(url: String, timeoutMs: Int): Pair<Int, String>? {
         return try {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = timeoutMs
@@ -298,15 +613,29 @@ class MainActivity : Activity() {
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "AtlanBreaker/1.0")
             conn.setRequestProperty("Accept", "*/*")
-            val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-            BufferedReader(InputStreamReader(stream)).use { it.readText() }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = if (stream != null) BufferedReader(InputStreamReader(stream)).use { it.readText() } else ""
+            code to body
         } catch (_: Exception) {
             null
         }
     }
 
+    private fun fetchText(url: String, timeoutMs: Int): String? {
+        val page = fetchPage(url, timeoutMs) ?: return null
+        return if (page.first in 200..299) page.second else null
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
     companion object {
         private const val VPN_REQUEST = 41
         private const val PANEL_HOST = "my.atlanbr.ir"
+        private const val KEY_TOKEN = "token"
+        private const val KEY_TAB = "tab"
+        private const val SERVICE_TTL_MS = 5 * 60_000L
     }
 }

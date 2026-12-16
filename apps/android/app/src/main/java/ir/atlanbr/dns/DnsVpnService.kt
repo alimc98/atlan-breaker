@@ -173,6 +173,9 @@ class DnsVpnService : VpnService() {
         input = inp
         output = out
         running = true
+        VpnStatus.running = true
+        VpnStatus.transport = ""
+        AppLog.log(this, "tunnel up (UDP/53 first, DoH fallback)")
         forwardThread = Thread({ forwardLoop(inp, out) }, "atlan-dns-forward").apply {
             isDaemon = true
             start()
@@ -185,11 +188,11 @@ class DnsVpnService : VpnService() {
     private fun startForegroundServiceNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         manager?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "DNS آتلان", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, "آتلان‌برکر", NotificationManager.IMPORTANCE_LOW)
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("DNS آتلان روشن است")
+            .setContentTitle("آتلان‌برکر روشن است")
             .setContentText("فقط کوئری‌های DNS از تونل عبور می‌کنند")
             .setOngoing(true)
             .build()
@@ -283,7 +286,11 @@ class DnsVpnService : VpnService() {
             }
             val wasDoh = preferDoh
             preferDoh = transport == "doh"
-            if (wasDoh != preferDoh) Log.i(TAG, "DNS transport -> $transport")
+            VpnStatus.transport = transport
+            if (wasDoh != preferDoh) {
+                Log.i(TAG, "DNS transport -> $transport")
+                AppLog.log(this, "DNS transport -> $transport")
+            }
             if (DnsWire.truncated(reply)) {
                 val full = fetchFull(payload)
                 if (full != null && full.size + 28 <= TUN_MTU) return DnsWire.clearTruncated(full)
@@ -877,7 +884,11 @@ class DnsVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        val wasRunning = running
         running = false
+        VpnStatus.running = false
+        VpnStatus.transport = ""
+        if (wasRunning) AppLog.log(this, "tunnel stopped")
         for (flow in tcpFlows.values.toList()) closeFlow(flow)
         try { input?.close() } catch (_: Exception) {}
         try { output?.close() } catch (_: Exception) {}
