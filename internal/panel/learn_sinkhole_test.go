@@ -7,11 +7,11 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
 
-// TestFilesHereSinkhole: a name that resolves to the Iran filter's sinkhole (10.10.34.x) can
-// never load directly, so the learner must file it for the relay on any layer, like a sanction
-// block. The plain filter cuts (reset/timeout/TLS mismatch) on a Layer 7 group are still not
-// filed: the name resolves to its real address and may load on retry. They are filed only for
-// a known sanctioned service, and a Layer 4 filter cut still files on its own.
+// TestFilesHereSinkhole: a name that resolves to the Iran filter's sinkhole (10.10.34.x) is how
+// Iran cuts ordinary filtered sites too (social networks and the like), so a sinkhole alone is
+// not proof of a sanction: it is filed only for a known sanctioned service, exactly like a plain
+// reset or TLS mismatch on a Layer 7 group. A sanction page is proof on its own, and a Layer 4
+// filter cut still files on its own.
 func TestFilesHereSinkhole(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "dns-ui.db"))
 	if err != nil {
@@ -26,8 +26,12 @@ func TestFilesHereSinkhole(t *testing.T) {
 		name  string
 		want  bool
 	}{
-		{probeSinkhole, "L7", "www.youtube.com", true},
-		{probeSinkhole, "L4", "some-game.example.net", true},
+		{probeSinkhole, "L7", "www.youtube.com", false},
+		{probeSinkhole, "L7", "instagram.com", false},
+		{probeSinkhole, "L7", "binance.com", true},
+		{probeSinkhole, "L7", "www.binance.com", true},
+		{probeSinkhole, "L4", "some-game.example.net", false},
+		{probeSinkhole, "L4", "binance.com", true},
 		{probeGeo, "L7", "example.com", true},
 		{probeFilter, "L7", "www.youtube.com", false},
 		{probeFilter, "L7", "binance.com", true},

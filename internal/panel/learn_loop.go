@@ -105,24 +105,21 @@ func (p *Panel) knownSanction(name string) bool {
 	return false
 }
 
-// filesHere reports whether a probe result is a reason to put the name in a relay group. Three
-// cuts count, because for each of them the direct path from here is provably dead and the relay
-// is the only way the name can load at all: a sanction block (the server answered and refused
-// this country, 403 with a sanction or region notice or 451), a name that resolves to the
-// filter's own sinkhole IPs (10.10.34.x: there is no real address to connect to), and a Layer 4
-// group, which has no HTTP answer to read at all. A reset, a timeout or a TLS mismatch is Iran's
-// filter too, but it is NOT filed: the name still resolves to its real address, so it may load
-// on retry, and filing every flaky or rate-limited name would send ordinary working traffic
-// through the exits. Those are filed only for a name in sanctionHosts, where the cut itself is
-// the only sign left.
+// filesHere reports whether a probe result is a reason to put the name in a relay group. A
+// sanction block (the server answered and refused this country, 403 with a sanction or region
+// notice or 451) is proof on its own, and so is a Layer 4 filter cut (a game name reset on its
+// own ports, with no HTTP answer to read). A name that resolves to the filter's sinkhole IPs
+// (10.10.34.x) or is cut with a reset or a TLS mismatch is only filed when it is a known
+// sanctioned service (sanctionHosts): Iran sinks and resets ordinary filtered sites the same way
+// (social networks and the like), and those must not land in the relay on their own.
 func (p *Panel) filesHere(res probeResult, layer, name string) bool {
-	if res == probeGeo || res == probeSinkhole {
+	if res == probeGeo {
 		return true
 	}
 	if layer == "L4" && res == probeFilter {
 		return true
 	}
-	if res != probeFilter && res != probeProtocol {
+	if res != probeFilter && res != probeProtocol && res != probeSinkhole {
 		return false
 	}
 	return p.knownSanction(name)

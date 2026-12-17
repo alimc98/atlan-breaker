@@ -167,9 +167,10 @@ func TestFileLearnedCreatesRelayGroup(t *testing.T) {
 }
 
 // TestLearnStepRepeatedNames: repeated names with a Layer 4 group selected still probe the
-// website path first; a sanction page or filter sinkhole files them through the Layer 7 relay
-// and never asks the Layer 4 ports. Names that are not website blocks keep using the Layer 4
-// ports, and with no Layer 4 group picked a filter-only name is still held out of the list.
+// website path first; a sanction page files them through the Layer 7 relay and never asks the
+// Layer 4 ports. A bare filter sinkhole is not a sanction: it is filed only for a known
+// sanctioned service, whether or not a Layer 4 group is picked. Names that are not website
+// blocks keep using the Layer 4 ports, as before.
 func TestLearnStepRepeatedNames(t *testing.T) {
 	p, db, _ := seedLearnPanel(t)
 	games, err := p.DB.Group(mustGroupID(t, db, "Games"))
@@ -238,6 +239,33 @@ func TestLearnStepRepeatedNames(t *testing.T) {
 		if s.Name == "plain-filtered.example.org" {
 			t.Error("filter-only name should be held, not listed")
 		}
+	}
+
+	// A bare filter sinkhole (10.10.34.x) is how Iran cuts ordinary filtered sites too, so a
+	// name outside the sanction list is held out of the suggestions, not filed or listed.
+	directProbe = probeSinkhole
+	p.learner.ObserveOther("www.youtube.com", "c4", t0)
+	p.learner.ObserveOther("www.youtube.com", "c4", t0.Add(time.Second))
+	p.learnStep()
+	if res, ok := p.lastProbe("www.youtube.com"); !ok || res != probeSinkhole {
+		t.Errorf("last probe = %v (%v), want probeSinkhole", res, ok)
+	}
+	for _, s := range p.learner.Suggestions() {
+		if s.Name == "www.youtube.com" {
+			t.Error("sinkholed filtered name should be held, not listed")
+		}
+	}
+
+	// The same sinkhole answer on a known sanctioned service stays listed for the probe.
+	p.learner.ObserveOther("binance.com", "c5", t0)
+	p.learner.ObserveOther("binance.com", "c5", t0.Add(time.Second))
+	p.learnStep()
+	kept := false
+	for _, s := range p.learner.Suggestions() {
+		kept = kept || s.Name == "binance.com"
+	}
+	if !kept {
+		t.Error("sinkholed known sanctioned name should stay listed")
 	}
 }
 
