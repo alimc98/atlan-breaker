@@ -67,6 +67,9 @@ func TestSinkholedInProbeReplies(t *testing.T) {
 	if sinkholed([]string{"10.10.34.35", "93.184.215.14"}) {
 		t.Error("a real address beside a sinkhole must not be sinkholed")
 	}
-	// Callers check len(addrs) before sinkholed, so the empty case never decides anything;
-	// sinkholed(nil) is vacuously true today and that is fine.
+	// A name that resolves to the filter's IPv4 and IPv6 sinkhole answers together is sinkholed
+	// too (see TestSinkholedIPv6 in learn_detect_test.go).
+	if sinkholed(nil) {
+		t.Error("an empty answer is not a sinkhole")
+	}
 }

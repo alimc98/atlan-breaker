@@ -60,6 +60,24 @@ func (w *webServer) learnedAccept(rw http.ResponseWriter, r *http.Request) {
 		writeErr(rw, 404, "no such suggestion")
 		return
 	}
+	if gid == 0 {
+		// a repeated name with no group before it: file it the way the probe would, into the
+		// learned group of the fallback relay (or the Layer 4 group the admin picked)
+		src, err := w.p.fallbackGroupFor()
+		if err != nil {
+			writeErr(rw, 400, err.Error())
+			return
+		}
+		g, err := w.p.fileLearned(src, name)
+		if err != nil {
+			writeErr(rw, 400, err.Error())
+			return
+		}
+		w.p.Rebuild()
+		w.audit(r, "change", "DNS learned domain added", name+" to "+g.Name, "saved")
+		writeJSON(rw, g)
+		return
+	}
 	g, err := w.p.DB.Group(gid)
 	if err != nil {
 		writeErr(rw, 404, "the group of this suggestion no longer exists")

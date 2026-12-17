@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,6 +153,14 @@ func onlineFromHere() bool {
 	return controlOK
 }
 
+// The probes and the online check hit the network; learnStep goes through these variables so
+// tests can replace them.
+var (
+	learnProbeDirect = probeDirect
+	learnProbeL4     = probeL4
+	learnOnline      = onlineFromHere
+)
+
 // learnStep probes a few suggestions. A name blocked from here goes into the learned group of its
 // source: an answer page that refuses this country (403/451), a TLS version or cipher mismatch,
 // or a reset, timeout or refused connection. A name that opens and one that does not resolve are
@@ -162,15 +171,16 @@ func (p *Panel) learnStep() {
 	}
 	const perTick = 10
 	probed := 0
-	var fallback *store.Group
-	var fallbackErr error
-	fallbackDone := false
+	var fallback, l7 *store.Group
+	var fallbackErr, l7Err error
+	fallbackDone, l7Done := false, false
 	for _, s := range p.learner.Suggestions() {
 		if probed >= perTick {
 			return
 		}
+		repeated := s.GroupID == 0
 		src, err := p.DB.Group(s.GroupID)
-		if s.GroupID == 0 {
+		if repeated {
 			// repeated with no group before it (the blocked-site case): borrow the relay of an
 			// existing L7 group, so the learned name goes out the same exits
 			if !fallbackDone {
@@ -190,11 +200,30 @@ func (p *Panel) learnStep() {
 		}
 		probed++
 		var res probeResult
-		if src.Layer == "L4" {
+		switch {
+		case !repeated && src.Layer == "L4":
 			// a game or app that does not use HTTPS: ask the ports of its group
-			res = probeL4(s.Name, src.Ports)
-		} else {
-			res = probeDirect(s.Name)
+			res = learnProbeL4(s.Name, src.Ports)
+		case !repeated:
+			res = learnProbeDirect(s.Name)
+		default:
+			// A repeated name can be a blocked website while the admin pointed repeated names
+			// at a Layer 4 group for missing games. The HTTPS probe runs first: a sanction page
+			// or the filter's sinkhole means a website, which goes to the Layer 7 learned group
+			// whatever ports the Layer 4 group forwards. Everything else is tried on the ports
+			// of the configured group after all.
+			res = learnProbeDirect(s.Name)
+			if p.filesHere(res, "L7", s.Name) {
+				if !l7Done {
+					l7, l7Err = p.fallbackGroup()
+					l7Done = true
+				}
+				if l7Err == nil {
+					src = l7
+				}
+			} else if src.Layer == "L4" {
+				res = learnProbeL4(s.Name, src.Ports)
+			}
 		}
 		p.setSeen(s.Name, res)
 		if !blockedFromHere(res) {
@@ -205,7 +234,7 @@ func (p *Panel) learnStep() {
 			continue
 		}
 		// a block is only a block while this server can reach the internet at all
-		if !onlineFromHere() {
+		if !learnOnline() {
 			p.holdName(s.Name)
 			continue
 		}
@@ -229,9 +258,13 @@ func (p *Panel) learnStep() {
 			// the admin files these by hand: the name stays listed
 			continue
 		}
-		if err := p.fileLearned(src, s.Name); err != nil {
+		if dst, err := p.fileLearned(src, s.Name); err != nil {
 			p.holdName(s.Name)
 			p.Log.Warn("learned domain not filed", "comp", "dns", "name", s.Name, "err", err)
+		} else {
+			p.Rebuild()
+			p.Log.Info("domain learned", "comp", "dns", "name", s.Name, "group", dst.Name)
+			p.DB.Audit(store.AuditEntry{Kind: "dns", Event: "Domain learned", Details: s.Name + " into " + dst.Name})
 		}
 	}
 }
@@ -324,12 +357,13 @@ func (p *Panel) localRelay() *store.Node {
 	return nil
 }
 
-// fileLearned adds name to the learned group of src and rebuilds the policy.
-func (p *Panel) fileLearned(src *store.Group, name string) error {
+// fileLearned adds name to the learned group of src and returns that group. The caller rebuilds
+// the DNS policy afterwards.
+func (p *Panel) fileLearned(src *store.Group, name string) (*store.Group, error) {
 	want := learnedGroupPrefix + src.Name
 	groups, err := p.DB.Groups()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var dst *store.Group
 	maxPos := 0
@@ -359,26 +393,27 @@ func (p *Panel) fileLearned(src *store.Group, name string) error {
 		}
 	} else if !dst.Enabled {
 		// the admin turned this group off: do not turn it back on
-		return errLearnedOff
+		return nil, errLearnedOff
 	}
 	for _, d := range dst.Domains {
 		if d == name {
-			p.learner.Accept(name)
-			return nil
+			if p.learner != nil {
+				p.learner.Accept(name)
+			}
+			return dst, nil
 		}
 	}
 	dst.Domains = append(dst.Domains, name)
 	if err := p.validateGroup(dst); err != nil {
-		return err
+		return nil, err
 	}
 	if err := p.DB.SaveGroup(dst); err != nil {
-		return err
+		return nil, err
 	}
-	p.learner.Accept(name)
-	p.Rebuild()
-	p.Log.Info("domain learned", "comp", "dns", "name", name, "group", want)
-	p.DB.Audit(store.AuditEntry{Kind: "dns", Event: "Domain learned", Details: name + " into " + want})
-	return nil
+	if p.learner != nil {
+		p.learner.Accept(name)
+	}
+	return dst, nil
 }
 
 // learnRecheck probes the learned names again, a few per tick, and takes a name back out once it
@@ -657,28 +692,42 @@ func probeDirect(name string) probeResult {
 }
 
 // sinkholeIPs are answers the Iranian filter gives for a name it cuts, instead of the site's own
-// address. A name that resolves to one of them is filtered here, whatever the port says.
-var sinkholeIPs = [][4]byte{{10, 10, 34, 0}}
+// address. A name that resolves to one of them is filtered here, whatever the port says. Next to
+// the IPv4 10.10.34.x answer the filter also returns an AAAA in its own block that repeats the
+// same numbers, for example 2001:4188:2:600:10:10:34:35 beside 10.10.34.35.
+var (
+	sinkholeIPs = [][4]byte{{10, 10, 34, 0}}
+	sinkhole6   = netip.MustParsePrefix("2001:4188:2:600:10:10:34::/112")
+)
 
-// sinkholed reports whether every address is a filter sinkhole.
+// sinkholed reports whether every address is a filter sinkhole: IPv4 10.10.34.x or the filter's
+// IPv6 sinkhole answered beside it. A real address next to a sinkhole one means the name still
+// has a real target, so it is not sinkholed.
 func sinkholed(addrs []string) bool {
+	if len(addrs) == 0 {
+		return false
+	}
 	for _, a := range addrs {
-		ip := net.ParseIP(a)
-		if ip == nil {
+		ip, err := netip.ParseAddr(a)
+		if err != nil {
 			return false
 		}
-		v4 := ip.To4()
-		if v4 == nil {
-			return false
-		}
-		local := false
-		for _, n := range sinkholeIPs {
-			if v4[0] == n[0] && v4[1] == n[1] && v4[2] == n[2] {
-				local = true
-				break
+		ip = ip.Unmap()
+		if ip.Is4() {
+			v4 := ip.As4()
+			local := false
+			for _, n := range sinkholeIPs {
+				if v4[0] == n[0] && v4[1] == n[1] && v4[2] == n[2] {
+					local = true
+					break
+				}
 			}
+			if !local {
+				return false
+			}
+			continue
 		}
-		if !local {
+		if !sinkhole6.Contains(ip) {
 			return false
 		}
 	}
@@ -686,20 +735,38 @@ func sinkholed(addrs []string) bool {
 }
 
 // sanctionWords are what a page says when it refuses this country for legal reasons. A plain 403
-// from a data-centre address is usually a bot check, so a 403 needs one of these to count.
+// from a data-centre address is usually a bot check, so a 403 needs one of these to count. The
+// list carries the wording of the large CDNs and platforms (Cloudflare's "Sorry, you have been
+// blocked / You are unable to access" page, Cloudflare error 1009, CloudFront's country block,
+// OpenAI's region error) beside the plain "not available in your country" sentences.
 var sanctionWords = []string{
 	"sanction",
 	"not available in your country",
 	"not available in your region",
 	"not available in your location",
+	"not available in your territory",
 	"unavailable in your country",
 	"unavailable in your region",
+	"unavailable in your location",
+	"not supported in your country",
+	"not supported in your region",
+	"not accessible from your country",
+	"not available from your location",
+	"country, region, or territory not supported",
+	"unsupported_country",
 	"restricted location",
 	"region is restricted",
+	"restricted in your country",
 	"geo-block",
 	"geoblock",
 	"due to legal restrictions",
 	"export control",
+	"banned your country",
+	"banned in your country",
+	"blocked in your country",
+	"block access from your country",
+	"error code: 1009",
+	"you are unable to access", // Cloudflare's block page for a refused country
 }
 
 // sanctionNotice reports whether a page body carries a sanction or region notice.
