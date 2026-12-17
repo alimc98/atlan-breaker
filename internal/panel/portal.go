@@ -13,6 +13,17 @@ import (
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
 
+// Official app downloads shown on the portal page. The Windows build keeps the
+// same asset name in every release, so the "latest" link always serves the
+// newest file. The Android APK asset carries its version in the name: update
+// appAndroidAPK whenever a new Android release is published.
+const (
+	appReleasesURL = "https://github.com/alimc98/atlan-breaker/releases/latest"
+	appWindowsURL  = appReleasesURL + "/download/AtlanBreaker.exe"
+	appAndroidAPK  = "atlan-breaker-0.3.0-release.apk"
+	appAndroidURL  = appReleasesURL + "/download/" + appAndroidAPK
+)
+
 // ddnsUpdate is the link a client opens to announce its current address. It answers a small
 // page, so it works from any browser without a session.
 func (w *webServer) ddnsUpdate(rw http.ResponseWriter, r *http.Request, token string) {
@@ -130,8 +141,9 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 	if r.URL.Query().Get("saved") == "1" {
 		saved = "آدرس فعلی شما ثبت شد."
 	}
+	base := portalBase(r, gen)
 
-	nav := `<a href="#sub">وضعیت اشتراک</a><a href="#use">مصرف</a><a href="#req">سهمیه درخواست</a><a href="#ip">آدرس و DNS</a><a href="#guide">راهنمای اتصال</a><a href="#act">فعالیت‌ها</a>`
+	nav := `<a href="#apps">دانلود برنامه‌ها</a><a href="#sub">وضعیت اشتراک</a><a href="#use">مصرف</a><a href="#req">سهمیه درخواست</a><a href="#ip">آدرس و DNS</a><a href="#guide">راهنمای اتصال</a><a href="#act">فعالیت‌ها</a>`
 	quota := "بدون محدودیت"
 	if c.LimitGB > 0 {
 		quota = humanBytes(int64(c.LimitGB * 1024 * 1024 * 1024))
@@ -161,8 +173,9 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
   <div class="stat"><span>ترافیک باقی‌مانده</span><b class="ok-t">%s</b><i>دانلود %s · آپلود %s</i></div>
   <div class="stat"><span>درخواست DNS امروز</span><b>%d%%</b><div class="bar"><span style="width:%d%%"></span></div><i>%s</i></div>
 </div>`, usedPct, usedPct, quota, left, humanBytes(c.DownBytes), humanBytes(c.UpBytes), reqPct, reqPct, html.EscapeString(reqLine))
-	fmt.Fprintf(&b, `<div class="grid">
-  <section class="panel" id="sub">
+	b.WriteString(`<div class="grid">`)
+	b.WriteString(appsSection(base, token))
+	fmt.Fprintf(&b, `  <section class="panel" id="sub">
     <h2><span class="ico"></span>وضعیت اشتراک</h2>
     <p class="status %s">%s</p>
     <table>
@@ -212,7 +225,7 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 		usedPct, usedPct, humanBytes(c.DownBytes), humanBytes(c.UpBytes), left,
 		reqPct, html.EscapeString(reqLine), html.EscapeString(reqLeft),
 		ipNote, ip, visitorTxt, html.EscapeString(dns), html.EscapeString(token),
-		html.EscapeString(strings.TrimSuffix(gen.PortalBase, "/")), html.EscapeString(token),
+		html.EscapeString(base), html.EscapeString(token),
 		connectionGuide(w.p.DB, dns, w.p.Cert(), token),
 		recentActivity(w.p.DB, c))
 	page(rw, "حساب کاربری", "", b.String(), nav)
@@ -318,10 +331,74 @@ func recentActivity(db *store.DB, c *store.Client) string {
 	return b.String()
 }
 
-// connectionGuide tells the client what to put in its device. dns is the panel's public IP. The
-// Android Private DNS host and the DoH URL are shown only when the listener is on and can work:
-// Private DNS needs DoT on port 853 with a host name (not an IP) and a valid certificate, and DoH
-// needs https.
+// portalBase is the address the portal links use: the configured portal base when set,
+// otherwise the address this request came in on, so a copied link is always complete.
+func portalBase(r *http.Request, gen config.General) string {
+	if b := strings.TrimSuffix(strings.TrimSpace(gen.PortalBase), "/"); b != "" {
+		return b
+	}
+	if r == nil || r.Host == "" {
+		return ""
+	}
+	scheme := "http"
+	if gen.PublicScheme == "http" || gen.PublicScheme == "https" {
+		scheme = gen.PublicScheme
+	}
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if p := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); p == "http" || p == "https" {
+		scheme = p
+	}
+	return scheme + "://" + r.Host
+}
+
+func copyBtn(label, value string) string {
+	return fmt.Sprintf(`<button type="button" class="copy-btn" data-copy="%s">%s</button>`, html.EscapeString(value), html.EscapeString(label))
+}
+
+func copyVal(tag, value string) string {
+	return `<div class="copy-row"><span class="` + tag + ` mono">` + html.EscapeString(value) + `</span>` + copyBtn("کپی", value) + `</div>`
+}
+
+// appsSection is the download panel: the official Windows and Android builds, how to connect
+// with them, and the client's account link to paste into the app.
+func appsSection(base, token string) string {
+	account := strings.TrimSuffix(base, "/") + "/my/" + token
+	var b strings.Builder
+	b.WriteString(`<section class="panel wide" id="apps">
+  <h2><span class="ico"></span>دانلود برنامه Atlan Breaker</h2>
+  <p class="muted">برنامه رسمی Atlan Breaker را نصب کنید تا DNS دستگاه به‌صورت خودکار تنظیم شود. کافی است «لینک حساب» را در برنامه بچسبانید و اتصال را روشن کنید.</p>
+  <div class="apps">
+    <div class="app">
+      <span class="os">Windows</span>
+      <h3>Atlan Breaker برای ویندوز</h3>
+      <p class="muted">تک‌فایل و بدون نیاز به نصب پیش‌نیاز؛ برای ویندوز ۱۰ و ۱۱ (۶۴ بیتی).</p>
+      <a class="dl-btn" href="` + appWindowsURL + `" target="_blank" rel="noreferrer">دانلود AtlanBreaker.exe</a>
+      <ol class="steps"><li>فایل را دانلود و اجرا کنید؛ اگر ویندوز اجازه خواست، دسترسی مدیر را تأیید کنید.</li><li>دکمه «افزودن حساب» را بزنید و «لینک حساب» زیر را بچسبانید.</li><li>دکمه «روشن کردن» را بزنید.</li></ol>
+    </div>
+    <div class="app">
+      <span class="os">Android</span>
+      <h3>Atlan Breaker برای اندروید</h3>
+      <p class="muted">فایل APK امضاشده؛ برای اندروید ۸ به بالا.</p>
+      <a class="dl-btn" href="` + appAndroidURL + `" target="_blank" rel="noreferrer">دانلود فایل APK</a>
+      <ol class="steps"><li>فایل APK را دانلود و نصب کنید؛ اگر پیام «نصب برنامه‌های ناشناس» آمد، اجازه دهید.</li><li>برنامه را باز کنید، «افزودن حساب» را بزنید و «لینک حساب» زیر را بچسبانید.</li><li>در تب «اتصال»، اتصال را روشن کنید و درخواست VPN اندروید را بپذیرید.</li></ol>
+    </div>
+  </div>
+  <div class="acct">
+    <h3>لینک حساب شما</h3>`)
+	b.WriteString(copyVal("mono", account))
+	b.WriteString(`<p class="muted">همین لینک را در برنامه بچسبانید؛ کد انتهای لینک هم به‌تنهایی پذیرفته می‌شود. این لینک را در اختیار دیگران نگذارید.</p>
+  </div>
+  <p class="muted">برنامه نصب نمی‌کنید؟ <a href="#guide">راهنمای تنظیم دستی DNS</a> برای ویندوز، اندروید، مودم و روتر را ببینید.</p>
+</section>`)
+	return b.String()
+}
+
+// connectionGuide tells the client what to put in its device when the app is not used. dns is
+// the panel's public IP. The Android Private DNS host and the DoH URL are shown only when the
+// listener is on and can work: Private DNS needs DoT on port 853 with a host name (not an IP)
+// and a valid certificate, and DoH needs https.
 func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token string) string {
 	var b strings.Builder
 	if dns == "" {
@@ -335,18 +412,11 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 	}
 	host = guideHost(host, cert)
 
-	copyBtn := func(label, value string) string {
-		return fmt.Sprintf(`<button type="button" class="copy-btn" data-copy="%s">%s</button>`, html.EscapeString(value), html.EscapeString(label))
-	}
-	copyVal := func(tag, value string) string {
-		v := html.EscapeString(value)
-		return `<div class="copy-row"><span class="` + tag + ` mono">` + v + `</span>` + copyBtn("کپی", value) + `</div>`
-	}
-
+	b.WriteString(`<p class="muted">اگر برنامه Atlan Breaker را نصب کرده‌اید، نیازی به این بخش نیست؛ برنامه DNS را خودکار تنظیم می‌کند. برای اتصال بدون برنامه، یکی از روش‌های زیر را انتخاب کنید.</p>`)
 	b.WriteString(`<h3>۱) آدرس DNS سرور</h3>`)
 	b.WriteString(copyVal("mono", dns))
 	b.WriteString(`<p class="muted">اگر دستگاه شما فقط یک آدرس DNS ساده می‌خواهد، همین را بگذارید.</p>`)
-	b.WriteString(`<div class="note-ok">قبل از تنظیم، دکمه زیر را بزنید. اگر تست موفق بود، IP شما در پنل شناخته می‌شود.</div><form method="post" action="/my/` + html.EscapeString(token) + `/ip"><button type="submit" class="test-btn">تست و ثبت IP فعلی</button></form>`)
+	b.WriteString(`<div class="note-ok">قبل از تنظیم دستی، دکمه زیر را بزنید. اگر تست موفق بود، IP شما در پنل شناخته می‌شود و DNS برایتان پاسخ می‌دهد.</div><form method="post" action="/my/` + html.EscapeString(token) + `/ip"><button type="submit" class="test-btn">تست و ثبت IP فعلی</button></form>`)
 
 	https := cert != nil
 	dnsCfg := config.LoadDNS(db)
@@ -364,20 +434,31 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 		}
 	}
 
+	b.WriteString(`<h3>۲) تنظیم دستی روی دستگاه‌ها</h3>`)
+
+	b.WriteString(`<h4>ویندوز ۱۰ و ۱۱</h4>`)
+	b.WriteString(`<ol class="steps"><li>«تنظیمات» را باز کنید و به «شبکه و اینترنت» بروید.</li><li>روی شبکه متصل (Wi-Fi یا اترنت) بزنید و «ویرایش DNS» را انتخاب کنید.</li><li>«دستی» را انتخاب کنید، IPv4 را روشن کنید و آدرس بالا را در «DNS ترجیحی» بگذارید.</li><li>ذخیره کنید. اگر شبکه دیگری هم دارید، همین کار را برای آن تکرار کنید.</li></ol>`)
+	b.WriteString(`<p class="muted">در ویندوز ۱۰ می‌توانید از «تنظیمات آداپتور» ← راست‌کلیک روی شبکه ← «Properties» ← «Internet Protocol Version 4 (TCP/IPv4)» ← «Use the following DNS server addresses» هم استفاده کنید.</p>`)
+
 	if dot != nil && https && dot.Port == 853 && isHostName(host) {
 		b.WriteString(`<h4>اندروید — DNS خصوصی</h4>`)
-		b.WriteString(`<ol class="steps"><li>تنظیمات را باز کنید.</li><li>«شبکه و اینترنت» ← «DNS خصوصی».</li><li>«نام میزبان ارائه‌دهنده DNS خصوصی» را انتخاب کنید.</li><li>نام زیر را دقیقاً بنویسید و ذخیره کنید.</li></ol>`)
+		b.WriteString(`<ol class="steps"><li>«تنظیمات» را باز کنید.</li><li>«شبکه و اینترنت» (در برخی گوشی‌ها «اتصالات») ← «DNS خصوصی».</li><li>«نام میزبان ارائه‌دهنده DNS خصوصی» را انتخاب کنید.</li><li>نام زیر را دقیقاً بنویسید و ذخیره کنید.</li></ol>`)
 		b.WriteString(copyVal("mono", host))
 		if gen.Domain != "" && host != gen.Domain {
 			b.WriteString(`<p class="muted">این نام از گواهی پنل گرفته شده است، چون گواهی نام ` + html.EscapeString(gen.Domain) + ` را پوشش نمی‌دهد. اندروید گواهی را با همین نام بررسی می‌کند.</p>`)
 		}
 		b.WriteString(`<p class="muted">اگر هشدار «DNS کار نمی‌کند» آمد، اول مطمئن شوید نام دقیقاً همین است و یک فاصله یا نقطه اضافه ندارد.</p>`)
+	} else {
+		b.WriteString(`<h4>اندروید</h4>`)
+		b.WriteString(`<p class="muted">DNS خصوصی روی این سرور فعال نیست؛ برای اتصال بدون تنظیم دستی، برنامه Atlan Breaker را نصب کنید.</p>`)
 	}
 
-	b.WriteString(`<h4>آیفون</h4>`)
-	b.WriteString(`<ol class="steps"><li>تنظیمات ← Wi-Fi ← شبکه فعلی ← پیکربندی DNS.</li><li>«دستی» را بزنید و آدرس DNS بالا را اضافه کنید.</li><li>شبکه‌های دیگر را با همان روش تنظیم کنید.</li></ol>`)
-	b.WriteString(`<h4>ویندوز — روش ساده</h4>`)
-	b.WriteString(`<ol class="steps"><li>تنظیمات ← شبکه و اینترنت ← ویرایش DNS.</li><li>آدرس بالا را بگذارید و ذخیره کنید.</li></ol>`)
+	b.WriteString(`<h4>مودم و روتر — همه دستگاه‌های شبکه</h4>`)
+	b.WriteString(`<ol class="steps"><li>صفحه مدیریت مودم را در مرورگر باز کنید؛ معمولاً <span class="mono">192.168.1.1</span> یا <span class="mono">192.168.8.1</span> است (روی برچسب پشت مودم نوشته شده) و با نام کاربری و رمز وارد شوید.</li><li>بخش DNS را پیدا کنید؛ معمولاً در <span class="mono">Network/WAN</span>، <span class="mono">LAN/DHCP</span> یا <span class="mono">Advanced</span> است.</li><li>DNS را از حالت خودکار خارج کنید، گزینه <span class="mono">Use the following DNS servers</span> را فعال کنید و آدرس بالا را در سرور DNS اول بگذارید (اگر خانه دوم را هم پر می‌کنید، همان آدرس را بگذارید). سپس ذخیره کنید و مودم را ری‌استارت کنید.</li><li>با دستگاهی که به همان شبکه وصل است، همین صفحه را باز کنید و در بخش <a href="#ip">آدرس و DNS</a> دکمه «اعلام IP فعلی من» را بزنید.</li></ol>`)
+	b.WriteString(`<p class="muted">این تنظیم فقط برای همان مودم و شبکه اعمال می‌شود. اگر IP اینترنت شما پویا است و عوض شد، دوباره همین صفحه را باز کنید و «اعلام IP فعلی من» را بزنید.</p>`)
+
+	b.WriteString(`<h4>آیفون و iPad</h4>`)
+	b.WriteString(`<ol class="steps"><li>«تنظیمات» ← «Wi-Fi» ← دکمه (i) کنار شبکه فعلی ← «پیکربندی DNS».</li><li>«دستی» را انتخاب کنید و آدرس DNS بالا را اضافه کنید.</li><li>برای شبکه‌های دیگر با همین روش تکرار کنید.</li></ol>`)
 
 	dohURL := ""
 	if doh != nil && https {
@@ -403,6 +484,7 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 		b.WriteString(copyVal("mono", dohURL))
 		b.WriteString(`<p class="muted">نسخه رایگان YogaDNS برای یک سرور کافی است. نیازی به تغییر تنظیمات ویندوز نیست. <a href="https://yogadns.com/download" target="_blank" rel="noreferrer">دانلود YogaDNS</a></p>`)
 	}
+	b.WriteString(`<p class="muted">بعد از تغییر DNS، مرورگر یا برنامه‌ای که باز است را ببندید و دوباره باز کنید.</p>`)
 	return b.String()
 }
 
@@ -549,9 +631,22 @@ a{color:var(--accent);text-decoration:none}
 .guide p{margin:8px 0;font-size:13.5px}
 .guide h3{font-size:14px;margin:14px 0 6px;color:#cfe7f4}
 .guide h4{font-size:13px;margin:14px 0 4px;color:#cfe7f4}
+.steps{margin:6px 0 8px;padding-right:20px;font-size:13px;color:var(--dim)}
+.steps li{margin:3px 0}
 .guide .steps{margin:4px 0 8px;padding-right:20px;font-size:13px;color:var(--dim)}
 .guide .steps li{margin:2px 0}
 .guide .mono{display:inline-block;background:#0a121a;border:1px solid var(--line2);border-radius:9px;padding:7px 11px;font-size:13px;color:#bfeaf5;max-width:100%}
+.guide .steps .mono{display:inline;background:none;border:0;padding:0;font-size:12.5px;color:#bfeaf5}
+.apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.app{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0;display:flex;flex-direction:column}
+.app .os{align-self:flex-start;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:#0a1c27;border:1px solid #1b4d63;border-radius:999px;padding:2px 10px;margin-bottom:8px}
+.app h3{font-size:15px;margin:0 0 4px;color:#e8f4fa}
+.app .muted{margin:2px 0}
+.dl-btn{display:block;text-align:center;background:linear-gradient(90deg,var(--accent),#13a3bd);color:#04141a;font-weight:700;font-size:14px;border-radius:11px;padding:11px 14px;margin:12px 0 8px;transition:filter .15s}
+.dl-btn:hover{filter:brightness(1.12)}
+.app .steps{margin-bottom:0}
+.acct{margin-top:14px;padding-top:12px;border-top:1px solid #16222c}
+.acct h3{font-size:13.5px;margin:0 0 2px;color:#cfe7f4}
 .copy-row{display:flex;gap:8px;align-items:center;margin:6px 0 10px;flex-wrap:wrap}
 .copy-btn{width:auto;padding:7px 14px;font-size:12px;border-radius:999px}
 .test-btn{width:auto;padding:9px 18px;font-size:13px}
@@ -571,6 +666,7 @@ a{color:var(--accent);text-decoration:none}
   .who h1{font-size:19px}
   .stats{grid-template-columns:1fr;gap:10px}
   .grid{grid-template-columns:1fr;gap:12px}
+  .apps{grid-template-columns:1fr;gap:10px}
   .panel{padding:15px;border-radius:14px}
   td:first-child{width:44%}
   td{font-size:13px}
@@ -578,7 +674,7 @@ a{color:var(--accent);text-decoration:none}
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>`)
 	b.WriteString(html.EscapeString(title))
-	b.WriteString(`</title><style>` + css + `</style></head><body><div class="wrap"><div class="brand"><span class="ring"></span><b>ATLAN</b></div>`)
+	b.WriteString(`</title><style>` + css + `</style></head><body><div class="wrap"><div class="brand"><span class="ring"></span><b>ATLAN BREAKER</b></div>`)
 	if nav != "" {
 		b.WriteString(`<div class="side">` + nav + `</div>`)
 	}
