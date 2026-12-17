@@ -1,6 +1,6 @@
-// Icon sprite and logo (from the approved mockups).
+// Icon sprite (from the approved mockups). The brand logo is the Atlan Breaker app icon
+// (assets/logo.png), not a sprite symbol.
 export const SPRITE = ''
-  + '<symbol id="logo" viewBox="0 0 48 48"><rect x="19" y="16" width="25" height="27" rx="3" fill="#1b47b0"/><path d="M19 23h25M19 30h25M19 37h25M27 16v7M35 23v7M27 30v7M35 37v6" stroke="#ffffff" stroke-opacity=".4" stroke-width="1.4"/><g transform="rotate(24 15 27)"><rect x="8" y="6" width="3.6" height="38" rx="1.8" fill="#2f6fe4"/><rect x="18" y="6" width="3.6" height="38" rx="1.8" fill="#2f6fe4"/><rect x="9" y="12" width="12" height="3.2" rx="1.6" fill="#8db4ff"/><rect x="9" y="19.5" width="12" height="3.2" rx="1.6" fill="#8db4ff"/><rect x="9" y="27" width="12" height="3.2" rx="1.6" fill="#8db4ff"/><rect x="9" y="34.5" width="12" height="3.2" rx="1.6" fill="#8db4ff"/></g></symbol>'
   + '<symbol id="i-brand" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></symbol>'
   + '<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></symbol>'
   + '<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.4 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.6"/></symbol>'

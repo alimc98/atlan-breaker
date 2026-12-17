@@ -140,7 +140,7 @@ export function renderRail() {
   if (!el) return;
   const active = el.getAttribute('data-rail');
   const wl = status ? status.whitelist : true;
-  let h = '<div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logo"></use></svg><span>Atlan Breaker</span></div><nav class="rail-nav" aria-label="Primary">';
+  let h = '<div class="brand"><img class="logo" src="assets/logo.png" alt=""><span>Atlan Breaker</span></div><nav class="rail-nav" aria-label="Primary">';
   for (const n of NAV) {
     const off = n[0] === 'clients' && !wl;
     h += '<a href="' + n[3] + '" class="rail-item' + (off ? ' is-off' : '') + (n[0] === active ? ' is-active" aria-current="page' : '') + '"' + (off ? ' title="Switch to whitelist mode in the top bar to use Clients"' : '') + '>' + icon(n[2], 'icon-20') + '<span>' + n[1] + '</span></a>';
@@ -519,7 +519,7 @@ export function start(page: (s: Status | null) => void | Promise<void>, opts: { 
   const go = async () => {
     injectSprite();
     if (!document.querySelector('link[rel="icon"]')) {
-      const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/svg+xml'; l.href = 'assets/logo.svg'; document.head.appendChild(l);
+      const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/png'; l.href = 'assets/favicon.png'; document.head.appendChild(l);
     }
     bindModals();
     bindEditor();
