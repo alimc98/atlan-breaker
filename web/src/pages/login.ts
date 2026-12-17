@@ -6,6 +6,15 @@ start(() => {
   const showErr = (m: string) => { $('err-t').textContent = m; $('err').hidden = !m; };
   u.focus();
   $('pw-eye').addEventListener('click', () => { p.type = p.type === 'password' ? 'text' : 'password'; });
+  // maxlength=1 on each box cuts a pasted code to its first digit before the input handler runs,
+  // so the paste is read here and spread over the six boxes
+  $('otp').addEventListener('paste', e => {
+    const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '');
+    if (!digits) return;
+    e.preventDefault();
+    digits.slice(0, 6).split('').forEach((d, j) => { otp[j].value = d; });
+    if (digits.length >= 6) form.requestSubmit(); else otp[Math.min(digits.length, 5)].focus();
+  });
   otp.forEach((el, i) => {
     el.addEventListener('input', () => {
       const v = el.value.replace(/\D/g, '');

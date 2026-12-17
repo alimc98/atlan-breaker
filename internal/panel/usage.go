@@ -161,7 +161,7 @@ func (u *usageTracker) compute(s *snapshot) []engine.Throttle {
 			if !c.Enabled || c.LimitGB <= 0 || c.SpeedMbps <= 0 || float64(c.UsedBytes) < c.LimitGB*1e9 {
 				continue
 			}
-			for _, ip := range c.IPs {
+			for _, ip := range clientAddrs(c) {
 				out = append(out, engine.Throttle{CIDR: ip, Bps: int64(c.SpeedMbps * 125000)})
 			}
 		}

@@ -117,9 +117,16 @@ start(async () => {
     const entry = +sel('f-fwd').value;
     sel('f-exits').innerHTML = nodes.filter(n => n.enabled && n.l7 && n.id !== entry)
       .map(n => '<option value="' + n.id + '"' + (exits.indexOf(n.id) > -1 ? ' selected' : '') + '>' + esc(n.local ? 'This server' : n.name) + '</option>').join('');
+    pruneExits();
     sel('f-exitmode').value = exitMode;
   }
   sel('f-exits').addEventListener('change', () => { exits = Array.from(sel('f-exits').selectedOptions).map(o => +o.value); });
+  // the list shows only the usable exits: drop any id the list no longer offers (a node turned off,
+  // or the entry server picked as an exit), so the save does not send a hidden choice
+  function pruneExits() {
+    const shown = Array.from(sel('f-exits').options).map(o => +o.value);
+    exits = exits.filter(id => shown.indexOf(id) > -1);
+  }
   sel('f-exitmode').addEventListener('change', () => { exitMode = sel('f-exitmode').value; });
 
   function tagInput(input: HTMLInputElement, redraw: () => void) {
@@ -171,6 +178,21 @@ start(async () => {
     checkL4();
   }
   function drawPorts(bad: Record<number, string> = {}) {
+    // a check answer must not rebuild the inputs the user is typing in: that drops the focus and
+    // whatever was typed but not yet committed. Clash marks are updated in place instead.
+    const typing = (document.activeElement as HTMLElement | null);
+    const rows = $('f-ports').querySelectorAll('.prow').length;
+    // rows added or removed (or a first render) always rebuild, so the list matches the model
+    if (rows === ports.length && typing && typing.closest && typing.closest('#f-ports') && typing.tagName === 'INPUT') {
+      $('f-ports').querySelectorAll<HTMLElement>('.prow').forEach(row => {
+        const i = +row.getAttribute('data-i')!;
+        row.classList.toggle('clash', !!bad[i]);
+        const note = row.querySelector<HTMLElement>('.note');
+        if (bad[i]) { if (note) note.textContent = bad[i]; else row.insertAdjacentHTML('beforeend', '<div class="note">' + esc(bad[i]) + '</div>'); }
+        else if (note) note.remove();
+      });
+      return;
+    }
     $('f-ports').innerHTML = ports.map((r, i) => {
       const ok = portOk(r), fromBad = !(+r.from >= 1 && +r.from <= 65535), toBad = r.to !== '' && r.to != null && !ok && !fromBad;
       return '<div class="prow' + (bad[i] ? ' clash' : '') + '" data-i="' + i + '">'

@@ -37,6 +37,8 @@ type acmeState struct {
 	http     map[string][]byte // challenge path -> response
 	busy     bool
 	lastWarn time.Time // last failed renewal reported, so hourly retries do not flood Telegram
+	// last "expires soon" warning for a certificate this panel does not renew: one a day
+	lastExpiryWarn time.Time
 }
 
 // acmeDirectory is Let's Encrypt, or the ACME server in DNS_UI_ACME_DIRECTORY (its staging
@@ -396,8 +398,17 @@ func (a *acmeState) renew(ctx context.Context) {
 	s := config.LoadSSL(a.p.DB)
 	info := a.p.certInfo()
 	if (s.Method != "http" && s.Method != "cf") || !s.AutoRenew {
+		// this runs every hour: one warning a day, not one per hour for the last 14 days
 		if info.Domain != "" && info.Days < 14 && !info.Short {
-			a.p.notify("cert_expiry", fmt.Sprintf("The panel certificate for %s expires in %d days", info.Domain, info.Days))
+			a.mu.Lock()
+			due := time.Since(a.lastExpiryWarn) > 24*time.Hour
+			if due {
+				a.lastExpiryWarn = time.Now()
+			}
+			a.mu.Unlock()
+			if due {
+				a.p.notify("cert_expiry", fmt.Sprintf("The panel certificate for %s expires in %d days", info.Domain, info.Days))
+			}
 		}
 		return
 	}

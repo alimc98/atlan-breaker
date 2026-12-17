@@ -55,7 +55,7 @@ body::after{ content:''; position:fixed; left:50%; top:42%; width:640px; height:
     </div>
     <div class="field" id="otp-row" hidden>
       <div class="otp-lbl"><label class="lbl" for="o1">Authenticator code</label><span class="badge ok">2FA on</span></div>
-      <div class="otp" id="otp">
+      <div class="otp" id="otp" data-paste-ok>
         <input class="input" id="o1" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1">
         <input class="input" inputmode="numeric" maxlength="1" aria-label="Digit 2">
         <input class="input" inputmode="numeric" maxlength="1" aria-label="Digit 3">

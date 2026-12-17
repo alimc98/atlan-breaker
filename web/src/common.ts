@@ -316,7 +316,9 @@ function bindEditor() {
     const t = e.target as HTMLElement;
     if (t.closest('[data-theme-toggle]')) { setMode(effectiveTheme() === 'dark' ? 'light' : 'dark'); drawEditor(); return; }
     if (t.closest('[data-style-open]')) { el.hidden = !el.hidden; drawEditor(); return; }
-    if (!el.hidden && !el.contains(t)) el.hidden = true;
+    // the editor redraws itself on clicks inside it, which detaches the clicked element: test the
+    // path the event was dispatched with, not the live tree
+    if (!el.hidden && e.composedPath().indexOf(el) < 0) el.hidden = true;
   });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;

@@ -156,10 +156,7 @@ func (p *Panel) Rebuild() {
 		for _, g := range c.Groups {
 			cr.Groups[g] = true
 		}
-		ips := c.IPs
-		if c.DDNSIP != "" {
-			ips = append([]string{c.DDNSIP}, ips...)
-		}
+		ips := clientAddrs(c)
 		pol.AddClient(cr, ips)
 		ccs = append(ccs, engine.ClientConf{ID: c.ID, IPs: ips, All: c.AllGroups, Groups: c.Groups, Blocked: cr.Blocked})
 	}

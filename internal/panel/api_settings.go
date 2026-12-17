@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -208,6 +209,14 @@ func (w *webServer) putSettings(rw http.ResponseWriter, r *http.Request) {
 		if v.Method == "cf" && config.IsIP(config.LoadGeneral(w.p.DB).Domain) {
 			fail("a Cloudflare token can only prove a domain: use Let's Encrypt (HTTP) for an IP address")
 			return
+		}
+		// a custom certificate must load before the new settings are kept: a bad path saved here
+		// would stop the panel from starting with TLS after the next restart
+		if v.Method == "custom" {
+			if _, err := tls.LoadX509KeyPair(v.CertPath, v.KeyPath); err != nil {
+				fail("the certificate did not load: " + err.Error())
+				return
+			}
 		}
 		w.p.DB.PutJSON(config.KeySSL, v)
 		if v.Method == "custom" || v.Method == "none" {
@@ -446,7 +455,10 @@ func (w *webServer) dnsAction(rw http.ResponseWriter, r *http.Request) {
 		w.p.Log.Warn("dns server stopped from the panel", "comp", "dns")
 	case "start", "restart":
 		err = w.p.DNS.Start(cfg)
-		cfg.Stopped = false
+		if err == nil {
+			// a server that did not open stays marked stopped, so a restart does not hide the failure
+			cfg.Stopped = false
+		}
 		w.audit(r, "change", "DNS server "+r.PathValue("action")+"ed", "", "ok")
 		w.p.Log.Info("dns server "+r.PathValue("action")+"ed from the panel", "comp", "dns")
 	default:
@@ -624,7 +636,7 @@ func (w *webServer) updateCheck(rw http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	u, err := w.p.checkUpdate(ctx)
 	_, avail := w.p.UpdateAvailable()
-	out := map[string]any{"current": version.Version, "settings": u, "available": avail, "docker": version.Docker()}
+	out := map[string]any{"current": version.Version, "built": version.Built, "settings": u, "available": avail, "docker": version.Docker()}
 	if err != nil {
 		out["error"] = err.Error()
 	}
