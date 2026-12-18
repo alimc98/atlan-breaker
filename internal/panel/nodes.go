@@ -99,6 +99,9 @@ type nodeManager struct {
 	p      *Panel
 	mu     sync.Mutex
 	remote map[int64]*remoteNode
+	// nodeUp is the poller's liveness per node: the Rebuild marks DNS targets
+	// dead with it. Unknown nodes count as up.
+	nodeUp map[int64]bool
 	// one node update at a time (nodeupdate.go)
 	updMu      sync.Mutex
 	updRunning bool
@@ -112,7 +115,32 @@ type nodeManager struct {
 }
 
 func newNodeManager(p *Panel) *nodeManager {
-	return &nodeManager{p: p, remote: map[int64]*remoteNode{}}
+	return &nodeManager{p: p, remote: map[int64]*remoteNode{}, nodeUp: map[int64]bool{}}
+}
+
+// setUp records the poller's liveness for a node and reports a flip.
+func (m *nodeManager) setUp(id int64, up bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.nodeUp == nil {
+		m.nodeUp = map[int64]bool{}
+	}
+	prev, ok := m.nodeUp[id]
+	if ok && prev == up {
+		return false
+	}
+	m.nodeUp[id] = up
+	// an unknown node already counts as up: recording it is not a change
+	return ok || !up
+}
+
+// nodeAlive reports the poller's liveness; an unknown node counts as up so a
+// panel restart does not mark targets dead before the first poll.
+func (m *nodeManager) nodeAlive(id int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	up, ok := m.nodeUp[id]
+	return !ok || up
 }
 
 // sync creates or drops connections to match the node list.
@@ -152,6 +180,7 @@ func (m *nodeManager) sync(nodes []*store.Node) {
 	for id := range m.remote {
 		if !seen[id] {
 			delete(m.remote, id)
+			delete(m.nodeUp, id)
 		}
 	}
 }
@@ -275,6 +304,10 @@ func (m *nodeManager) tick(ctx context.Context, r *remoteNode) {
 		if down {
 			m.p.Log.Warn("node down", "comp", "node:"+name, "err", err)
 			m.p.notify("node_down", "Node "+name+" is not answering: "+err.Error())
+			// publish the death so the DNS policy answers the failover exits
+			if m.setUp(r.id, false) {
+				m.p.rebuildSoon()
+			}
 		}
 	}
 	if cfg.Version != 0 && pushed != cfg.Version {
@@ -316,6 +349,11 @@ func (m *nodeManager) tick(ctx context.Context, r *remoteNode) {
 	if back {
 		m.p.Log.Info("node back online", "comp", "node:"+name)
 		m.p.notify("node_down", "Node "+name+" is back online")
+	}
+	// every good poll publishes liveness: recovery flips it back and republishes
+	// the policy so the DNS answers the primary again
+	if m.setUp(r.id, true) {
+		m.p.rebuildSoon()
 	}
 	m.p.ingestStats(r.id, poll.Stats)
 	m.renewCert(cctx, r, c)
