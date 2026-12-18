@@ -67,16 +67,9 @@ func nft(script string) error {
 	return nil
 }
 
-// ruleset builds the nftables script for the Layer 4 groups of cfg.
-func ruleset(cfg Config) (string, map[int64]bool) {
-	groups := map[int64]bool{}
-	var b strings.Builder
-	fmt.Fprintf(&b, "table ip %s\ndelete table ip %s\ntable ip %s {\n", nftTable, nftTable, nftTable)
-	b.WriteString("\tcounter up {}\n\tcounter down {}\n")
-	b.WriteString("\tset acct_up { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 2h; }\n")
-	b.WriteString("\tset acct_down { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 2h; }\n")
-	var rules []string
-	ids := make([]int, 0)
+// l4Groups returns the groups that get Layer 4 rules, sorted by id.
+func l4Groups(cfg Config) []GroupConf {
+	var gs []GroupConf
 	for _, g := range cfg.Groups {
 		if g.Layer != "L4" || g.Pool == "" || len(g.Ports) == 0 {
 			continue
@@ -85,8 +78,38 @@ func ruleset(cfg Config) (string, map[int64]bool) {
 		if err != nil || !pool.Is4() {
 			continue
 		}
+		gs = append(gs, g)
+	}
+	sort.Slice(gs, func(i, j int) bool { return gs[i].ID < gs[j].ID })
+	return gs
+}
+
+// marks assigns every L4 group a dense conn mark (markBase | n, n = 1, 2, …),
+// decoupled from the group id: sqlite rowids have gaps and ids above 65535
+// would collide under the old markBase|(id mod 65536) scheme. The whole nft table
+// is rebuilt per apply, so renumbering on group changes is fine.
+func marks(cfg Config) map[int64]uint32 {
+	m := map[int64]uint32{}
+	n := uint32(1)
+	for _, g := range l4Groups(cfg) {
+		m[g.ID] = markBase | n
+		n++
+	}
+	return m
+}
+
+// ruleset builds the nftables script for the Layer 4 groups of cfg.
+func ruleset(cfg Config) (string, map[int64]bool) {
+	groups := map[int64]bool{}
+	mm := marks(cfg)
+	var b strings.Builder
+	fmt.Fprintf(&b, "table ip %s\ndelete table ip %s\ntable ip %s {\n", nftTable, nftTable, nftTable)
+	b.WriteString("\tcounter up {}\n\tcounter down {}\n")
+	b.WriteString("\tset acct_up { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 2h; }\n")
+	b.WriteString("\tset acct_down { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 2h; }\n")
+	var rules []string
+	for _, g := range l4Groups(cfg) {
 		groups[g.ID] = true
-		ids = append(ids, int(g.ID))
 		fmt.Fprintf(&b, "\tmap g%d { type ipv4_addr : ipv4_addr; size 262144; flags timeout; timeout %dm; }\n", g.ID, int(mapTTL.Minutes()))
 		byProto := map[string][]string{}
 		for _, p := range g.Ports {
@@ -105,10 +128,9 @@ func ruleset(cfg Config) (string, map[int64]bool) {
 				continue
 			}
 			rules = append(rules, fmt.Sprintf("\t\tip daddr %s %s dport { %s } ct mark set 0x%08x dnat ip to ip saddr map @g%d",
-				pool, proto, strings.Join(byProto[proto], ", "), markBase|(g.ID&0xffff), g.ID))
+				g.Pool, proto, strings.Join(byProto[proto], ", "), mm[g.ID], g.ID))
 		}
 	}
-	sort.Ints(ids)
 	b.WriteString("\tchain l4_pre {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 	for _, r := range rules {
 		b.WriteString(r + "\n")

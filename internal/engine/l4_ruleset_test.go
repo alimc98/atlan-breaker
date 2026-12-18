@@ -18,8 +18,8 @@ func TestRulesetOneL4Group(t *testing.T) {
 	}
 	for _, want := range []string{
 		"map g7 { type ipv4_addr : ipv4_addr; size 262144; flags timeout; timeout 30m; }",
-		"ip daddr 198.51.100.1 tcp dport { 80 } ct mark set 0x0d5e0007 dnat ip to ip saddr map @g7",
-		"ip daddr 198.51.100.1 udp dport { 27000-27100 } ct mark set 0x0d5e0007 dnat ip to ip saddr map @g7",
+		"ip daddr 198.51.100.1 tcp dport { 80 } ct mark set 0x0d5e0001 dnat ip to ip saddr map @g7",
+		"ip daddr 198.51.100.1 udp dport { 27000-27100 } ct mark set 0x0d5e0001 dnat ip to ip saddr map @g7",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script is missing %q", want)
@@ -58,12 +58,12 @@ func TestRulesetManyGroups(t *testing.T) {
 			t.Errorf("script is missing map %s", id)
 		}
 	}
-	// the rules appear in config order, each group with its own mark
-	if strings.Index(script, "daddr 198.51.100.2") > strings.Index(script, "daddr 198.51.100.1") {
-		t.Error("rules are not in config order")
+	// the rules appear in id order, each group with its own mark
+	if strings.Index(script, "daddr 198.51.100.1") > strings.Index(script, "daddr 198.51.100.2") {
+		t.Error("rules are not in id order")
 	}
-	// one distinct mark per group id (the mark carries the group's id in its low bits)
-	for _, mark := range []string{"0x0d5e0001", "0x0d5e0002", "0x0d5e0009"} {
+	// one dense mark per group, in id order, decoupled from the group id
+	for _, mark := range []string{"0x0d5e0001", "0x0d5e0002", "0x0d5e0003"} {
 		if !strings.Contains(script, mark) {
 			t.Errorf("script is missing mark %s", mark)
 		}
