@@ -16,7 +16,7 @@ Base commit for all drift checks: `bf90af3` (v0.2.26-atlan).
 | 004 | QR codes for the account link + iOS .mobileconfig profile | P2 | L | — | DONE |
 | 005 | Persist the learner's probe bookkeeping across restarts | P2 | S | — | DONE |
 | 006 | Portal connection-status section for clients | P3 | M | — | DONE |
-| 007 | Small debt sweep (dead branch, NextID, merge6, token bias, conn mark) | P3 | S | — | TODO |
+| 007 | Small debt sweep (dead branch, NextID, merge6, token bias, conn mark) | P3 | S | — | DONE |
 | 008 | Tests for the dangerous paths | P1 | L | — | DONE |
 | 009 | Entry-node failover for DNS groups (failover mode) | P2 | L | 008 | DONE |
 
