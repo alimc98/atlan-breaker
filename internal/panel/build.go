@@ -113,6 +113,9 @@ func (p *Panel) rebuildSoon() {
 		p.rebuildMu.Lock()
 		p.rebuildTimer = nil
 		p.rebuildMu.Unlock()
+		if p.DNS == nil {
+			return // a bare panel has nothing to republish into
+		}
 		p.Rebuild()
 	})
 }
@@ -145,6 +148,9 @@ func (p *Panel) Rebuild() {
 		t := &dnssrv.Target{NodeID: n.ID, Name: n.Name}
 		t.Addr4, _ = netip.ParseAddr(n.Addr)
 		t.Addr6, _ = netip.ParseAddr(n.Addr6)
+		t.Up = p.nodes.nodeAlive(n.ID)
+		t.Addr4, _ = netip.ParseAddr(n.Addr)
+		t.Addr6, _ = netip.ParseAddr(n.Addr6)
 		pol.Targets[n.ID] = t
 	}
 	var mg []match.Group
@@ -153,12 +159,23 @@ func (p *Panel) Rebuild() {
 		if !g.Enabled || n == nil || !n.Enabled {
 			continue
 		}
-		r := &dnssrv.GroupRule{ID: g.ID, Name: g.Name, Layer: logs.L7, NodeID: g.NodeID}
+		r := &dnssrv.GroupRule{ID: g.ID, Name: g.Name, Layer: logs.L7, NodeID: g.NodeID, Mode: g.ExitMode}
 		if g.Layer == "L4" {
 			r.Layer = logs.L4
 			r.Pool, _ = netip.ParseAddr(g.PoolIP)
 			if !r.Pool.IsValid() {
 				continue
+			}
+		} else {
+			// the failover exits of an entry relay, in configured order: a dead
+			// entry node makes the DNS answer the first live one instead
+			for _, xid := range g.ExitIDs {
+				if xid == g.NodeID {
+					continue
+				}
+				if at, ok := pol.Targets[xid]; ok {
+					r.Alternates = append(r.Alternates, at)
+				}
 			}
 		}
 		pol.Groups[g.ID] = r
