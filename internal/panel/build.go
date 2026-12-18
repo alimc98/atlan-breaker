@@ -99,6 +99,24 @@ func clientBlocked(c *store.Client) bool {
 
 func today() string { return time.Now().Format("2006-01-02") }
 
+// rebuildSoon coalesces bursts of announces into one rebuild: the first call
+// schedules a rebuild 2 seconds out, later calls inside that window only keep
+// the schedule alive. The full Rebuild is too heavy to run per request.
+func (p *Panel) rebuildSoon() {
+	p.rebuildMu.Lock()
+	defer p.rebuildMu.Unlock()
+	if p.rebuildTimer != nil {
+		p.rebuildTimer.Reset(2 * time.Second)
+		return
+	}
+	p.rebuildTimer = time.AfterFunc(2*time.Second, func() {
+		p.rebuildMu.Lock()
+		p.rebuildTimer = nil
+		p.rebuildMu.Unlock()
+		p.Rebuild()
+	})
+}
+
 // Rebuild reads the database and pushes the result to the DNS server, the local engine and
 // every node. It is called after every change.
 func (p *Panel) Rebuild() {

@@ -572,7 +572,9 @@ func (w *webServer) announceIP(c *store.Client, ip netip.Addr) error {
 	if err := w.p.DB.SaveClient(c); err != nil {
 		return announceError{"ذخیره نشد، دوباره تلاش کنید.", 500}
 	}
-	w.p.Rebuild()
+	// announces come in bursts (modem reboots, floods): one rebuild 2 s later
+	// serves them all, the engine still sees the address within 2 s
+	w.p.rebuildSoon()
 	w.p.Log.Info("client IP announced", "comp", "panel", "client", c.Name, "ip", ip.String())
 	w.p.DB.Audit(store.AuditEntry{Kind: "change", Event: "اعلام IP", Details: "کاربر " + c.Name + " آدرس " + ip.String() + " را ثبت کرد"})
 	return nil
