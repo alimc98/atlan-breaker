@@ -535,10 +535,20 @@ func (w *webServer) authed(h http.HandlerFunc) http.HandlerFunc {
 				writeErr(rw, 403, "the API is turned off in Settings > API")
 				return
 			}
+			// A token guess costs an attempt, exactly like a password try: without
+			// this the API is the one credential path without a brute-force limit.
+			key := tryKey(clientIP(r))
+			attempt, ok := w.try(key)
+			if !ok {
+				writeErr(rw, 429, "too many attempts, wait 15 minutes")
+				return
+			}
 			if !w.p.DB.CheckToken(strings.TrimPrefix(auth, "Bearer ")) {
+				w.tryFailed(key, attempt)
 				writeErr(rw, 401, "invalid token")
 				return
 			}
+			w.tryOK(key)
 			a, err := w.p.DB.FirstAdmin()
 			if err != nil {
 				writeErr(rw, 500, "no admin")
