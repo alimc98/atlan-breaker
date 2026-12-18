@@ -121,11 +121,7 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 	}
 	// The page knows the address this visit comes from. When it is not one of the addresses
 	// the panel has for the client, the client can see that and announce the new one.
-	visitor := clientIP(r)
-	// A loopback or private address is the proxy or the server itself, not the client.
-	if visitor.IsValid() && (!visitor.IsGlobalUnicast() || visitor.IsPrivate()) {
-		visitor = netip.Addr{}
-	}
+	visitor := visitorAddr(r)
 	visitorTxt := "نامعلوم"
 	if visitor.IsValid() {
 		visitorTxt = visitor.String()
@@ -146,9 +142,10 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
 	if r.URL.Query().Get("saved") == "1" {
 		saved = "آدرس فعلی شما ثبت شد."
 	}
+	statusMsg := w.statusHTML(c, visitor)
 	base := portalBase(r, gen)
 
-	nav := `<a href="#apps">دانلود برنامه‌ها</a><a href="#sub">وضعیت اشتراک</a><a href="#use">مصرف</a><a href="#req">سهمیه درخواست</a><a href="#ip">آدرس و DNS</a><a href="#guide">راهنمای اتصال</a><a href="#act">فعالیت‌ها</a>`
+	nav := `<a href="#apps">دانلود برنامه‌ها</a><a href="#sub">وضعیت اشتراک</a><a href="#use">مصرف</a><a href="#req">سهمیه درخواست</a><a href="#status">وضعیت اتصال</a><a href="#ip">آدرس و DNS</a><a href="#guide">راهنمای اتصال</a><a href="#act">فعالیت‌ها</a>`
 	quota := "بدون محدودیت"
 	if c.LimitGB > 0 {
 		quota = humanBytes(int64(c.LimitGB * 1024 * 1024 * 1024))
@@ -204,6 +201,11 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
     <p class="muted">%s</p>
     <p class="muted">%s</p>
   </section>
+  <section class="panel" id="status">
+    <h2><span class="ico"></span>وضعیت اتصال</h2>
+    <p class="muted">%s</p>
+    <p><a href="?recheck=1">بررسی دوباره</a></p>
+  </section>
   <section class="panel" id="ip">
     <h2><span class="ico"></span>آدرس فعلی و DNS</h2>
     %s
@@ -228,7 +230,7 @@ func (w *webServer) portal(rw http.ResponseWriter, r *http.Request, token string
   </section>
 </div>`, stateCls, state, expires, html.EscapeString(quota),
 		usedPct, usedPct, humanBytes(c.DownBytes), humanBytes(c.UpBytes), left,
-		reqPct, html.EscapeString(reqLine), html.EscapeString(reqLeft),
+		reqPct, html.EscapeString(reqLine), html.EscapeString(reqLeft), statusMsg,
 		ipNote, ip, visitorTxt, html.EscapeString(dns), html.EscapeString(token),
 		html.EscapeString(base), html.EscapeString(token),
 		connectionGuide(w.p.DB, dns, w.p.Cert(), token),
@@ -244,6 +246,57 @@ func registeredIPs(c *store.Client) []string {
 		out = append(out, c.DDNSIP)
 	}
 	return out
+}
+
+// visitorAddr is the address this visit comes from. A loopback or private address is the
+// proxy or the server itself, not the client.
+func visitorAddr(r *http.Request) netip.Addr {
+	v := clientIP(r)
+	if v.IsValid() && (!v.IsGlobalUnicast() || v.IsPrivate()) {
+		return netip.Addr{}
+	}
+	return v
+}
+
+// statusHTML computes what the panel itself knows about one client's connection: no support
+// tickets needed for the obvious cases. It reads only the panel's own state; it never probes
+// the internet. The first problem in this order wins, so a real outage is never masked by a
+// positive line.
+func (w *webServer) statusHTML(c *store.Client, visitor netip.Addr) string {
+	if !c.Enabled {
+		return "اتصال حساب شما خاموش است"
+	}
+	if c.Expires != "" {
+		if t, err := time.ParseInLocation("2006-01-02", c.Expires, time.Local); err == nil && time.Now().After(t.Add(24*time.Hour)) {
+			return "حساب شما منقضی شده است"
+		}
+	}
+	if c.LimitGB > 0 && c.SpeedMbps <= 0 && float64(c.UsedBytes) >= c.LimitGB*1e9 {
+		return "سهمیه این دوره تمام شده است"
+	}
+	if c.DailyReq > 0 && c.ReqDay == today() && c.UsedReq >= c.DailyReq {
+		return "سهمیه درخواست امروز تمام شده است"
+	}
+	reg := registeredIPs(c)
+	if visitor.IsValid() && !ipKnown(c, visitor) {
+		if len(reg) == 0 {
+			return "هنوز IP اعلام نشده"
+		}
+		return "IP اعلام‌شده با IP فعلی شما یکی نیست — دکمه اعلام را بزنید"
+	}
+	if len(reg) == 0 {
+		return "هنوز IP اعلام نشده"
+	}
+	if w.p.DNS == nil {
+		return "سرور DNS موقتاً خاموش است"
+	}
+	if running, _, _ := w.p.DNS.Running(); !running {
+		return "سرور DNS موقتاً خاموش است"
+	}
+	if visitor.IsValid() {
+		return "IP شما به‌روز است"
+	}
+	return "همه‌چیز درست به نظر می‌رسد."
 }
 
 // ipKnown reports whether ip is one of the client's registered addresses, or inside one of its
