@@ -301,10 +301,17 @@ func max64(a, b int64) int64 {
 	return b
 }
 
+// portalLikePattern builds a details LIKE pattern that matches one client's
+// name and nothing else: % _ and \ in the name cannot widen the match.
+func portalLikePattern(name string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return "%" + r.Replace(name) + "%"
+}
+
 // recentActivity lists the audit lines that concern this client by name. It is the client's own
 // name only: other clients' events never appear here.
 func recentActivity(db *store.DB, c *store.Client) string {
-	rows, err := db.R.Query(`SELECT ts,event,details,result FROM audit WHERE details LIKE ? ORDER BY id DESC LIMIT 10`, "%"+c.Name+"%")
+	rows, err := db.R.Query(`SELECT ts,event,details,result FROM audit WHERE details LIKE ? ESCAPE '\' ORDER BY id DESC LIMIT 10`, portalLikePattern(c.Name))
 	if err != nil {
 		return `<p class="muted">فعالیتی ثبت نشده است.</p>`
 	}
