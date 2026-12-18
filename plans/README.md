@@ -12,7 +12,7 @@ Base commit for all drift checks: `bf90af3` (v0.2.26-atlan).
 |------|-------|----------|--------|------------|--------|
 | 001 | Close the four exploitable trust gaps (XFF, LIKE, token brute force, PROXY) | P1 | M | — | DONE |
 | 002 | Bound the hot paths — announce, DoH, learn tick, public_usage prune | P1 | M | — | DONE |
-| 003 | Telegram learn events + client token rotation | P2 | M | — | TODO |
+| 003 | Telegram learn events + client token rotation | P2 | M | — | DONE |
 | 004 | QR codes for the account link + iOS .mobileconfig profile | P2 | L | — | TODO |
 | 005 | Persist the learner's probe bookkeeping across restarts | P2 | S | — | TODO |
 | 006 | Portal connection-status section for clients | P3 | M | — | TODO |
