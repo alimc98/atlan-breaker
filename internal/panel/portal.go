@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"rsc.io/qr"
+
 	"github.com/Sir-MmD/dns-ui/internal/config"
 	"github.com/Sir-MmD/dns-ui/internal/store"
 )
@@ -368,6 +370,35 @@ func copyVal(tag, value string) string {
 	return `<div class="copy-row"><span class="` + tag + ` mono">` + html.EscapeString(value) + `</span>` + copyBtn("کپی", value) + `</div>`
 }
 
+// qrSVG returns text as inline SVG QR code markup, empty when the text cannot be encoded.
+// The SVG sits in the page body as markup, so the portal pages' strict CSP does not block it.
+func qrSVG(text string) string {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return ""
+	}
+	n := code.Size
+	var b strings.Builder
+	fmt.Fprintf(&b, `<div class="qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/>`, n, n, n, n)
+	for y := 0; y < n; y++ {
+		for x := 0; x < n; {
+			if !code.Black(x, y) {
+				x++
+				continue
+			}
+			// merge horizontal runs of black modules to keep the markup small
+			w := 1
+			for x+w < n && code.Black(x+w, y) {
+				w++
+			}
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="1"/>`, x, y, w)
+			x += w
+		}
+	}
+	b.WriteString(`</svg></div>`)
+	return b.String()
+}
+
 // appsSection is the download panel: the official Windows and Android builds, how to connect
 // with them, and the client's account link to paste into the app.
 func appsSection(base, token string) string {
@@ -661,6 +692,7 @@ a{color:var(--accent);text-decoration:none}
 .acct h3{font-size:13.5px;margin:0 0 2px;color:#cfe7f4}
 .copy-row{display:flex;gap:8px;align-items:center;margin:6px 0 10px;flex-wrap:wrap}
 .copy-btn{width:auto;padding:7px 14px;font-size:12px;border-radius:999px}
+.qr svg{width:160px;height:160px;display:block;margin:10px auto;border-radius:10px}
 .test-btn{width:auto;padding:9px 18px;font-size:13px}
 .acts{list-style:none;padding:0;margin:0}
 .acts li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #16222c;font-size:13.5px}
