@@ -221,3 +221,20 @@ func (w *webServer) resetClient(rw http.ResponseWriter, r *http.Request) {
 	c, _ = w.p.DB.Client(c.ID)
 	writeJSON(rw, w.clientView(c))
 }
+
+// rotateToken replaces a client's DDNS/portal token. The old link stops working.
+func (w *webServer) rotateToken(rw http.ResponseWriter, r *http.Request) {
+	c, err := w.p.DB.Client(pathID(r))
+	if err != nil {
+		writeErr(rw, 404, "no such client")
+		return
+	}
+	c.DDNS = store.RandomAlnum(24)
+	if err := w.p.DB.SaveClient(c); err != nil {
+		writeErr(rw, 500, err.Error())
+		return
+	}
+	w.p.Rebuild()
+	w.audit(r, "change", "Client token rotated", c.Name, "saved")
+	writeJSON(rw, w.clientView(c))
+}
