@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"strconv"
@@ -356,9 +355,6 @@ func (e *Engine) pipe(dst, src net.Conn, b *bucket, client netip.Addr, upstream 
 			e.addUsage(ip, int64(n), upstream)
 		}
 		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				return total
-			}
 			return total
 		}
 	}

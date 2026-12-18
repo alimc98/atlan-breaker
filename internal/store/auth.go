@@ -46,15 +46,28 @@ func RandomString(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
+// set is the RandomAlnum alphabet: it excludes ambiguous characters (0/o, 1/l) on purpose.
+const set = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
 // RandomAlnum returns a random string of letters and digits.
 func RandomAlnum(n int) string {
-	const set = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	b := make([]byte, n)
-	rand.Read(b)
-	for i := range b {
-		b[i] = set[int(b[i])%len(set)]
+	const max = 256 - 256%len(set) // 228: the largest multiple of len(set) ≤ 256
+	out := make([]byte, n)
+	buf := make([]byte, n)
+	for filled := 0; filled < n; {
+		rand.Read(buf)
+		for _, v := range buf {
+			if int(v) >= max {
+				continue // reject: would be biased
+			}
+			out[filled] = set[int(v)%len(set)]
+			filled++
+			if filled == n {
+				break
+			}
+		}
 	}
-	return string(b)
+	return string(out)
 }
 
 func (d *DB) AdminCount() int {
