@@ -426,6 +426,9 @@ func appsSection(base, token string) string {
   <div class="acct">
     <h3>لینک حساب شما</h3>`)
 	b.WriteString(copyVal("mono", account))
+	b.WriteString(`<h3>کد QR</h3>`)
+	b.WriteString(qrSVG(account))
+	b.WriteString(`<p class="muted">با دوربین گوشی بخوانید؛ لینک حساب مستقیم باز می‌شود.</p>`)
 	b.WriteString(`<p class="muted">همین لینک را در برنامه بچسبانید؛ کد انتهای لینک هم به‌تنهایی پذیرفته می‌شود. این لینک را در اختیار دیگران نگذارید.</p>
   </div>
   <p class="muted">برنامه نصب نمی‌کنید؟ <a href="#guide">راهنمای تنظیم دستی DNS</a> برای ویندوز، اندروید، مودم و روتر را ببینید.</p>
