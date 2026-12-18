@@ -242,6 +242,8 @@ func (w *webServer) routes() []route {
 		{Method: "DELETE", Path: "/clients/{id}", Group: "Clients", Title: "Delete a client", Auth: admin, Desc: "Its IPs can no longer use the resolver.", Params: []param{idParam}, Returns: okJSON, h: w.deleteClient},
 		{Method: "POST", Path: "/clients/{id}/reset", Group: "Clients", Title: "Reset usage", Auth: admin, Desc: "Sets the client's used data to zero and starts a new period.", Params: []param{idParam}, Returns: clientJSON, h: w.resetClient},
 		{Method: "POST", Path: "/clients/{id}/rotate-token", Group: "Clients", Title: "Replace a client's account link", Auth: admin, Desc: "Generates a new DDNS/portal token: the old portal, DDNS and app link stop working, and the answer carries the new ddns_url and portal_url.", Params: []param{idParam}, Returns: clientJSON, h: w.rotateToken},
+		{Method: "GET", Path: "/clients/{id}/qr.svg", Group: "Clients", Title: "QR code of a client's portal link", Auth: admin,
+			Desc: "The client's portal link, the one portal_url carries, as an inline SVG QR code to scan with a phone.", Params: []param{idParam}, File: "image/svg+xml", h: w.qrClientSVG},
 
 		// ---- logs ----
 		{Method: "GET", Path: "/logs/info", Group: "Logs", Title: "Log storage", Auth: admin, Desc: "Database size, free disk, growth per month, row counts and warnings of the last 24 hours.",
