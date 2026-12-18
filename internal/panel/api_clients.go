@@ -234,7 +234,7 @@ func (w *webServer) rotateToken(rw http.ResponseWriter, r *http.Request) {
 		writeErr(rw, 500, err.Error())
 		return
 	}
-	w.p.Rebuild()
+	// no Rebuild: the token is not part of the DNS policy, it serves the web links only
 	w.audit(r, "change", "Client token rotated", c.Name, "saved")
 	writeJSON(rw, w.clientView(c))
 }
