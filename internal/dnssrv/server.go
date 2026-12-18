@@ -565,6 +565,15 @@ func (s *Server) ServeDoH(w http.ResponseWriter, r *http.Request, client netip.A
 		http.Error(w, "dns server stopped", http.StatusServiceUnavailable)
 		return
 	}
+	// the same overload gate the UDP/TCP path uses: a flood answers 503
+	// instead of piling up unbounded in Answer
+	select {
+	case s.inflight <- struct{}{}:
+		defer func() { <-s.inflight }()
+	default:
+		http.Error(w, "dns server busy", http.StatusServiceUnavailable)
+		return
+	}
 	m := s.Answer(r.Context(), q, client, "doh")
 	b, err := m.Pack()
 	if err != nil {
