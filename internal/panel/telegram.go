@@ -138,7 +138,7 @@ func (p *Panel) notify(kind, text string) {
 	if !t.Enabled {
 		return
 	}
-	on := map[string]bool{"login": t.Notify.Login, "failed_login": t.Notify.FailedLogin, "node_down": t.Notify.NodeDown, "cert_expiry": t.Notify.CertExpiry, "service_down": t.Notify.ServiceDown}[kind]
+	on := map[string]bool{"login": t.Notify.Login, "failed_login": t.Notify.FailedLogin, "node_down": t.Notify.NodeDown, "cert_expiry": t.Notify.CertExpiry, "service_down": t.Notify.ServiceDown, "learn": t.Notify.Learn}[kind]
 	if !on {
 		return
 	}
@@ -149,6 +149,23 @@ func (p *Panel) notify(kind, text string) {
 			p.Log.Warn("telegram notification failed", "comp", "telegram", "err", err)
 		}
 	}()
+}
+
+// learnDigest collects learn events of one tick and sends at most one message,
+// so a burst of first visits does not flood the chat.
+func (p *Panel) learnDigest(names []string, added bool) {
+	if len(names) == 0 {
+		return
+	}
+	list := names
+	if len(list) > 8 {
+		list = append(list[:8:8], fmt.Sprintf("… و %d دامنهٔ دیگر", len(list)-8))
+	}
+	what := "افزوده شد"
+	if !added {
+		what = "حذف شد"
+	}
+	p.notify("learn", fmt.Sprintf("یادگیری خودکار: %d دامنه %s: %s", len(names), what, strings.Join(list, ", ")))
 }
 
 // sendBackup makes a backup and sends it to the admin chat, in parts over 49 MiB.
