@@ -23,6 +23,29 @@ type GroupRule struct {
 	Layer  int // logs.L7 or logs.L4
 	NodeID int64
 	Pool   netip.Addr
+	// Alternates are the failover entry nodes of this group, in configured
+	// order; used only when Mode is failover.
+	Alternates []*Target
+	Mode       string // "rr", "single" or "failover" ("" == "rr")
+}
+
+// pickTarget returns the address to answer with for an L7 group: the primary
+// target when it is up or failover is off, otherwise the first live alternate.
+// When nothing is up it still returns the primary: the answer must not go
+// silent, the client connection fails and retries instead.
+func (g *GroupRule) pickTarget(primary *Target) *Target {
+	if primary == nil {
+		return nil
+	}
+	if g.Mode != "failover" || len(g.Alternates) == 0 || primary.Up {
+		return primary
+	}
+	for _, a := range g.Alternates {
+		if a != nil && a.Up {
+			return a
+		}
+	}
+	return primary
 }
 
 // ClientRule is a compiled whitelist client.
