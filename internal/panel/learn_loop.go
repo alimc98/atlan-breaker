@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -35,11 +36,33 @@ const (
 	learnRecheckPerTick = 3
 )
 
-// recheckState is what the panel remembers about a learned name between two probes. It is kept in
-// memory: a restart starts the count again.
+// recheckState is what the panel remembers about a learned name between two probes. It is saved
+// with the learn book, so a restart does not start the count again.
 type recheckState struct {
 	at    time.Time // when the name was last probed
 	opens int       // probes in a row that opened
+}
+
+// MarshalJSON saves the state by field names: both fields are unexported, so the default
+// marshaling of the struct would drop them.
+func (s recheckState) MarshalJSON() ([]byte, error) {
+	return json.Marshal(learnRecheckJSON{At: s.at, Opens: s.opens})
+}
+
+// UnmarshalJSON reads a state saved by MarshalJSON back.
+func (s *recheckState) UnmarshalJSON(b []byte) error {
+	var j learnRecheckJSON
+	if err := json.Unmarshal(b, &j); err != nil {
+		return err
+	}
+	s.at, s.opens = j.At, j.Opens
+	return nil
+}
+
+// learnRecheckJSON is the saved form of recheckState.
+type learnRecheckJSON struct {
+	At    time.Time `json:"at"`
+	Opens int       `json:"opens"`
 }
 
 // learnLoop checks the suggestions and the learned names every 15 seconds, so a blocked site is
@@ -54,6 +77,7 @@ func (p *Panel) learnLoop(ctx context.Context) {
 		case <-t.C:
 			p.learnStep()
 			p.learnRecheck()
+			p.saveLearnBook()
 		}
 	}
 }
@@ -295,7 +319,8 @@ func (p *Panel) learnHoldFor(name string, d time.Duration) {
 }
 
 // probeFails counts the failed probes of a name since the last success, and forgets the count
-// when the name opens. It is kept in memory: a restart starts the count again.
+// when the name opens. The count is saved with the learn book, so a restart does not start it
+// again.
 func (p *Panel) probeFails(name string) int {
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
@@ -303,6 +328,7 @@ func (p *Panel) probeFails(name string) int {
 		p.probeCount = map[string]int{}
 	}
 	p.probeCount[name]++
+	p.bookDirty = true
 	return p.probeCount[name]
 }
 
@@ -447,6 +473,7 @@ func (p *Panel) learnRecheck() {
 	for n := range p.recheck {
 		if !listed[n] {
 			delete(p.recheck, n)
+			p.bookDirty = true
 		}
 	}
 	p.probeMu.Unlock()
@@ -488,6 +515,7 @@ func (p *Panel) learnRecheck() {
 		}
 		st.at = time.Now()
 		p.recheck[name] = st
+		p.bookDirty = true
 		p.probeMu.Unlock()
 		if st.opens >= learnUnfileAfter {
 			if p.unfileLearned(name) {
@@ -591,7 +619,7 @@ func isProtocolError(err error) bool {
 }
 
 // setSeen remembers what the last probe of a name saw, so the list can say why it is there.
-// Kept in memory: a restart forgets it until the name is probed again.
+// The map is truncated when it grows past 10000 names, which bounds the saved book too.
 func (p *Panel) setSeen(name string, res probeResult) {
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
@@ -599,6 +627,7 @@ func (p *Panel) setSeen(name string, res probeResult) {
 		p.probeSeen = map[string]probeResult{}
 	}
 	p.probeSeen[name] = res
+	p.bookDirty = true
 }
 
 // lastProbe is what the last probe of a name saw, and whether the name was probed at all.
@@ -889,9 +918,103 @@ func (p *Panel) rejectName(name string) {
 	}
 }
 
-// clearProbe forgets the failed probes of a name that answered.
+// clearProbe forgets the failed probes of a name that answered. It only marks the book dirty
+// when there was a count to forget, so a quiet tick does not rewrite the blob.
 func (p *Panel) clearProbe(name string) {
 	p.probeMu.Lock()
 	defer p.probeMu.Unlock()
-	delete(p.probeCount, name)
+	if _, ok := p.probeCount[name]; ok {
+		delete(p.probeCount, name)
+		p.bookDirty = true
+	}
+}
+
+// keyLearnBook is the settings key that keeps the learner's probe bookkeeping.
+const keyLearnBook = "learn_book"
+
+// learnBook is what the panel saves of the learner's probe bookkeeping under keyLearnBook.
+// probeSeen keeps the String() name of each result: names survive a renumbering of the
+// constants better than raw numbers do.
+type learnBook struct {
+	Recheck map[string]recheckState `json:"recheck"`
+	Seen    map[string]string       `json:"seen"`
+	Fails   map[string]int          `json:"fails"`
+}
+
+// probeFromText reads a probe result saved by its String() name back.
+func probeFromText(s string) (probeResult, bool) {
+	for r := probeOpen; r <= probeSinkhole; r++ {
+		if r.String() == s {
+			return r, true
+		}
+	}
+	return 0, false
+}
+
+// loadLearnBook feeds the bookkeeping the last run saved into the in-memory maps, at startup
+// next to the rejected names. Recheck entries older than learnHold are dropped: their next
+// probe is due anyway.
+func (p *Panel) loadLearnBook() {
+	var book learnBook
+	if err := p.DB.GetJSON(keyLearnBook, &book); err != nil {
+		p.Log.Warn("learn book not loaded", "comp", "dns", "err", err)
+		return
+	}
+	p.probeMu.Lock()
+	defer p.probeMu.Unlock()
+	for name, st := range book.Recheck {
+		if time.Since(st.at) >= learnHold {
+			continue
+		}
+		if p.recheck == nil {
+			p.recheck = map[string]recheckState{}
+		}
+		p.recheck[name] = st
+	}
+	if p.probeSeen == nil {
+		p.probeSeen = map[string]probeResult{}
+	}
+	for name, s := range book.Seen {
+		if r, ok := probeFromText(s); ok {
+			p.probeSeen[name] = r
+		}
+	}
+	if p.probeCount == nil {
+		p.probeCount = map[string]int{}
+	}
+	for name, n := range book.Fails {
+		p.probeCount[name] = n
+	}
+}
+
+// saveLearnBook writes the bookkeeping to the store once, after a tick that changed something.
+// probeMu is held only to snapshot the maps: the DB write runs outside the lock.
+func (p *Panel) saveLearnBook() {
+	p.probeMu.Lock()
+	if !p.bookDirty {
+		p.probeMu.Unlock()
+		return
+	}
+	p.bookDirty = false
+	book := learnBook{
+		Recheck: make(map[string]recheckState, len(p.recheck)),
+		Seen:    make(map[string]string, len(p.probeSeen)),
+		Fails:   make(map[string]int, len(p.probeCount)),
+	}
+	for name, st := range p.recheck {
+		book.Recheck[name] = st
+	}
+	for name, r := range p.probeSeen {
+		book.Seen[name] = r.String()
+	}
+	for name, n := range p.probeCount {
+		book.Fails[name] = n
+	}
+	p.probeMu.Unlock()
+	if err := p.DB.PutJSON(keyLearnBook, book); err != nil {
+		p.Log.Warn("learn book not saved", "comp", "dns", "err", err)
+		p.probeMu.Lock()
+		p.bookDirty = true
+		p.probeMu.Unlock()
+	}
 }

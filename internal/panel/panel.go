@@ -45,6 +45,7 @@ type Panel struct {
 	probeCount   map[string]int          // failed probes per suggested name, since the last success
 	recheck      map[string]recheckState // learned names probed again, and how often they opened
 	probeSeen    map[string]probeResult  // what the last probe of each name saw, for the list (guarded by probeMu)
+	bookDirty    bool                    // the saved learn book no longer matches the maps (guarded by probeMu)
 	nodes        *nodeManager
 	web          *webServer
 	out          *outbound.Manager // managed outbound of the local node (the panel server itself)
@@ -122,6 +123,7 @@ func (p *Panel) Run(ctx context.Context) error {
 	if err := p.DB.GetJSON(keyLearnRejected, &rejected); err == nil {
 		p.learner.LoadRejected(rejected)
 	}
+	p.loadLearnBook()
 	p.nodes = newNodeManager(p)
 	p.Geo.OnChange(func(f *geo.Files) {
 		p.Log.Info("geo files loaded", "comp", "geo", "version", f.Version)
