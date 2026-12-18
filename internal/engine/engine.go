@@ -130,8 +130,10 @@ type Engine struct {
 	}
 	l7addrs []l7addr
 	proxy   bool // listeners expect a PROXY protocol line (nginx in front)
-	rrMu    sync.Mutex
-	rr      map[int64]int64
+	// proxyAllow lists the peers whose PROXY line we trust; nil means everyone ("any").
+	proxyAllow []netip.Prefix
+	rrMu       sync.Mutex
+	rr         map[int64]int64
 }
 
 type l7addr struct {
@@ -173,6 +175,7 @@ type Options struct {
 func New(o Options) *Engine {
 	e := &Engine{log: o.Log, geo: o.Geo, events: o.Events, acme: o.ACME, usage: map[string]int64{}, upUse: map[string]int64{}, dnUse: map[string]int64{}, rr: map[int64]int64{}}
 	e.proxy = os.Getenv("DNS_UI_PROXY_PROTOCOL") == "1"
+	e.proxyAllow = parseProxyAllow(os.Getenv("DNS_UI_PROXY_TRUST"))
 	tlsAddr, httpAddr := o.TLSAddr, o.HTTPAddr
 	if tlsAddr == "" {
 		tlsAddr = ":443"

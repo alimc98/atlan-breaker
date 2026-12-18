@@ -107,11 +107,55 @@ func readProxyLine(br *bufio.Reader) (netip.Addr, error) {
 	return a.Unmap(), nil
 }
 
+// parseProxyAllow reads DNS_UI_PROXY_TRUST: a comma-separated prefix list of peers
+// whose PROXY line is trusted. Empty means loopback only; "any" trusts everyone —
+// the old, unsafe behavior, kept as an explicit operator opt-in.
+func parseProxyAllow(s string) []netip.Prefix {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
+	}
+	if s == "any" {
+		return nil
+	}
+	var ps []netip.Prefix
+	for _, p := range strings.Split(s, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(p); err == nil {
+			ps = append(ps, prefix)
+		}
+	}
+	if len(ps) == 0 {
+		// nothing parseable: stay on the safe default instead of trusting no one silently
+		return parseProxyAllow("")
+	}
+	return ps
+}
+
+// proxyPeerAllowed says whether a connection's own address may hand us a PROXY line.
+// A peer outside the list is an ordinary relay client: its own connection address is
+// the client, and any PROXY bytes it sends are just payload.
+func proxyPeerAllowed(peer netip.Addr, allow []netip.Prefix) bool {
+	if len(allow) == 0 {
+		return true
+	}
+	peer = peer.Unmap()
+	for _, p := range allow {
+		if p.Contains(peer) {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) handle(c net.Conn, tlsPort bool) {
 	defer c.Close()
 	start := time.Now()
 	client := addrOf(c.RemoteAddr())
-	if e.proxy {
+	if e.proxy && proxyPeerAllowed(client, e.proxyAllow) {
 		// nginx runs in front: its PROXY line carries the real client address
 		c.SetReadDeadline(time.Now().Add(5 * time.Second))
 		br := bufio.NewReader(c)
