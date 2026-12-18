@@ -127,7 +127,10 @@ start(async () => {
     const b = $('ssl-go'); b.classList.add('busy'); const old = b.textContent; b.textContent = sel('ssl-m').value === 'custom' ? 'Loading…' : 'Asking Let\'s Encrypt…';
     try {
       await saveAddress();
-      await put('settings/ssl', sslBody());
+      const body = sslBody();
+      await put('settings/ssl', body);
+      // keep the saved values, so refilling the form after "Get certificate" does not revert them
+      S.ssl = Object.assign(S.ssl, body);
       const r = await post<{ cert: Settings['cert']; reload: boolean }>('ssl/obtain');
       S.cert = r.cert; fillSSL();
       toast('Certificate ready for ' + r.cert.domain);
@@ -259,7 +262,7 @@ start(async () => {
   inp('up-nodes').addEventListener('change', saveUpd); inp('up-daily').addEventListener('change', saveUpd);
   $('upd-check').addEventListener('click', async () => {
     const b = $('upd-check'); b.classList.add('spin');
-    try { const r = await post('update/check'); fillUpdate(r.settings, r.available, r.current); if (r.error) toast(r.error, 'err'); refreshStatus(); }
+    try { const r = await post('update/check'); fillUpdate(r.settings, r.available, r.current, r.built); if (r.error) toast(r.error, 'err'); refreshStatus(); }
     catch (e) { fail(e); } finally { b.classList.remove('spin'); }
   });
   $('up-go').addEventListener('click', () => { $('upd-ask').hidden = false; $('upd-steps').hidden = true; openModal('m-update'); });

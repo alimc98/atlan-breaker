@@ -237,10 +237,22 @@ func clientIP(r *http.Request) netip.Addr {
 	a, _ := netip.ParseAddr(host)
 	a = a.Unmap()
 	// The panel may sit behind Caddy or nginx on loopback: there the header is the client.
+	// nginx appends the real client as the LAST XFF hop ($proxy_add_x_forwarded_for), so the
+	// first hops are attacker-chosen and must not be trusted; X-Real-IP is set by nginx
+	// itself and is safest when present.
 	if a.IsLoopback() {
+		if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
+			if b, err := netip.ParseAddr(strings.TrimSpace(xrip)); err == nil {
+				b = b.Unmap()
+				if b.IsValid() && !b.IsPrivate() && !b.IsLoopback() {
+					return b
+				}
+			}
+		}
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if b, err := netip.ParseAddr(first); err == nil {
+			parts := strings.Split(xff, ",")
+			last := strings.TrimSpace(parts[len(parts)-1])
+			if b, err := netip.ParseAddr(last); err == nil {
 				b = b.Unmap()
 				if b.IsValid() && !b.IsPrivate() && !b.IsLoopback() {
 					return b
@@ -523,10 +535,20 @@ func (w *webServer) authed(h http.HandlerFunc) http.HandlerFunc {
 				writeErr(rw, 403, "the API is turned off in Settings > API")
 				return
 			}
+			// A token guess costs an attempt, exactly like a password try: without
+			// this the API is the one credential path without a brute-force limit.
+			key := tryKey(clientIP(r))
+			attempt, ok := w.try(key)
+			if !ok {
+				writeErr(rw, 429, "too many attempts, wait 15 minutes")
+				return
+			}
 			if !w.p.DB.CheckToken(strings.TrimPrefix(auth, "Bearer ")) {
+				w.tryFailed(key, attempt)
 				writeErr(rw, 401, "invalid token")
 				return
 			}
+			w.tryOK(key)
 			a, err := w.p.DB.FirstAdmin()
 			if err != nil {
 				writeErr(rw, 500, "no admin")

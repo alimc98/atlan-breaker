@@ -162,8 +162,9 @@ export function filters(root: HTMLElement, cfg: FilterCfg) {
     if (t.closest('[data-clear]')) { state = { f: [], seg: '', text: '' }; input.value = ''; apply(); return; }
     const sb = t.closest('[data-seg]'); if (sb) { state.seg = sb.getAttribute('data-seg')!; apply(); return; }
     if (t.closest('[data-views]')) { drawViews(); vmenu.hidden = !vmenu.hidden; return; }
-    const vw = t.closest('[data-view]'); if (vw) { const v = allViews()[+vw.getAttribute('data-view')!]; state = { f: JSON.parse(JSON.stringify(v.f)), seg: v.seg || '', text: '' }; input.value = ''; vmenu.hidden = true; apply(); return; }
+    // the delete button sits inside the view button: check it first, or the view is applied instead
     const dv = t.closest('[data-delview]'); if (dv) { e.stopPropagation(); saved.splice(+dv.getAttribute('data-delview')!, 1); store(); drawViews(); return; }
+    const vw = t.closest('[data-view]'); if (vw) { const v = allViews()[+vw.getAttribute('data-view')!]; state = { f: JSON.parse(JSON.stringify(v.f)), seg: v.seg || '', text: '' }; input.value = ''; vmenu.hidden = true; apply(); return; }
     if (t.closest('[data-saveview]')) {
       const nm = vmenu.querySelector<HTMLInputElement>('[data-vname]')!.value.trim(); if (!nm || !active()) return;
       saved.push({ name: nm, f: JSON.parse(JSON.stringify(state.f)), seg: state.seg }); store(); drawViews();

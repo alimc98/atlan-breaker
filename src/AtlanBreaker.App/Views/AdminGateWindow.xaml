@@ -1,0 +1,46 @@
+<ui:FluentWindow x:Class="AtlanBreaker.App.Views.AdminGateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png"
+        Width="360" Height="200"
+        ResizeMode="NoResize"
+        WindowBackdropType="Mica"
+        WindowCornerPreference="Round"
+        ExtendsContentIntoTitleBar="True"
+        Background="Transparent">
+    <Grid Background="{DynamicResource ABBackground}" TextElement.FontFamily="{StaticResource ABFont}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Grid.Row="0" Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png" ShowMaximize="False" ShowMinimize="False" />
+        <Grid Grid.Row="1" Margin="20,8,20,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="40" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" Background="{DynamicResource ABWarnWeak}" VerticalAlignment="Top">
+                <ui:SymbolIcon Symbol="Shield20" FontSize="22" Foreground="{DynamicResource ABWarn}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="2">
+                <TextBlock x:Name="TitleText" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+                <TextBlock x:Name="BodyText" FontSize="13" Foreground="{DynamicResource ABText2}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                <ui:Button x:Name="CancelButton" Appearance="Secondary" Padding="16,7" MinWidth="110" IsCancel="True" Click="Cancel_Click">
+                    <TextBlock x:Name="CancelText" />
+                </ui:Button>
+                <ui:Button Appearance="Primary" Padding="16,7" MinWidth="122" Margin="8,0,0,0" IsDefault="True" Click="Ok_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Shield20" FontSize="15" Margin="0,0,8,0" />
+                        <TextBlock x:Name="OkText" />
+                    </StackPanel>
+                </ui:Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

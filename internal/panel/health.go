@@ -154,7 +154,12 @@ func (p *Panel) healthClients(ctx context.Context, h config.Health) {
 			used, quota = float64(c.UsedBytes), c.LimitGB*1e9
 		}
 		if quota > 0 && used*100 >= quota*float64(pct) {
-			p.healthDayNote(ctx, "quota:"+fmt.Sprint(c.ID), day, fmt.Sprintf("DNS-UI: client %s has used %d%% of its quota (%s of %s).", c.Name, int(used*100/quota), humanBytes(int64(used)), humanBytes(int64(quota))))
+			// a request quota counts requests; a traffic quota counts bytes
+			amount := fmt.Sprintf("%d of %d requests", int64(used), int64(quota))
+			if c.DailyReq == 0 {
+				amount = humanBytes(int64(used)) + " of " + humanBytes(int64(quota))
+			}
+			p.healthDayNote(ctx, "quota:"+fmt.Sprint(c.ID), day, fmt.Sprintf("DNS-UI: client %s has used %d%% of its quota (%s).", c.Name, int(used*100/quota), amount))
 		}
 	}
 }

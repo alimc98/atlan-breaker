@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -124,10 +123,10 @@ func publicPort(gen config.General, l *config.Listener) int {
 	return l.Port
 }
 
+// probeListener checks that a DoT or DoH listener answers a real query. host can be a name or an
+// IP address (a panel on an IP with its short-lived certificate): Go checks an IP against the
+// certificate's IP addresses, the same way it checks a name.
 func probeListener(ctx context.Context, l *config.Listener, host string, gen config.General) error {
-	if _, err := netip.ParseAddr(host); err == nil {
-		return fmt.Errorf("host is an IP address, not a name")
-	}
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	switch l.Proto {
@@ -174,11 +173,7 @@ func probeListener(ctx context.Context, l *config.Listener, host string, gen con
 		if err != nil {
 			return err
 		}
-		u := "https://" + host
-		if port != 443 {
-			u += ":" + strconv.Itoa(port)
-		}
-		u += dohPath(l) + "?dns=" + url.QueryEscape(base64.RawURLEncoding.EncodeToString(raw))
+		u := "https://" + net.JoinHostPort(host, strconv.Itoa(port)) + dohPath(l) + "?dns=" + url.QueryEscape(base64.RawURLEncoding.EncodeToString(raw))
 		req, err := http.NewRequestWithContext(pctx, http.MethodGet, u, nil)
 		if err != nil {
 			return err

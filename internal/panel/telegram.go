@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,8 +31,13 @@ func (p *Panel) telegramClient(t config.Telegram) *http.Client {
 	tr := &http.Transport{TLSHandshakeTimeout: 15 * time.Second, ForceAttemptHTTP2: true}
 	if t.Via != 0 {
 		if n, err := p.DB.Node(t.Via); err == nil && n.Addr != "" {
-			// connect to the node's Layer 7 port; it forwards api.telegram.org for the panel
-			addr := net.JoinHostPort(n.Addr, "443")
+			// connect to the node's public Layer 7 port (443 unless it is published elsewhere);
+			// it forwards api.telegram.org for the panel
+			port := n.L7Port
+			if port == 0 {
+				port = 443
+			}
+			addr := net.JoinHostPort(n.Addr, strconv.Itoa(port))
 			tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, addr)
 			}

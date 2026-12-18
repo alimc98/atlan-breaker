@@ -111,6 +111,8 @@ var migrations = []string{
 	ALTER TABLE clients ADD COLUMN req_day TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE clients ADD COLUMN up_bytes INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE clients ADD COLUMN down_bytes INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE clients ADD COLUMN quota_mode TEXT NOT NULL DEFAULT 'volume';
+	UPDATE clients SET quota_mode='requests' WHERE daily_req > 0 AND limit_gb <= 0;`,
 }
 
 func migrate(db *sql.DB) error {

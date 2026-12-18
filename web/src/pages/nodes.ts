@@ -86,6 +86,7 @@ start(async () => {
 
   // ---- editor ----
   let self: Node | null = null, pool: string[] = [];
+  let justCreated = false; // set after an add: the Save button then only closes the dialog
   const inp = (id: string) => $<HTMLInputElement>(id);
   function poolVis() { $('n-pool-row').hidden = !inp('n-l4').checked; }
   function drawPool() {
@@ -193,10 +194,13 @@ start(async () => {
     navigator.clipboard.writeText($('n-dcmd-t').textContent || '').then(() => toast('Docker command copied'), () => toast('Select the command and copy it', 'err'));
   });
   $('n-save').addEventListener('click', async () => {
+    if (justCreated) { justCreated = false; closeModals(); $('n-save').textContent = 'Save'; return; }
     const pending = inp('n-pool-q').value.trim(); if (pending) { commitPool(pending); inp('n-pool-q').value = ''; }
     const omode = $<HTMLSelectElement>('n-outmode').value;
     const body = {
       name: inp('n-name').value, addr: inp('n-addr').value, enabled: inp('n-on').checked, l7: inp('n-l7').checked, l4: inp('n-l4').checked, pool,
+      // not shown in this form: keep what the node already has, or the save would clear it
+      addr6: self ? self.addr6 : '', egress: self ? self.egress : '',
       api_port: +inp('n-port').value || 2097, l7_port: +inp('n-l7p').value || 443,
       out_mode: omode,
       out_uri: omode === 'vless' ? $<HTMLTextAreaElement>('n-out-uri').value.trim() : omode === 'socks' ? inp('n-out-suri').value.trim() : '',
@@ -215,7 +219,8 @@ start(async () => {
         showCmd(n.install || '', undefined, n.install_docker);
         $('n-save').textContent = 'Done';
         $('n-token').hidden = false;
-        $('n-save').onclick = () => { closeModals(); $('n-save').onclick = null; };
+        // the next click closes the dialog; it does not save the form a second time
+        justCreated = true;
       }
     } catch (er) { fail(er); }
   });
@@ -239,7 +244,7 @@ start(async () => {
       return;
     }
     const ed = t.closest('[data-edit]'); if (ed) { fill(nodes[+ed.getAttribute('data-edit')!]); openModal('m-node'); return; }
-    if (t.closest('[data-new]')) { $('n-save').onclick = null; fill(null); openModal('m-node'); return; }
+    if (t.closest('[data-new]')) { justCreated = false; fill(null); openModal('m-node'); return; }
     const rp = t.closest('[data-rmp]'); if (rp) { pool.splice(pool.indexOf(rp.getAttribute('data-rmp')!), 1); drawPool(); return; }
     const up = t.closest<HTMLButtonElement>('[data-update]');
     if (up) {

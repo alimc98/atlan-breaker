@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AtlanBreaker.Linux.ViewModels"
+        x:Class="AtlanBreaker.Linux.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Atlan Breaker"
+        Width="980" Height="640"
+        FontFamily="{StaticResource AppFont}">
+    <Grid RowDefinitions="Auto,*" Margin="16">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBlock Grid.Column="0" Text="{Binding AppTitle}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{Binding LanguageButtonText}" Command="{Binding ToggleLanguageCommand}" Padding="12,6" />
+        </Grid>
+
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+            <!-- Dashboard -->
+            <TabItem Header="{Binding DashboardTitle}">
+                <ScrollViewer>
+                    <StackPanel DataContext="{Binding Dashboard}" Spacing="10" Margin="8">
+                        <Button Content="{Binding PowerButtonText}" Command="{Binding TogglePowerCommand}" Padding="18,10" FontSize="16" HorizontalAlignment="Left" />
+                        <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="6" />
+                        <TextBlock Text="{Binding StateText}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ServerText}" FontSize="14" />
+                        <TextBlock Text="{Binding PingText}" FontSize="14" />
+                        <TextBlock Text="{Binding DetailText}" FontSize="13" TextWrapping="Wrap" Opacity="0.8" />
+                        <TextBlock Text="{Binding ServiceText}" FontSize="14" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FeedbackText}" FontSize="13" Foreground="Tomato" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Connection -->
+            <TabItem Header="{Binding ConnectionTitle}">
+                <StackPanel DataContext="{Binding Connection}" Spacing="10" Margin="8">
+                    <TextBlock Text="{Binding SummaryText}" FontSize="15" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding HostText}" FontSize="13" Opacity="0.8" />
+                    <ListBox ItemsSource="{Binding Adapters}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="14" Margin="4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding ServersText}" Opacity="0.85" />
+                                    <TextBlock Text="{Binding StateText}" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </TabItem>
+
+            <!-- Settings -->
+            <TabItem Header="{Binding SettingsTitle}">
+                <ScrollViewer>
+                    <StackPanel DataContext="{Binding SettingsPage}" Spacing="10" Margin="8">
+                        <TextBlock Text="{Binding AccountsTitle}" FontSize="16" FontWeight="SemiBold" />
+                        <ListBox ItemsSource="{Binding Accounts}" SelectedIndex="{Binding SelectedAccountIndex, Mode=TwoWay}" Height="120" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{Binding AddButtonText}" Command="{Binding AddAccountCommand}" Padding="12,6" />
+                            <Button Content="{Binding RemoveButtonText}" Command="{Binding RemoveAccountCommand}" Padding="12,6" />
+                        </StackPanel>
+                        <TextBox Text="{Binding NewLinkText}" Watermark="{Binding PasteLinkHint}" />
+                        <TextBlock Text="{Binding FeedbackText}" Foreground="Tomato" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ToggleSwitch IsChecked="{Binding AutoConnect, Mode=TwoWay}" />
+                            <TextBlock Text="{Binding AutoConnectText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Separator />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{Binding TestButtonText}" Command="{Binding TestConnectionCommand}" Padding="12,6" />
+                            <Button Content="{Binding RefreshServiceButtonText}" Command="{Binding RefreshServiceCommand}" Padding="12,6" />
+                        </StackPanel>
+                        <TextBox Text="{Binding TestResultText}" IsReadOnly="True" AcceptsReturn="True" Height="110" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Log -->
+            <TabItem Header="{Binding LogTitle}">
+                <StackPanel DataContext="{Binding LogPage}" Spacing="10" Margin="8">
+                    <Button Content="{Binding RefreshButtonText}" Command="{Binding RefreshCommand}" Padding="12,6" HorizontalAlignment="Left" />
+                    <TextBox Text="{Binding LogText}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas, monospace" FontSize="12" />
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

@@ -87,7 +87,7 @@ const (
   "used_bytes": 1932735283, "period_start": 1796300000, "created": 1796000000,
   "ccs": ["IR", "IR"], "blocked": false, "throttled": false
 }`
-	filterDesc = `the same filter the Logs page builds: {"f": [conditions], "text": "free text", "from": unix seconds, "to": unix seconds}. A condition is {"k": field, "vals": [values], "not": false}, {"k": field, "text": "contains"}, or for response time {"k": "ms", "op": ">" or "<", "n": milliseconds}. Fields of dns: cc, client, qname, group, mode (L7, L4, DIRECT), node, type, rcode, cache (hit, miss), proto, ms. Fields of conn: cc, client, dest, layer (L7, L4), node, group, result, proto.`
+	filterDesc = `the same filter the Logs page builds: {"f": [conditions], "text": "free text", "from": unix milliseconds, "to": unix milliseconds}. A condition is {"k": field, "vals": [values], "not": false}, {"k": field, "text": "contains"}, or for response time {"k": "ms", "op": ">" or "<", "n": milliseconds}. Fields of dns: cc, client, qname, group, mode (L7, L4, DIRECT), node, type, rcode, cache (hit, miss), proto, ms. Fields of conn: cc, client, dest, layer (L7, L4), node, group, result, proto.`
 )
 
 func (w *webServer) routes() []route {
@@ -136,7 +136,7 @@ func (w *webServer) routes() []route {
 			Params: []param{p("name", "body", "string", true, "the proposed domain, as GET /dns/learned lists it")},
 			Body:   `{"name": "cdn.example.net"}`, Returns: groupJSON, h: w.learnedAccept},
 		{Method: "POST", Path: "/dns/learned/reject", Group: "DNS groups", Title: "Reject a learned domain", Auth: admin,
-			Desc:   "Drops the proposed name for good: it is not proposed again until the panel restarts.",
+			Desc:   "Drops the proposed name for good: it is not proposed again. The list is kept across restarts.",
 			Params: []param{p("name", "body", "string", true, "the proposed domain")},
 			Body:   `{"name": "cdn.example.net"}`, Returns: okJSON, h: w.learnedReject},
 		{Method: "GET", Path: "/dns/test", Group: "DNS groups", Title: "Test a name", Auth: admin,
@@ -251,7 +251,7 @@ func (w *webServer) routes() []route {
 		{Method: "POST", Path: "/logs/{kind}/list", Group: "Logs", Title: "Search logs", Auth: admin,
 			Desc:    "One page of log rows, newest first. For the next page send before = next from the last answer, or an offset.",
 			Params:  []param{kind, filter, p("limit", "body", "integer", false, "rows per page"), p("before", "body", "integer", false, "next from the previous page"), p("offset", "body", "integer", false, "rows to skip"), p("count", "body", "boolean", false, "also count every matching row (total, capped)")},
-			Body:    `{"filter": {"f": [{"k": "cc", "vals": ["IR"]}, {"k": "mode", "vals": ["L7"]}], "text": "netflix", "from": 1796473200, "to": 0}, "limit": 50, "count": true}`,
+			Body:    `{"filter": {"f": [{"k": "cc", "vals": ["IR"]}, {"k": "mode", "vals": ["L7"]}], "text": "netflix", "from": 1796473200000, "to": 0}, "limit": 50, "count": true}`,
 			Returns: `{"rows": [...], "next": 99021, "total": 1203, "capped": false}`, h: w.logList},
 		{Method: "POST", Path: "/logs/{kind}/values", Group: "Logs", Title: "Values of a field", Auth: admin, Desc: "The values of one field with how often each appears, for the given filter (as in the Logs page filter menu).",
 			Params: []param{kind, p("field", "body", "string", true, "a filter field, like cc or client"), filter}, Body: `{"field": "cc", "filter": {"f": [], "text": ""}}`, Returns: `[{"v": "IR", "n": 18201}, {"v": "DE", "n": 311}]`, h: w.logValues},

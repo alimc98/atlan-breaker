@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shell draws its own header; no system ActionBar. Window background
+         matches the default dark theme so launch does not flash white. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E1319</item>
+        <item name="android:colorAccent">#22D3EE</item>
+    </style>
+</resources>

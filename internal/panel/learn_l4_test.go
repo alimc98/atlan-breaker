@@ -16,8 +16,15 @@ func TestFallbackGroupForLayer4(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	l7 := &store.Group{Name: "Streaming", Enabled: true, Layer: "L7", NodeID: 1, ExitIDs: []int64{2}}
-	l4 := &store.Group{Name: "Games", Enabled: true, Layer: "L4", NodeID: 1,
+	local := &store.Node{Name: "local", Local: true, Enabled: true, L7: true, L4: true, Pool: []string{"45.13.38.166"}}
+	exit := &store.Node{Name: "exit", Enabled: true, L7: true}
+	for _, n := range []*store.Node{local, exit} {
+		if err := db.SaveNode(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l7 := &store.Group{Name: "Streaming", Enabled: true, Layer: "L7", NodeID: local.ID, ExitIDs: []int64{exit.ID}}
+	l4 := &store.Group{Name: "Games", Enabled: true, Layer: "L4", NodeID: local.ID,
 		Ports: []store.Port{{Proto: "udp", From: 27000, To: 27100}}, PoolAuto: true}
 	for _, g := range []*store.Group{l7, l4} {
 		if err := db.SaveGroup(g); err != nil {

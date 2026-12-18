@@ -1,0 +1,62 @@
+<ui:FluentWindow x:Class="AtlanBreaker.App.Views.AddAccountWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Atlan Breaker"
+        Icon="pack://application:,,,/Assets/app-icon.png"
+        Width="420" Height="300"
+        ResizeMode="NoResize"
+        WindowBackdropType="Mica"
+        WindowCornerPreference="Round"
+        ExtendsContentIntoTitleBar="True"
+        Background="Transparent">
+    <Grid Background="{DynamicResource ABBackground}" TextElement.FontFamily="{StaticResource ABFont}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Grid.Row="0" Title="{Binding TitleText}" ShowMaximize="False" ShowMinimize="False" />
+        <Grid Grid.Row="1" Margin="20,4,20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="{Binding TitleText}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ABText}" />
+            <TextBlock Grid.Row="1" Text="{Binding LinkLabelText}" FontSize="13" Foreground="{DynamicResource ABText}" Margin="0,14,0,6" />
+            <ui:TextBox Grid.Row="2" Text="{Binding LinkText, UpdateSourceTrigger=PropertyChanged}"
+                        PlaceholderText="{Binding PlaceholderText}" FontFamily="{StaticResource ABFont}" />
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,0">
+                <ui:Button Appearance="Secondary" Command="{Binding PasteCommand}" Padding="12,6">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="ClipboardPaste20" FontSize="15" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding PasteText}" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button Appearance="Secondary" Command="{Binding TestCommand}" Margin="8,0,0,0" Padding="12,6">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Checkmark20" FontSize="15" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding TestText}" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:ProgressRing Visibility="{Binding IsTesting, Converter={StaticResource BoolToVis}}" Width="20" Height="20" Margin="10,0,0,0" />
+            </StackPanel>
+            <TextBlock Grid.Row="4" Text="{Binding ErrorText}" FontSize="13" Foreground="{DynamicResource ABErr}" Margin="0,10,0,0" TextWrapping="Wrap"
+                       Visibility="{Binding ErrorVisible, Converter={StaticResource BoolToVis}}" />
+            <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Appearance="Secondary" Command="{Binding CancelCommand}" Padding="16,7" MinWidth="100">
+                    <TextBlock Text="{Binding CancelText}" />
+                </ui:Button>
+                <ui:Button Appearance="Primary" Command="{Binding AddCommand}" Margin="8,0,0,0" Padding="16,7" MinWidth="110">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Add20" FontSize="15" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding AddText}" />
+                    </StackPanel>
+                </ui:Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>
