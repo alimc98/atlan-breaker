@@ -14,7 +14,7 @@ Base commit for all drift checks: `bf90af3` (v0.2.26-atlan).
 | 002 | Bound the hot paths — announce, DoH, learn tick, public_usage prune | P1 | M | — | DONE |
 | 003 | Telegram learn events + client token rotation | P2 | M | — | DONE |
 | 004 | QR codes for the account link + iOS .mobileconfig profile | P2 | L | — | DONE |
-| 005 | Persist the learner's probe bookkeeping across restarts | P2 | S | — | TODO |
+| 005 | Persist the learner's probe bookkeeping across restarts | P2 | S | — | DONE |
 | 006 | Portal connection-status section for clients | P3 | M | — | TODO |
 | 007 | Small debt sweep (dead branch, NextID, merge6, token bias, conn mark) | P3 | S | — | TODO |
 | 008 | Tests for the dangerous paths | P1 | L | — | DONE |
