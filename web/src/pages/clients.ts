@@ -24,7 +24,7 @@ start(async st => {
       + '<td><div class="use"><span' + (over ? ' style="color:var(--warn)"' : '') + '>' + bytes(c.used_bytes) + ' / ' + (c.limit_gb ? c.limit_gb + ' GB' : '∞') + '</span>' + (c.limit_gb ? '<div class="meter' + (over ? ' meter--warn' : '') + '"><i style="width:' + pct + '%"></i></div>' : '') + '<div class="muted mono" style="font-size:12px">↓ ' + bytes(c.down_bytes) + ' · ↑ ' + bytes(c.up_bytes) + '</div>' + (c.daily_req ? '<div class="muted mono" style="font-size:12px">DNS ' + c.used_req.toLocaleString() + ' / ' + c.daily_req.toLocaleString() + ' today</div>' : '<div class="muted mono" style="font-size:12px">DNS ' + c.used_req.toLocaleString() + ' today</div>') + '</div></td>'
       + '<td class="mono muted">' + (c.limit_gb ? (c.speed_mbps ? c.speed_mbps + ' Mbps' : 'stopped') : '') + '</td>'
       + '<td class="mono muted"' + (expired ? ' style="color:var(--error)"' : '') + '>' + esc(exp) + '</td>'
-      + '<td class="r">' + (c.portal_url ? '<button class="icon-btn" data-link="' + i + '" aria-label="Copy DDNS link" title="Copy DDNS link">' + icon('i-key', 'icon-16') + '</button>' : '') + '<button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button><button class="icon-btn danger" data-del="' + i + '" aria-label="Delete">' + icon('i-trash', 'icon-16') + '</button></td></tr>';
+      + '<td class="r">' + (c.portal_url ? '<button class="icon-btn" data-link="' + i + '" aria-label="Copy DDNS link" title="Copy DDNS link">' + icon('i-key', 'icon-16') + '</button>' : '') + '<button class="icon-btn" data-rot="' + i + '" aria-label="Replace link" title="Replace link">' + icon('i-refresh', 'icon-16') + '</button><button class="icon-btn" data-edit="' + i + '" aria-label="Edit">' + icon('i-edit', 'icon-16') + '</button><button class="icon-btn danger" data-del="' + i + '" aria-label="Delete">' + icon('i-trash', 'icon-16') + '</button></td></tr>';
   }
   function draw() {
     const q = $<HTMLInputElement>('q').value.trim().toLowerCase();
@@ -72,6 +72,20 @@ start(async st => {
     if (lk) {
       const c = clients[+lk.getAttribute('data-link')!];
       navigator.clipboard.writeText(c.ddns_url).then(() => toast('DDNS link copied'), () => toast('Select the link in the editor and copy it', 'err'));
+      return;
+    }
+    const rt = t.closest('[data-rot]');
+    if (rt) {
+      const i = +rt.getAttribute('data-rot')!, c = clients[i];
+      if (await confirmBox('Replace the link of ' + c.name + '?', 'The old portal and DDNS link stop working; give the client the new one.', 'Replace')) {
+        try {
+          const nc = await post<Client>('clients/' + c.id + '/rotate-token');
+          clients[i] = nc;
+          if (self && self.id === nc.id) fill(nc);
+          draw();
+          toast('لینک حساب عوض شد');
+        } catch (er) { fail(er); }
+      }
       return;
     }
     const dl = t.closest('[data-del]');
