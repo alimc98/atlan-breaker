@@ -101,6 +101,8 @@ type Notify struct {
 	// ServiceDown alerts when the panel's own DoT/DoH answers stop or the certificate
 	// does not cover the panel host, so the admin hears it before users report it.
 	ServiceDown bool `json:"service_down,omitempty"`
+	// Learn alerts when the auto-learner adds or removes a domain.
+	Learn bool `json:"learn,omitempty"`
 }
 
 // Telegram is Settings > Telegram.

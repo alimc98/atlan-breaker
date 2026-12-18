@@ -168,6 +168,13 @@ func (p *Panel) learnStep() {
 	}
 	const perTick = 10
 	probed := 0
+	// one digest message per tick: the names filed in this pass
+	var learned []string
+	defer func() {
+		if len(learned) > 0 {
+			p.learnDigest(learned, true)
+		}
+	}()
 	// groups change only on Rebuild: one load serves the whole pass, the
 	// per-suggestion DB.Group round trip is gone
 	groups, _ := p.DB.Groups()
@@ -269,6 +276,7 @@ func (p *Panel) learnStep() {
 			p.Rebuild()
 			p.Log.Info("domain learned", "comp", "dns", "name", s.Name, "group", dst.Name)
 			p.DB.Audit(store.AuditEntry{Kind: "dns", Event: "Domain learned", Details: s.Name + " into " + dst.Name})
+			learned = append(learned, s.Name)
 		}
 	}
 }
@@ -444,6 +452,13 @@ func (p *Panel) learnRecheck() {
 	p.probeMu.Unlock()
 
 	checked := 0
+	// one digest message per tick: the names taken back out in this pass
+	var removed []string
+	defer func() {
+		if len(removed) > 0 {
+			p.learnDigest(removed, false)
+		}
+	}()
 	for _, ln := range names {
 		name := ln.Name
 		if checked >= learnRecheckPerTick {
@@ -475,7 +490,9 @@ func (p *Panel) learnRecheck() {
 		p.recheck[name] = st
 		p.probeMu.Unlock()
 		if st.opens >= learnUnfileAfter {
-			p.unfileLearned(name)
+			if p.unfileLearned(name) {
+				removed = append(removed, name)
+			}
 		}
 	}
 }
@@ -506,12 +523,12 @@ func (p *Panel) learnedNames() []learnedInfo {
 }
 
 // unfileLearned takes a name out of its learned group: it opens from here again, so the relay
-// no longer needs it.
-func (p *Panel) unfileLearned(name string) {
+// no longer needs it. It reports whether the name was actually taken out.
+func (p *Panel) unfileLearned(name string) bool {
 	groups, err := p.DB.Groups()
 	if err != nil {
 		p.Log.Warn("learned domain not removed", "comp", "dns", "name", name, "err", err)
-		return
+		return false
 	}
 	for _, g := range groups {
 		if !strings.HasPrefix(g.Name, learnedGroupPrefix) {
@@ -524,15 +541,16 @@ func (p *Panel) unfileLearned(name string) {
 			g.Domains = append(g.Domains[:i], g.Domains[i+1:]...)
 			if err := p.DB.SaveGroup(g); err != nil {
 				p.Log.Warn("learned domain not removed", "comp", "dns", "name", name, "err", err)
-				return
+				return false
 			}
 			p.holdName(name)
 			p.Rebuild()
 			p.Log.Info("domain unlearned", "comp", "dns", "name", name, "group", g.Name)
 			p.DB.Audit(store.AuditEntry{Kind: "dns", Event: "Learned domain removed", Details: name + " from " + g.Name})
-			return
+			return true
 		}
 	}
+	return false
 }
 
 type probeResult int
