@@ -388,6 +388,25 @@ func (d *DB) ClientByDDNS(token string) (*Client, error) {
 	return c, err
 }
 
+// ClientIPHolder returns the first client other than notID that claims ip: a
+// static entry in ips wins over a dynamic ddns_ip claim. The ips column holds a
+// JSON array, so the quoted exact-match LIKE only hits whole entries; an IPv4
+// address has no like wildcards, the escape is just insurance.
+func (d *DB) ClientIPHolder(ip string, notID int64) (*Client, error) {
+	c, err := scanClient(d.R.QueryRow(`SELECT `+clientCols+` FROM clients WHERE id<>? AND (ips LIKE ? ESCAPE '\' OR ddns_ip=?) ORDER BY CASE WHEN ips LIKE ? ESCAPE '\' THEN 0 ELSE 1 END, id LIMIT 1`,
+		notID, `%"`+ip+`"%`, ip, `%"`+ip+`"%`))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+// ClearDDNSIP drops a client's dynamic address, keeping its static data intact.
+func (d *DB) ClearDDNSIP(id int64) error {
+	_, err := d.W.Exec(`UPDATE clients SET ddns_ip='' WHERE id=?`, id)
+	return err
+}
+
 // ClientBytes is the traffic of one client: bytes it sent (Up) and received (Down).
 type ClientBytes struct{ Up, Down int64 }
 

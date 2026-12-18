@@ -40,25 +40,27 @@ type Panel struct {
 	Engine  *engine.Engine
 	Started time.Time
 
-	learner    *learn.Learner // passive suggestions of domains a group client needs
-	probeMu    sync.Mutex
-	probeCount map[string]int          // failed probes per suggested name, since the last success
-	recheck    map[string]recheckState // learned names probed again, and how often they opened
-	probeSeen  map[string]probeResult  // what the last probe of each name saw, for the list (guarded by probeMu)
-	nodes      *nodeManager
-	web        *webServer
-	out        *outbound.Manager // managed outbound of the local node (the panel server itself)
-	cfgVer     atomic.Int64
-	buildMu    sync.Mutex
-	certMu     sync.RWMutex
-	cert       *tls.Certificate
-	selfCert   *tls.Certificate
-	ctx        context.Context
-	sys        *sysHandler
-	usage      *usageTracker
-	acme       *acmeState
-	restart    chan struct{}
-	m          *metrics
+	learner      *learn.Learner // passive suggestions of domains a group client needs
+	probeMu      sync.Mutex
+	probeCount   map[string]int          // failed probes per suggested name, since the last success
+	recheck      map[string]recheckState // learned names probed again, and how often they opened
+	probeSeen    map[string]probeResult  // what the last probe of each name saw, for the list (guarded by probeMu)
+	nodes        *nodeManager
+	web          *webServer
+	out          *outbound.Manager // managed outbound of the local node (the panel server itself)
+	cfgVer       atomic.Int64
+	buildMu      sync.Mutex
+	rebuildMu    sync.Mutex
+	rebuildTimer *time.Timer
+	certMu       sync.RWMutex
+	cert         *tls.Certificate
+	selfCert     *tls.Certificate
+	ctx          context.Context
+	sys          *sysHandler
+	usage        *usageTracker
+	acme         *acmeState
+	restart      chan struct{}
+	m            *metrics
 }
 
 // Open prepares the panel from dir (database, geo files, CA). It does not start listeners.

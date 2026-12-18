@@ -168,6 +168,13 @@ func (p *Panel) learnStep() {
 	}
 	const perTick = 10
 	probed := 0
+	// groups change only on Rebuild: one load serves the whole pass, the
+	// per-suggestion DB.Group round trip is gone
+	groups, _ := p.DB.Groups()
+	byID := map[int64]*store.Group{}
+	for _, g := range groups {
+		byID[g.ID] = g
+	}
 	var fallback, l7 *store.Group
 	var fallbackErr, l7Err error
 	fallbackDone, l7Done := false, false
@@ -176,7 +183,7 @@ func (p *Panel) learnStep() {
 			return
 		}
 		repeated := s.GroupID == 0
-		src, err := p.DB.Group(s.GroupID)
+		src := byID[s.GroupID]
 		if repeated {
 			// repeated with no group before it (the blocked-site case): borrow the relay of an
 			// existing L7 group, so the learned name goes out the same exits
@@ -188,8 +195,8 @@ func (p *Panel) learnStep() {
 				// nothing to attach to yet: the name waits until a group exists
 				continue
 			}
-			src, err = fallback, nil
-		} else if err != nil || (src.Layer != "L7" && src.Layer != "L4") {
+			src = fallback
+		} else if src == nil || (src.Layer != "L7" && src.Layer != "L4") {
 			continue
 		}
 		if last, ok := p.lastProbe(s.Name); ok && blockedFromHere(last) && config.LoadDNS(p.DB).AutoOff {
