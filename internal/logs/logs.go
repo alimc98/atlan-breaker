@@ -92,6 +92,7 @@ type Logs struct {
 	conn    *ring[Conn]
 	lastMS  atomic.Int64
 	seq     atomic.Int64
+	lastID  atomic.Int64
 	mu      sync.Mutex
 	tables  map[string]bool
 	domains *dict
@@ -125,6 +126,9 @@ func New(db *store.DB, ringSize int, log *slog.Logger) *Logs {
 }
 
 // NextID returns a time-ordered unique id: unix ms * 1000 + a counter.
+// Ids are strictly increasing with no per-millisecond cap: a burst longer
+// than one ms spills into the next ms value. The ms*1000 layout stays, so
+// callers can still decode the day from an id with id/1000.
 func (l *Logs) NextID(ms int64) int64 {
 	for {
 		last := l.lastMS.Load()
@@ -135,9 +139,16 @@ func (l *Logs) NextID(ms int64) int64 {
 			break
 		}
 	}
-	n := l.seq.Add(1) % 1000
-	id := ms*1000 + n
-	return id
+	for {
+		lastID := l.lastID.Load()
+		id := ms*1000 + l.seq.Add(1)%1000
+		if id <= lastID {
+			id = lastID + 1
+		}
+		if l.lastID.CompareAndSwap(lastID, id) {
+			return id
+		}
+	}
 }
 
 // AddQuery records a DNS query.
