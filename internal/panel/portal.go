@@ -1,13 +1,18 @@
 package panel
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"html"
 	"net/http"
 	"net/netip"
 	"strings"
 	"time"
+
+	"rsc.io/qr"
 
 	"github.com/Sir-MmD/dns-ui/internal/config"
 	"github.com/Sir-MmD/dns-ui/internal/store"
@@ -368,6 +373,35 @@ func copyVal(tag, value string) string {
 	return `<div class="copy-row"><span class="` + tag + ` mono">` + html.EscapeString(value) + `</span>` + copyBtn("کپی", value) + `</div>`
 }
 
+// qrSVG returns text as inline SVG QR code markup, empty when the text cannot be encoded.
+// The SVG sits in the page body as markup, so the portal pages' strict CSP does not block it.
+func qrSVG(text string) string {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return ""
+	}
+	n := code.Size
+	var b strings.Builder
+	fmt.Fprintf(&b, `<div class="qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/>`, n, n, n, n)
+	for y := 0; y < n; y++ {
+		for x := 0; x < n; {
+			if !code.Black(x, y) {
+				x++
+				continue
+			}
+			// merge horizontal runs of black modules to keep the markup small
+			w := 1
+			for x+w < n && code.Black(x+w, y) {
+				w++
+			}
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="1"/>`, x, y, w)
+			x += w
+		}
+	}
+	b.WriteString(`</svg></div>`)
+	return b.String()
+}
+
 // appsSection is the download panel: the official Windows and Android builds, how to connect
 // with them, and the client's account link to paste into the app.
 func appsSection(base, token string) string {
@@ -395,6 +429,9 @@ func appsSection(base, token string) string {
   <div class="acct">
     <h3>لینک حساب شما</h3>`)
 	b.WriteString(copyVal("mono", account))
+	b.WriteString(`<h3>کد QR</h3>`)
+	b.WriteString(qrSVG(account))
+	b.WriteString(`<p class="muted">با دوربین گوشی بخوانید؛ لینک حساب مستقیم باز می‌شود.</p>`)
 	b.WriteString(`<p class="muted">همین لینک را در برنامه بچسبانید؛ کد انتهای لینک هم به‌تنهایی پذیرفته می‌شود. این لینک را در اختیار دیگران نگذارید.</p>
   </div>
   <p class="muted">برنامه نصب نمی‌کنید؟ <a href="#guide">راهنمای تنظیم دستی DNS</a> برای ویندوز، اندروید، مودم و روتر را ببینید.</p>
@@ -402,32 +439,18 @@ func appsSection(base, token string) string {
 	return b.String()
 }
 
-// connectionGuide tells the client what to put in its device when the app is not used. dns is
-// the panel's public IP. The Android Private DNS host and the DoH URL are shown only when the
-// listener is on and can work: Private DNS needs DoT on port 853 with a host name (not an IP)
-// and a valid certificate, and DoH needs https.
-func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token string) string {
-	var b strings.Builder
-	if dns == "" {
-		b.WriteString(`<p class="muted">آدرس DNS هنوز تنظیم نشده است. با پشتیبانی تماس بگیرید.</p>`)
-		return b.String()
-	}
-	gen := config.LoadGeneral(db)
-	host := strings.TrimSpace(gen.Domain)
+// guideEndpoints computes the numbers every manual setup needs: the guide's public host, the
+// enabled DoT and DoH listeners and the DoH URL when one can work. The connection guide and
+// the iOS profile show the same numbers.
+func guideEndpoints(db *store.DB, dns string, cert *tls.Certificate) (gen config.General, host string, dot, doh *config.Listener, dohURL string) {
+	gen = config.LoadGeneral(db)
+	host = strings.TrimSpace(gen.Domain)
 	if host == "" {
 		host = dns
 	}
 	host = guideHost(host, cert)
-
-	b.WriteString(`<p class="muted">اگر برنامه Atlan Breaker را نصب کرده‌اید، نیازی به این بخش نیست؛ برنامه DNS را خودکار تنظیم می‌کند. برای اتصال بدون برنامه، یکی از روش‌های زیر را انتخاب کنید.</p>`)
-	b.WriteString(`<h3>۱) آدرس DNS سرور</h3>`)
-	b.WriteString(copyVal("mono", dns))
-	b.WriteString(`<p class="muted">اگر دستگاه شما فقط یک آدرس DNS ساده می‌خواهد، همین را بگذارید.</p>`)
-	b.WriteString(`<div class="note-ok">قبل از تنظیم دستی، دکمه زیر را بزنید. اگر تست موفق بود، IP شما در پنل شناخته می‌شود و DNS برایتان پاسخ می‌دهد.</div><form method="post" action="/my/` + html.EscapeString(token) + `/ip"><button type="submit" class="test-btn">تست و ثبت IP فعلی</button></form>`)
-
 	https := cert != nil
 	dnsCfg := config.LoadDNS(db)
-	var dot, doh *config.Listener
 	for i := range dnsCfg.Listeners {
 		l := &dnsCfg.Listeners[i]
 		if !l.Enabled {
@@ -440,6 +463,41 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 			doh = l
 		}
 	}
+	if doh != nil && https {
+		port := doh.Port
+		if port == 0 {
+			port = gen.Port
+			if gen.PublicPort > 0 {
+				port = gen.PublicPort
+			}
+		}
+		dohURL = "https://" + host
+		if port != 443 {
+			dohURL += fmt.Sprintf(":%d", port)
+		}
+		dohURL += dohPath(doh)
+	}
+	return gen, host, dot, doh, dohURL
+}
+
+// connectionGuide tells the client what to put in its device when the app is not used. dns is
+// the panel's public IP. The Android Private DNS host and the DoH URL are shown only when the
+// listener is on and can work: Private DNS needs DoT on port 853 with a host name (not an IP)
+// and a valid certificate, and DoH needs https.
+func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token string) string {
+	var b strings.Builder
+	if dns == "" {
+		b.WriteString(`<p class="muted">آدرس DNS هنوز تنظیم نشده است. با پشتیبانی تماس بگیرید.</p>`)
+		return b.String()
+	}
+	gen, host, dot, _, dohURL := guideEndpoints(db, dns, cert)
+	https := cert != nil
+
+	b.WriteString(`<p class="muted">اگر برنامه Atlan Breaker را نصب کرده‌اید، نیازی به این بخش نیست؛ برنامه DNS را خودکار تنظیم می‌کند. برای اتصال بدون برنامه، یکی از روش‌های زیر را انتخاب کنید.</p>`)
+	b.WriteString(`<h3>۱) آدرس DNS سرور</h3>`)
+	b.WriteString(copyVal("mono", dns))
+	b.WriteString(`<p class="muted">اگر دستگاه شما فقط یک آدرس DNS ساده می‌خواهد، همین را بگذارید.</p>`)
+	b.WriteString(`<div class="note-ok">قبل از تنظیم دستی، دکمه زیر را بزنید. اگر تست موفق بود، IP شما در پنل شناخته می‌شود و DNS برایتان پاسخ می‌دهد.</div><form method="post" action="/my/` + html.EscapeString(token) + `/ip"><button type="submit" class="test-btn">تست و ثبت IP فعلی</button></form>`)
 
 	b.WriteString(`<h3>۲) تنظیم دستی روی دستگاه‌ها</h3>`)
 
@@ -466,21 +524,11 @@ func connectionGuide(db *store.DB, dns string, cert *tls.Certificate, token stri
 
 	b.WriteString(`<h4>آیفون و iPad</h4>`)
 	b.WriteString(`<ol class="steps"><li>«تنظیمات» ← «Wi-Fi» ← دکمه (i) کنار شبکه فعلی ← «پیکربندی DNS».</li><li>«دستی» را انتخاب کنید و آدرس DNS بالا را اضافه کنید.</li><li>برای شبکه‌های دیگر با همین روش تکرار کنید.</li></ol>`)
+	if dohURL != "" {
+		b.WriteString(`<p class="muted">یا یک‌ضربه‌ای: <a href="/my/` + html.EscapeString(token) + `/ios.mobileconfig">دانلود پروفایل Atlan Breaker</a> را باز کنید. آیفون هشدار «پروفایل امضانشده» می‌دهد؛ آن را تأیید کنید تا DNS امن (DoH) در همه شبکه‌ها فعال شود. مراحل دستی بالا جایگزین آن است.</p>`)
+	}
 
-	dohURL := ""
-	if doh != nil && https {
-		port := doh.Port
-		if port == 0 {
-			port = gen.Port
-			if gen.PublicPort > 0 {
-				port = gen.PublicPort
-			}
-		}
-		dohURL = "https://" + host
-		if port != 443 {
-			dohURL += fmt.Sprintf(":%d", port)
-		}
-		dohURL += dohPath(doh)
+	if dohURL != "" {
 		b.WriteString(`<h4>مرورگر یا برنامه سازگار با DoH</h4>`)
 		b.WriteString(`<ol class="steps"><li>آدرس زیر را در بخش DNS امن همان مرورگر یا برنامه بگذارید.</li></ol>`)
 		b.WriteString(copyVal("mono", dohURL))
@@ -583,6 +631,95 @@ func (w *webServer) announceIP(c *store.Client, ip netip.Addr) error {
 	return nil
 }
 
+// iosMobileConfig serves the client's iOS configuration profile. Apple's DNSSettings payload
+// carries encrypted DNS only (DNSProtocol HTTPS or TLS), so the profile exists when the panel
+// can serve DoH and it turns DoH on for every domain; manual steps stay in the guide.
+func (w *webServer) iosMobileConfig(rw http.ResponseWriter, r *http.Request, token string) {
+	missing := func(msg string) {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		rw.WriteHeader(404)
+		page(rw, "پیدا نشد", msg, "", "")
+	}
+	token = strings.TrimSpace(token)
+	if len(token) < 8 || len(token) > 64 || strings.ContainsAny(token, "/?#") {
+		missing("این لینک معتبر نیست.")
+		return
+	}
+	if _, err := w.p.DB.ClientByDDNS(token); err != nil {
+		missing("این لینک معتبر نیست.")
+		return
+	}
+	dns := ""
+	if n, err := w.p.DB.LocalNode(); err == nil && n.Addr != "" {
+		dns = n.Addr
+	}
+	_, _, _, _, dohURL := guideEndpoints(w.p.DB, dns, w.p.Cert())
+	if dohURL == "" {
+		missing("پروفایل آیفون برای این سرور ساخته نمی‌شود؛ DNS را با مراحل دستی راهنما تنظیم کنید.")
+		return
+	}
+	dnsAddrs := []string{}
+	if dns != "" {
+		dnsAddrs = []string{dns}
+	}
+	prof := w.iosProfile(dohURL, dnsAddrs)
+	rw.Header().Set("Content-Type", "application/x-apple-aspen-config")
+	rw.Header().Set("Content-Disposition", `attachment; filename="AtlanBreaker.mobileconfig"`)
+	rw.Header().Set("Cache-Control", "no-store")
+	rw.Write(prof)
+}
+
+// iosProfile builds the unsigned .mobileconfig: one com.apple.dnsSettings.managed payload that
+// applies the panel's DoH to every domain. The keys follow Apple's DNSSettings schema. The
+// identifier is stable for the same DoH URL, so reinstalling over the same server replaces it.
+func (w *webServer) iosProfile(dohURL string, dnsAddrs []string) []byte {
+	sum := sha256.Sum256([]byte(dohURL))
+	ident := "ir.atlanbr.dns." + hex.EncodeToString(sum[:4])
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">` + "\n")
+	b.WriteString(`<plist version="1.0"><dict>`)
+	b.WriteString(`<key>PayloadContent</key><array><dict>`)
+	b.WriteString(`<key>DNSSettings</key><dict><key>DNSProtocol</key><string>HTTPS</string>`)
+	if len(dnsAddrs) > 0 {
+		b.WriteString(`<key>ServerAddresses</key><array>`)
+		for _, a := range dnsAddrs {
+			b.WriteString(`<string>` + html.EscapeString(a) + `</string>`)
+		}
+		b.WriteString(`</array>`)
+	}
+	b.WriteString(`<key>ServerURL</key><string>` + html.EscapeString(dohURL) + `</string></dict>`)
+	b.WriteString(`<key>PayloadDescription</key><string>تنظیم DNS دستگاه روی رزولور Atlan Breaker با HTTPS، برای همه شبکه‌ها.</string>`)
+	b.WriteString(`<key>PayloadDisplayName</key><string>Atlan Breaker DNS</string>`)
+	b.WriteString(`<key>PayloadIdentifier</key><string>` + ident + `.dnssettings</string>`)
+	b.WriteString(`<key>PayloadType</key><string>com.apple.dnsSettings.managed</string>`)
+	b.WriteString(`<key>PayloadUUID</key><string>` + randUUID() + `</string>`)
+	b.WriteString(`<key>PayloadVersion</key><integer>1</integer><key>ProhibitDisablement</key><false/>`)
+	b.WriteString(`</dict></array>`)
+	b.WriteString(`<key>PayloadDescription</key><string>تنظیم DNS دستگاه روی رزولور Atlan Breaker با HTTPS، برای همه شبکه‌ها.</string>`)
+	b.WriteString(`<key>PayloadDisplayName</key><string>Atlan Breaker</string>`)
+	b.WriteString(`<key>PayloadIdentifier</key><string>` + ident + `</string>`)
+	b.WriteString(`<key>PayloadOrganization</key><string>Atlan Breaker</string>`)
+	b.WriteString(`<key>PayloadRemovalDisallowed</key><false/>`)
+	b.WriteString(`<key>PayloadScope</key><string>System</string>`)
+	b.WriteString(`<key>PayloadType</key><string>Configuration</string>`)
+	b.WriteString(`<key>PayloadUUID</key><string>` + randUUID() + `</string>`)
+	b.WriteString(`<key>PayloadVersion</key><integer>1</integer>`)
+	b.WriteString(`</dict></plist>` + "\n")
+	return []byte(b.String())
+}
+
+// randUUID returns a random UUID in the upper-case hyphenated form the profiles use.
+func randUUID() string {
+	var u [16]byte
+	if _, err := rand.Read(u[:]); err != nil {
+		return ""
+	}
+	u[6] = (u[6] & 0x0f) | 0x40
+	u[8] = (u[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%X-%X-%X-%X-%X", u[0:4], u[4:6], u[6:8], u[8:10], u[10:16])
+}
+
 // page renders a standalone page. body is trusted markup built above; every value inside it is
 // escaped where it is put in. nav, when not empty, is the account page's sidebar.
 func page(rw http.ResponseWriter, title, msg, body, nav string) {
@@ -661,6 +798,7 @@ a{color:var(--accent);text-decoration:none}
 .acct h3{font-size:13.5px;margin:0 0 2px;color:#cfe7f4}
 .copy-row{display:flex;gap:8px;align-items:center;margin:6px 0 10px;flex-wrap:wrap}
 .copy-btn{width:auto;padding:7px 14px;font-size:12px;border-radius:999px}
+.qr svg{width:160px;height:160px;display:block;margin:10px auto;border-radius:10px}
 .test-btn{width:auto;padding:9px 18px;font-size:13px}
 .acts{list-style:none;padding:0;margin:0}
 .acts li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #16222c;font-size:13.5px}

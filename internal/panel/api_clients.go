@@ -238,3 +238,25 @@ func (w *webServer) rotateToken(rw http.ResponseWriter, r *http.Request) {
 	w.audit(r, "change", "Client token rotated", c.Name, "saved")
 	writeJSON(rw, w.clientView(c))
 }
+
+// qrClientSVG serves the client's portal link as an inline SVG QR code for the client editor.
+func (w *webServer) qrClientSVG(rw http.ResponseWriter, r *http.Request) {
+	c, err := w.p.DB.Client(pathID(r))
+	if err != nil {
+		writeErr(rw, 404, "no such client")
+		return
+	}
+	url := w.clientView(c).PortalURL
+	if url == "" {
+		writeErr(rw, 404, "client has no portal link")
+		return
+	}
+	svg := qrSVG(url)
+	if svg == "" {
+		writeErr(rw, 500, "cannot encode the link")
+		return
+	}
+	rw.Header().Set("Content-Type", "image/svg+xml")
+	rw.Header().Set("Cache-Control", "no-store")
+	rw.Write([]byte(svg))
+}

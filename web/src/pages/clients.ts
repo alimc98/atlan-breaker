@@ -61,8 +61,20 @@ start(async st => {
     v('c-exp').value = c ? c.expires : '';
     $('c-reset-use').hidden = !c;
     $('c-links').innerHTML = c && c.portal_url
-      ? 'Portal: <a href="' + esc(c.portal_url) + '" target="_blank" rel="noopener">' + esc(c.portal_url) + '</a><br>DDNS: <a href="' + esc(c.ddns_url) + '" target="_blank" rel="noopener">' + esc(c.ddns_url) + '</a>'
+      ? 'Portal: <a href="' + esc(c.portal_url) + '" target="_blank" rel="noopener">' + esc(c.portal_url) + '</a><br>DDNS: <a href="' + esc(c.ddns_url) + '" target="_blank" rel="noopener">' + esc(c.ddns_url) + '</a><div style="margin-top:10px" aria-label="QR of the portal link"></div>'
       : '';
+    const qr = $('c-links').lastElementChild;
+    if (c && c.portal_url && qr) {
+      fetch('api/v1/clients/' + c.id + '/qr.svg', { headers: { 'X-DNS-UI': '1' }, credentials: 'same-origin' })
+        .then(r => r.ok ? r.text() : '')
+        .then(s => {
+          if (!s.startsWith('<svg') || !qr.isConnected) return;
+          qr.innerHTML = s;
+          const svg = qr.firstElementChild;
+          if (svg) { svg.setAttribute('width', '160'); svg.setAttribute('height', '160'); }
+        })
+        .catch(() => { });
+    }
     drawScope(); drawGrp();
   }
   document.addEventListener('click', async e => {

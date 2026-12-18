@@ -295,6 +295,14 @@ func (w *webServer) app() http.Handler {
 				w.portalIP(rw, r, strings.TrimSuffix(rest, "/ip"))
 				return
 			}
+			if strings.HasSuffix(rest, "/ios.mobileconfig") {
+				if r.Method != http.MethodGet {
+					http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
+				w.iosMobileConfig(rw, r, strings.TrimSuffix(rest, "/ios.mobileconfig"))
+				return
+			}
 			w.portal(rw, r, rest)
 		case p == "/login":
 			if _, ok := w.session(r); ok {
