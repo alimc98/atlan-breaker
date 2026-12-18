@@ -552,21 +552,24 @@ func (w *webServer) announceIP(c *store.Client, ip netip.Addr) error {
 	if c.DDNSIP == ip.String() {
 		return nil
 	}
-	others, _ := w.p.DB.Clients()
-	for _, o := range others {
-		if o.ID == c.ID {
-			continue
+	// targeted lookups replace the full client scan: a static holder still
+	// wins with a 409, dynamic claims are cleared so the latest announce wins
+	for {
+		o, err := w.p.DB.ClientIPHolder(ip.String(), c.ID)
+		if err != nil {
+			break // no holder left, or the store is down and the save below fails loudly
 		}
+		conflict := false
 		for _, s := range o.IPs {
 			if s == ip.String() {
-				return announceError{"این آدرس برای کاربر دیگری ثبت شده است.", 409}
+				conflict = true
+				break
 			}
 		}
-		if o.DDNSIP == ip.String() {
-			// dynamic addresses move between customers; the latest claim wins
-			o.DDNSIP = ""
-			w.p.DB.SaveClient(o)
+		if conflict {
+			return announceError{"این آدرس برای کاربر دیگری ثبت شده است.", 409}
 		}
+		w.p.DB.ClearDDNSIP(o.ID)
 	}
 	c.DDNSIP = ip.String()
 	if err := w.p.DB.SaveClient(c); err != nil {
