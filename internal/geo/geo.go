@@ -320,6 +320,7 @@ func ParseIP(raw []byte) (_ *IP, err error) {
 	sort.Slice(g.v4, func(i, j int) bool { return g.v4[i].lo < g.v4[j].lo })
 	sort.Slice(g.v6, func(i, j int) bool { return bytes.Compare(g.v6[i].lo[:], g.v6[j].lo[:]) < 0 })
 	g.v4 = merge4(g.v4)
+	g.v6 = merge6(g.v6)
 	return g, nil
 }
 
@@ -467,6 +468,42 @@ func merge4(in []range4) []range4 {
 		out = append(out, r)
 	}
 	return out
+}
+
+func merge6(in []range6) []range6 {
+	if len(in) == 0 {
+		return in
+	}
+	out := in[:1]
+	for _, r := range in[1:] {
+		last := &out[len(out)-1]
+		if r.cc == last.cc {
+			if next, ok := next6(last.hi); ok && bytes.Compare(r.lo[:], next[:]) <= 0 {
+				if bytes.Compare(r.hi[:], last.hi[:]) > 0 {
+					last.hi = r.hi
+				}
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// next6 returns hi plus one as a 16-byte big-endian integer, and false when hi
+// is the maximum value: it cannot be incremented, so nothing follows it.
+func next6(hi [16]byte) ([16]byte, bool) {
+	if hi == [16]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff} {
+		return hi, false
+	}
+	out := hi
+	for i := 15; i >= 0; i-- {
+		out[i]++
+		if out[i] != 0 {
+			break
+		}
+	}
+	return out, true
 }
 
 // Country returns the two-letter code (upper case) for an address, or "".
