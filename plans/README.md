@@ -11,7 +11,7 @@ Base commit for all drift checks: `bf90af3` (v0.2.26-atlan).
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
 | 001 | Close the four exploitable trust gaps (XFF, LIKE, token brute force, PROXY) | P1 | M | — | DONE |
-| 002 | Bound the hot paths — announce, DoH, learn tick, public_usage prune | P1 | M | — | TODO |
+| 002 | Bound the hot paths — announce, DoH, learn tick, public_usage prune | P1 | M | — | DONE |
 | 003 | Telegram learn events + client token rotation | P2 | M | — | TODO |
 | 004 | QR codes for the account link + iOS .mobileconfig profile | P2 | L | — | TODO |
 | 005 | Persist the learner's probe bookkeeping across restarts | P2 | S | — | TODO |
@@ -21,6 +21,11 @@ Base commit for all drift checks: `bf90af3` (v0.2.26-atlan).
 | 009 | Entry-node failover for DNS groups (failover mode) | P2 | L | 008 | TODO |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
+
+> **002 note**: DONE. Step 5 (public_usage prune) was a no-op — the prune already
+> existed at `internal/panel/usage.go:143` at `bf90af3` and is covered by
+> `internal/panel/usage_prune_test.go` (the query lives in package `panel`, not
+> `internal/store`, so the plan's store-package test path was not reachable).
 
 ## Dependency notes
 
