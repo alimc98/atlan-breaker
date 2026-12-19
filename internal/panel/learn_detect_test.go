@@ -3,6 +3,7 @@ package panel
 import (
 	"io"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
@@ -14,6 +15,13 @@ import (
 )
 
 func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// headerOf builds a minimal header for a classify403 case: the keys botCheck reads.
+func headerOf(key, value string) http.Header {
+	h := http.Header{}
+	h.Set(key, value)
+	return h
+}
 
 // TestSinkholedIPv6: the filter answers AAAA 2001:4188:2:600:10:10:34:xx beside the IPv4 10.10.34.x
 // sinkhole, so a name with both answers is sinkholed; a real address beside them is not.
@@ -32,6 +40,44 @@ func TestSinkholedIPv6(t *testing.T) {
 	}
 	if sinkholed(nil) {
 		t.Error("no addresses is not a sinkhole answer")
+	}
+}
+
+// TestClassify403: a 403 is filed only when it is a real answer from the site's own server — a
+// sanction notice proves the refusal is legal, and a plain refusal with no bot-check markers is
+// a real site answer too. A challenge or a WAF refusal stays out, whatever the status code says.
+func TestClassify403(t *testing.T) {
+	lemma := headerOf("server", "awselb/2.0")
+	cases := []struct {
+		name string
+		body string
+		want probeResult
+	}{
+		// sanction notice: proof on its own, filed
+		{"sanction page", `<title>Attention Required! | Cloudflare</title> Please enable cookies. Sorry, you have been blocked You are unable to access okx.com`, probeGeo},
+		// bot challenge: not a country refusal, stays out
+		{"just a moment", `<title>Just a moment...</title> Enable JavaScript and cookies to continue`, probeBot},
+		{"attention required", `<title>Attention Required! | Cloudflare</title> Please enable cookies.`, probeBot},
+		{"cf-ray body", `cf-ray: 8a3b4c5d6e7f8a9b-FRA Please enable cookies`, probeBot},
+		// a plain refusal from the site's own server: a real answer, filed
+		{"plain AWS refusal", `<html><head><title>403 Forbidden</title></head><body><h1>403 Forbidden</h1></body></html>`, probeGeo},
+		{"plain Varnish refusal", `403 Forbidden Error 403 Forbidden Forbidden Error 54113 Details: cache-fra-eddf8230109-FRA Varnish cache server`, probeGeo},
+		{"empty body", ``, probeGeo},
+	}
+	for _, c := range cases {
+		if got := classify403([]byte(c.body), lemma); got != c.want {
+			t.Errorf("classify403(%q) = %v, want %v", c.name, got, c.want)
+		}
+	}
+	// headers: a cf-ray header or a Cloudflare server line is a challenge; an AWS server line is not
+	if got := classify403([]byte(`<html><body>Forbidden</body></html>`), headerOf("cf-ray", "abc-FRA")); got != probeBot {
+		t.Errorf("cf-ray header: classify403 = %v, want probeBot", got)
+	}
+	if got := classify403([]byte(`<html><body>Forbidden</body></html>`), headerOf("server", "cloudflare")); got != probeBot {
+		t.Errorf("cloudflare server: classify403 = %v, want probeBot", got)
+	}
+	if got := classify403([]byte(`<html><body>Forbidden</body></html>`), headerOf("server", "awselb/2.0")); got != probeGeo {
+		t.Errorf("awselb server: classify403 = %v, want probeGeo", got)
 	}
 }
 

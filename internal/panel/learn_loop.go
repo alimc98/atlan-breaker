@@ -130,12 +130,13 @@ func (p *Panel) knownSanction(name string) bool {
 }
 
 // filesHere reports whether a probe result is a reason to put the name in a relay group. A
-// sanction block (the server answered and refused this country, 403 with a sanction or region
-// notice or 451) is proof on its own, and so is a Layer 4 filter cut (a game name reset on its
-// own ports, with no HTTP answer to read). A name that resolves to the filter's sinkhole IPs
-// (10.10.34.x) or is cut with a reset or a TLS mismatch is only filed when it is a known
-// sanctioned service (sanctionHosts): Iran sinks and resets ordinary filtered sites the same way
-// (social networks and the like), and those must not land in the relay on their own.
+// sanction block (the server answered and refused this country: 451, or a 403 carrying a
+// sanction notice, or a plain 403 on Iran-side — a real answer with no bot-check markers) is
+// proof on its own, and so is a Layer 4 filter cut (a game name reset on its own ports, with no
+// HTTP answer to read). A name that resolves to the filter's sinkhole IPs (10.10.34.x) or is
+// cut with a reset or a TLS mismatch is only filed when it is a known sanctioned service
+// (sanctionHosts): Iran sinks and resets ordinary filtered sites the same way (social networks
+// and the like), and those must not land in the relay on their own.
 func (p *Panel) filesHere(res probeResult, layer, name string) bool {
 	if res == probeGeo {
 		return true
@@ -587,16 +588,16 @@ const (
 	probeOpen     probeResult = iota // the page answered
 	probeNoName                      // the name does not resolve from here
 	probeFilter                      // reset, timeout, refused or a handshake that died: the filter on this side
-	probeGeo                         // HTTP 451, or 403 with a sanction or region notice: refused country
-	probeBot                         // HTTP 403 without such a notice: a bot or data-centre check
+	probeGeo                         // HTTP 451, or a 403 from the site's own server: refused country
+	probeBot                         // HTTP 403 with bot-check markers: a challenge or WAF refusal
 	probeProtocol                    // TLS version or cipher mismatch: the filter cut the handshake
 	probeSinkhole                    // the name resolved to the filter's own sinkhole IPs (10.10.34.x): direct is dead, the relay is the only way
 )
 
 // blockedFromHere reports whether a probe result means the filter on this side cut the name: an
 // answer page that refuses this country (403/451), a TLS version or cipher mismatch (a browser
-// shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH), or a reset, timeout or refused connection. The same
-// site answers normally from abroad, so the relay is the fix for all of them.
+// shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH), or a reset, timeout or refused connection. The
+// same site answers normally from abroad, so the relay is the fix for all of them.
 func blockedFromHere(res probeResult) bool {
 	return res == probeGeo || res == probeProtocol || res == probeFilter || res == probeSinkhole
 }
@@ -681,12 +682,29 @@ func isProtocolText(err error) bool {
 	return false
 }
 
+// classify403 decides what a 403 answer means: a sanction notice — or a plain refusal with no
+// bot-check markers — is a real answer from the site's own server, so it files the name; a bot
+// challenge or a WAF refusal is not a country refusal, so it stays out.
+func classify403(body []byte, header http.Header) probeResult {
+	if sanctionNotice(body) {
+		return probeGeo
+	}
+	if botCheck(body, header) {
+		return probeBot
+	}
+	// a plain 403 on Iran-side is a real answer from the site's own server — a refusal worth
+	// filing, not the filter's cut (which never answers with a clean 403 at all)
+	return probeGeo
+}
+
 // probeDirect asks the name on 443 from this server and reads the HTTP status. A sanction page
-// is HTTP 403 (or 451 for legal reasons): the server answered, so the name resolves and the TLS
-// handshake works, and the relay is what the page would need. The state filter looks different:
-// it resets, blackholes or refuses the connection, or cuts the handshake with a version or cipher
-// mismatch (a browser shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH). Those are blocks from this side
-// too, so they are filed as well. The certificate is not checked: only the answer matters.
+// is HTTP 403 or 451: the server answered, so the name resolves and the TLS handshake works,
+// and the relay is what the page would need. A plain 403 with neither a sanction notice nor a
+// bot-check marker is a plain refusal from the site's own server — a real answer, not the
+// filter's cut — so it is filed too. The filter itself looks different: it resets, blackholes
+// or refuses the connection, or cuts the handshake with a version or cipher mismatch (a browser
+// shows ERR_SSL_VERSION_OR_CIPHER_MISMATCH). Those are blocks from this side too, so they are
+// filed as well. The certificate is not checked: only the answer matters.
 func probeDirect(name string) probeResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -734,10 +752,7 @@ func probeDirect(name string) probeResult {
 	case http.StatusUnavailableForLegalReasons:
 		return probeGeo // 451 says the reason is legal, so it is a sanction block
 	case http.StatusForbidden:
-		if sanctionNotice(body) {
-			return probeGeo
-		}
-		return probeBot // a plain 403 is often a bot or data-centre check, not a sanction
+		return classify403(body, resp.Header)
 	}
 	return probeOpen
 }
@@ -785,9 +800,8 @@ func sinkholed(addrs []string) bool {
 	return true
 }
 
-// sanctionWords are what a page says when it refuses this country for legal reasons. A plain 403
-// from a data-centre address is usually a bot check, so a 403 needs one of these to count. The
-// list carries the wording of the large CDNs and platforms (Cloudflare's "Sorry, you have been
+// sanctionWords are what a page says when it refuses this country for legal reasons.
+// The list carries the wording of the large CDNs and platforms (Cloudflare's "Sorry, you have been
 // blocked / You are unable to access" page, Cloudflare error 1009, CloudFront's country block,
 // OpenAI's region error) beside the plain "not available in your country" sentences.
 var sanctionWords = []string{
@@ -827,6 +841,56 @@ func sanctionNotice(body []byte) bool {
 		if strings.Contains(s, w) {
 			return true
 		}
+	}
+	return false
+}
+
+// botCheckWords are what a bot check, a challenge page or a WAF refusal says: a bot wall, a
+// challenge to prove you are not a bot, a security check the page asks for. A 403 carrying any of
+// these is not a country refusal, so it is not filed. The Iran filter never answers with a clean
+// server header or a bot-check page, so this list only has to tell the site's own refusals apart.
+var botCheckWords = []string{
+	"just a moment",
+	"attention required",
+	"checking your browser",
+	"checking if the site connection is secure",
+	"cf-ray",
+	"ray id",
+	"cf-chl",
+	"cloudflare",
+	"verify you are human",
+	"are you human",
+	"please verify",
+	"security check",
+	"enable javascript and cookies",
+	"enable js and cookies",
+	"enable cookies and javascript",
+	"ddos protection",
+	"request blocked",
+	"blocked by",
+	"captcha",
+	"bot check",
+}
+
+// botCheck reports whether a 403 answer looks like a bot check rather than a real refusal. The
+// markers are the same shapes a challenge or a wall uses on a data-centre address: a Cloudflare
+// challenge page, a WAF interstitial, or a bot wall — never the Iran filter. A 403 with none of
+// them and no sanction notice is a plain refusal from the site's own server: a real answer.
+func botCheck(body []byte, header http.Header) bool {
+	s := strings.ToLower(string(body))
+	for _, w := range botCheckWords {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	// a Cloudflare challenge or a WAF refusal is also named in the headers. The server line alone
+	// stays out of it on purpose: a plain 403 on AWS, nginx or Varnish is a real site answer.
+	if header.Get("cf-ray") != "" {
+		return true
+	}
+	server := strings.ToLower(header.Get("server"))
+	if strings.Contains(server, "cloudflare") {
+		return true
 	}
 	return false
 }
