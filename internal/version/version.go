@@ -4,7 +4,7 @@ package version
 import "os"
 
 var (
-	Version = "v0.2.27-atlan"
+	Version = "v0.2.28-atlan"
 	Commit  = ""
 	Built   = ""
 )
